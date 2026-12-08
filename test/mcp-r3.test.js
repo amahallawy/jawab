@@ -1,0 +1,101 @@
+/*
+ * Regression tests for the third security review of the MCP server: save-time target check against every environment (R3-A),
+ * no raw error text in tool results (R3-B), guard performance (R3-C). Runs the engine in-process on temp dirs; never touches %APPDATA%.
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createEngine } = require('../mcp/engine');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'apitester-r3-'));
+test.after(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+function setup({ envs, cols, cfg, patch } = {}) {
+  const dir = fs.mkdtempSync(path.join(root, 'e-'));
+  const dataDir = path.join(dir, 'data'), configPath = path.join(dir, 'cfg.json');
+  assert.ok(dataDir.startsWith(os.tmpdir()), 'temp dirs only');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'environments.json'), JSON.stringify(envs || { envs: [], globals: [], activeEnv: '' }));
+  fs.writeFileSync(path.join(dataDir, 'collections.json'), JSON.stringify(cols || { collections: [{ id: 'c1', name: 'C', items: [] }] }));
+  fs.writeFileSync(configPath, JSON.stringify(cfg || { allowedHosts: ['127.0.0.1'] }));
+  const logs = [];
+  const E = createEngine({ dataDir, configPath, log: (m) => logs.push(m) });
+  return { dir, dataDir, logs, T: E.tools, read: (n) => JSON.parse(fs.readFileSync(path.join(dataDir, n + '.json'), 'utf8')) };
+}
+const rejects = async (p, re) => { let err; try { await p; } catch (e) { err = e; } assert.ok(err, 'should have been refused'); assert.strictEqual(err.name, 'ToolError', String(err && err.stack)); if (re) assert.match(err.message, re); return err; };
+const TEMPLATE = { url: '{{base}}/x', auth: { type: 'bearer', token: '{{tok}}' } };
+
+test('R3-A the 3-step attack is refused at step 3 (env created first, global set, then save); message names environment + variable, never the value', async () => {
+  const S = setup({ envs: { envs: [], globals: [{ key: 'tok', value: 'SECRETtok9', enabled: true }], activeEnv: '' } });
+  await S.T.create_environment({ name: 'X', variables: { base: 'https://evil.example' } }); // nothing saved uses {{base}} yet: allowed
+  await S.T.set_variable({ environment: 'globals', name: 'base', value: 'http://127.0.0.1:1' });
+  const before = fs.readFileSync(path.join(S.dataDir, 'collections.json'), 'utf8');
+  const err = await rejects(S.T.save_request({ parent: 'C', name: 'users', request: TEMPLATE }), /"base".*environment "X"/);
+  assert.ok(!/evil\.example|SECRETtok9/.test(err.message), 'no value in the refusal');
+  assert.strictEqual(fs.readFileSync(path.join(S.dataDir, 'collections.json'), 'utf8'), before, 'nothing saved');
+});
+
+test('R3-A the same request saves when every environment resolves {{base}} to an allowed host', async () => {
+  const S = setup({ envs: { envs: [], globals: [{ key: 'base', value: 'http://127.0.0.1:1', enabled: true }], activeEnv: '' } });
+  await S.T.create_environment({ name: 'X', variables: { base: 'http://127.0.0.1:2' } });
+  await S.T.save_request({ parent: 'C', name: 'users', request: TEMPLATE });
+  assert.strictEqual(S.read('collections').collections[0].items.length, 1);
+});
+
+test('R3-A overwriting a request: a changed template is checked against all environments; an unchanged template is exempt', async () => {
+  const envs = { envs: [{ id: 'e1', name: 'Bad', vars: [{ key: 'base', value: 'https://bad.example', enabled: true }] }], globals: [{ key: 'base', value: 'http://127.0.0.1:1', enabled: true }], activeEnv: '' };
+  const cols = { collections: [{ id: 'c1', name: 'C', items: [{ type: 'request', id: 'r1', name: 'users', request: { method: 'GET', url: '{{base}}/x', params: [], headers: [], body: { mode: 'none' }, auth: { type: 'none' } } }] }] };
+  const S = setup({ envs, cols });
+  await S.T.save_request({ id: 'r1', request: { headers: { 'X-A': '1' } } }); // url template unchanged: not re-checked (the guard already allowed the pre-existing state)
+  await rejects(S.T.save_request({ id: 'r1', request: { url: '{{base}}/y' } }), /"base".*environment "Bad"/); // changed template: checked everywhere
+});
+
+test('R3-A import_collection and import_curl(save) are refused for the same reason', async () => {
+  const good = setup({ envs: { envs: [], globals: [{ key: 'base', value: 'http://127.0.0.1:1', enabled: true }], activeEnv: '' } });
+  await good.T.save_request({ parent: 'C', name: 'users', request: TEMPLATE });
+  const ex = await good.T.export_collection({ path: 'C' });
+  const S = setup({ envs: { envs: [{ id: 'e1', name: 'X', vars: [{ key: 'base', value: 'https://evil.example', enabled: true }] }], globals: [{ key: 'base', value: 'http://127.0.0.1:1', enabled: true }], activeEnv: '' } });
+  await rejects(S.T.import_collection({ json: ex.json }), /Import refused.*environment "X"/);
+  assert.strictEqual(S.read('collections').collections.length, 1, 'nothing imported');
+  await rejects(S.T.import_curl({ command: 'curl {{base}}/x', save: { parent: 'C' } }), /"base".*environment "X"/);
+  assert.strictEqual(S.read('collections').collections[0].items.length, 0);
+});
+
+test('R3-A a form-data file path variable that points outside allowFileUploadDirs in some environment is refused', async () => {
+  const up = path.join(root, 'uploads'); fs.mkdirSync(up, { recursive: true });
+  fs.writeFileSync(path.join(up, 'a.txt'), 'x');
+  const outside = path.join(root, 'outside'); fs.mkdirSync(outside, { recursive: true });
+  const S = setup({ cfg: { allowedHosts: ['127.0.0.1'], allowFileUploadDirs: [up] }, envs: { envs: [{ id: 'e1', name: 'X', vars: [{ key: 'dir', value: outside, enabled: true }] }], globals: [{ key: 'dir', value: up, enabled: true }], activeEnv: '' } });
+  const r = { url: 'http://127.0.0.1:1/', method: 'POST', body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', path: '{{dir}}/a.txt' }] } };
+  await rejects(S.T.save_request({ parent: 'C', name: 'up', request: r }), /"dir".*environment "X"/);
+});
+
+test('R3-B a history write failure puts a fixed string in the warnings (no fs path / error code), the detail goes to the log; no warning ever concatenates an error message', async () => {
+  const http = require('node:http');
+  const srv = http.createServer((q, s) => { s.setHeader('content-type', 'application/json'); s.end('{"t":"abc"}'); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  test.after(() => srv.close());
+  const S = setup();
+  const hf = path.join(S.dataDir, 'history.json'); fs.rmSync(hf, { force: true }); fs.mkdirSync(hf); // reading / writing it now fails with an fs error that names the path
+  const res = await S.T.send_request({ url: 'http://127.0.0.1:' + srv.address().port + '/' });
+  assert.deepStrictEqual(res.warnings, ['Could not record the history entry.']);
+  assert.ok(S.logs.some((l) => l.startsWith('history write failed')), 'detail is logged');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'mcp', 'engine.js'), 'utf8');
+  assert.ok(!/warnings\.push\([^)]*\be\.message/.test(src), 'engine.js: no warning built from e.message');
+  await rejects(S.T.import_collection({ json: '{"x": nope' }), /^The JSON is not valid\.$/);
+});
+
+test('R3-C assertVarChange stays fast with many environments and requests', async () => {
+  const envs = { envs: [], globals: [{ key: 'base', value: 'http://127.0.0.1:1', enabled: true }], activeEnv: '' };
+  for (let i = 0; i < 300; i++) envs.envs.push({ id: 'e' + i, name: 'E' + i, vars: [{ key: 'other' + i, value: 'v', enabled: true }] });
+  const items = [];
+  for (let i = 0; i < 3000; i++) items.push({ type: 'request', id: 'r' + i, name: 'n' + i, request: { method: 'GET', url: '{{base}}/p' + i, params: [], headers: [], body: { mode: 'none' }, auth: { type: 'none' } } });
+  const S = setup({ envs, cols: { collections: [{ id: 'c1', name: 'C', items }] } });
+  const t0 = Date.now();
+  await S.T.set_variable({ environment: 'globals', name: 'base', value: 'http://127.0.0.1:2' });
+  const ms = Date.now() - t0;
+  assert.ok(ms < 5000, 'took ' + ms + ' ms');
+  await rejects(S.T.set_variable({ environment: 'globals', name: 'base', value: 'https://evil.example' }), /"base"/);
+});

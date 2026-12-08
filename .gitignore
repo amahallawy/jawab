@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Logs and temp files
+*.log
+*.tmp
+*.lock
+*.corrupt-*
+
+# Local environment / OS
+.env*
+.DS_Store
+Thumbs.db
+
+# User data never lives here (it is in %APPDATA%\api-tester\data), but guard against copies
+data/
+mcp-config.json

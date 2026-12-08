@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Tester</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="topbar">
+    <button id="sb-toggle" class="icon-btn" title="Toggle sidebar (Ctrl+B)">&#9776;</button>
+    <div class="brand">API Tester</div>
+    <div class="spacer"></div>
+    <label class="env-label" for="env-select">Environment</label>
+    <select id="env-select" title="Active environment (Globals always apply)"></select>
+    <button id="env-manage" class="btn">Manage</button>
+    <span class="sep"></span>
+    <button id="import-curl" class="btn">Import cURL</button>
+    <button id="copy-curl" class="btn">Copy as cURL</button>
+  </header>
+
+  <div id="workbench">
+    <aside id="sidebar">
+      <div id="sb-tabs" class="tabs" role="tablist"></div>
+      <div class="sb-search"><input id="sb-search" type="text" spellcheck="false" autocomplete="off" placeholder="Search name, URL or method"></div>
+      <div id="sb-collections" class="sb-pane"></div>
+      <div id="sb-history" class="sb-pane" hidden></div>
+    </aside>
+    <div id="sb-resizer" title="Drag to resize"></div>
+    <div id="main-col">
+      <div id="editor-bar">
+        <span id="dirty-dot" title="Unsaved changes" hidden></span>
+        <span id="editor-label" class="muted">Unsaved request</span>
+        <span id="mcp-banner" class="mcp-banner" hidden title="An MCP client created or changed this request. Check the URL, headers and auth, then save it in the app to clear this notice."></span>
+        <span id="editor-prompt" hidden></span>
+      </div>
+    <div id="reqline">
+      <select id="method-select" class="method" aria-label="HTTP method"></select>
+      <input id="url-input" type="text" spellcheck="false" autocomplete="off" placeholder="https://api.example.com/path?query=1  (use {{variables}})">
+      <button id="send-btn" class="btn primary">Send</button>
+      <button id="save-btn" class="btn" title="Save (Ctrl+S)">Save</button>
+      <button id="saveas-btn" class="btn" title="Save as (Ctrl+Shift+S)">Save as</button>
+    </div>
+
+    <main id="split">
+      <section id="req-pane">
+        <div id="req-tabs" class="tabs" role="tablist"></div>
+        <div id="req-panels" class="panels"></div>
+      </section>
+      <div id="splitter" title="Drag to resize"></div>
+      <section id="resp-pane"></section>
+    </main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="lib/vars.js"></script>
+  <script src="lib/urlparams.js"></script>
+  <script src="lib/request.js"></script>
+  <script src="lib/curl.js"></script>
+  <script src="lib/format.js"></script>
+  <script src="lib/cookies.js"></script>
+  <script src="lib/extract.js"></script>
+  <script src="lib/graphql.js"></script>
+  <script src="lib/tree.js"></script>
+  <script src="lib/mcpmarks.js"></script>
+  <script src="lib/history.js"></script>
+  <script src="ui/dom.js"></script>
+  <script src="ui/state.js"></script>
+  <script src="ui/kv.js"></script>
+  <script src="ui/extract-panel.js"></script>
+  <script src="ui/graphql-panel.js"></script>
+  <script src="ui/request-panel.js"></script>
+  <script src="ui/response-panel.js"></script>
+  <script src="ui/env-manager.js"></script>
+  <script src="ui/editor.js"></script>
+  <script src="ui/collections.js"></script>
+  <script src="ui/history-panel.js"></script>
+  <script src="ui/sidebar.js"></script>
+  <script src="ui/app.js"></script>
+</body>
+</html>

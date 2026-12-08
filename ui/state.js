@@ -1,0 +1,201 @@
+/*
+ * App state. Documents (workspace, environments, history, collections) live in files in the main process
+ * (see Data); localStorage is only kept for small per-viewer UI conveniences (Store: tab, split/sidebar sizes).
+ */
+var Store = {
+  get: function (key, fallback) {
+    try {
+      var raw = localStorage.getItem('apitester.' + key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch (e) { return fallback; }
+  },
+  set: function (key, value) {
+    try { localStorage.setItem('apitester.' + key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ }
+  },
+  remove: function (key) {
+    try { localStorage.removeItem('apitester.' + key); } catch (e) { /* storage unavailable */ }
+  }
+};
+
+/** Debounced file persistence through window.api.storeRead/storeWrite. */
+var Data = (function () {
+  var NAMES = ['workspace', 'environments', 'history', 'collections'];
+  var LEGACY = ['draft', 'envs', 'globals', 'activeEnv'];
+  var docs = {}, getters = {}, timers = {}, pending = {}, blocked = {};
+
+  function writeNow(name) {
+    clearTimeout(timers[name]); delete timers[name]; delete pending[name];
+    if (blocked[name] || !getters[name]) return Promise.resolve(false); // never overwrite a document we failed to read
+    return window.api.storeWrite(name, getters[name]()).then(function (r) {
+      if (r && r.conflict) { if (api.onConflict) api.onConflict(name); return false; } // someone else changed the file since we read it
+      return true;
+    }, function (e) {
+      toast('Could not save ' + name + ': ' + ((e && e.message) || e), 'error');
+      return false;
+    });
+  }
+
+  /** Read all documents; on a first run with nothing on disk, migrate the old localStorage data into files. */
+  function load() {
+    return Promise.all(NAMES.map(function (n) {
+      return window.api.storeRead(n).then(function (v) { return v; }, function (e) {
+        blocked[n] = true;
+        toast('Could not read ' + n + ': ' + ((e && e.message) || e) + ' (changes to it will not be saved)', 'error');
+        return null;
+      });
+    })).then(function (vals) {
+      NAMES.forEach(function (n, i) { docs[n] = vals[i]; });
+      var anyFile = vals.some(function (v) { return v !== null; }) || Object.keys(blocked).length > 0;
+      var legacy = {};
+      LEGACY.forEach(function (k) { legacy[k] = Store.get(k, undefined); });
+      if (anyFile || LEGACY.every(function (k) { return legacy[k] === undefined; })) return null;
+      docs.workspace = { draft: legacy.draft || null, linkedItemId: null, expanded: {} };
+      docs.environments = { envs: legacy.envs || [], globals: legacy.globals || [], activeEnv: legacy.activeEnv || '' };
+      return Promise.all([
+        window.api.storeWrite('workspace', docs.workspace),
+        window.api.storeWrite('environments', docs.environments)
+      ]).then(function () { LEGACY.forEach(function (k) { Store.remove(k); }); }, function (e) {
+        toast('Migration from old storage failed: ' + ((e && e.message) || e), 'error');
+      });
+    });
+  }
+
+  var api = {
+    docs: docs,
+    load: load,
+    onConflict: null, // set by App: (name) => reload that document from disk and tell the user
+    hasPending: function (name) { return !!pending[name]; },
+    /** Drop any queued local write of `name` and read the document again from disk (main then expects its new rev). */
+    reload: function (name) {
+      clearTimeout(timers[name]); delete timers[name]; delete pending[name];
+      return window.api.storeRead(name).then(function (v) { docs[name] = v; return v; });
+    },
+    /** Register how to serialise a document, then call schedule(name) after every change. */
+    register: function (name, getter) { getters[name] = getter; },
+    schedule: function (name) {
+      pending[name] = true;
+      clearTimeout(timers[name]);
+      timers[name] = setTimeout(function () { writeNow(name); }, 400);
+    },
+    flush: function () { return Promise.all(Object.keys(pending).map(writeNow)); }
+  };
+  return api;
+})();
+
+var SCHEMA_CAP = 5, SCHEMA_MAX_BYTES = 5 * 1024 * 1024; // GraphQL schemas kept in workspace.json
+
+var App = {
+  req: normalizeRequest(null),
+  linkedItemId: null,
+  mcpFromHistory: null, // id of the MCP-sent history entry currently in the editor (not yet saved in the app), else null
+  expanded: {},
+  collections: [],
+  history: [],
+  envs: [],
+  globals: [],
+  activeEnv: '',
+  schemas: {}, // GraphQL schemas by origin+path: {fetchedAt, size, schema}; persisted (capped) in workspace.json
+  listeners: [],
+
+  /** Build state from the loaded documents (call after Data.load()). */
+  init: function () {
+    var ws = Data.docs.workspace || {};
+    App.req = normalizeRequest(ws.draft);
+    App.req.params = parseQuery(App.req.url).concat(App.req.params.filter(function (r) { return r.enabled === false; }));
+    App.linkedItemId = typeof ws.linkedItemId === 'string' ? ws.linkedItemId : null;
+    App.mcpFromHistory = typeof ws.mcpFromHistory === 'string' ? ws.mcpFromHistory : null;
+    App.expanded = ws.expanded && typeof ws.expanded === 'object' && !Array.isArray(ws.expanded) ? ws.expanded : {};
+    var sch = {};
+    if (ws.schemas && typeof ws.schemas === 'object' && !Array.isArray(ws.schemas)) {
+      Object.keys(ws.schemas).forEach(function (k) {
+        var e = ws.schemas[k];
+        if (e && typeof e.fetchedAt === 'number' && e.schema && typeof e.schema.queryType === 'string' && e.schema.types && typeof e.schema.types === 'object') sch[k] = e;
+      });
+    }
+    App.schemas = pruneSchemas(sch, SCHEMA_CAP, SCHEMA_MAX_BYTES);
+
+    App.setEnvironments(Data.docs.environments);
+    App.history = App.parseHistory(Data.docs.history);
+    App.collections = sanitizeCollections((Data.docs.collections || {}).collections);
+    if (App.linkedItemId && !findNode(App.collections, App.linkedItemId)) App.linkedItemId = null;
+
+    Data.register('workspace', function () { return { draft: App.req, linkedItemId: App.linkedItemId, mcpFromHistory: App.mcpFromHistory, expanded: App.expanded, schemas: pruneSchemas(App.schemas, SCHEMA_CAP, SCHEMA_MAX_BYTES) }; });
+    Data.register('environments', function () { return { envs: App.envs, globals: App.globals, activeEnv: App.activeEnv }; });
+    Data.register('history', function () { return { entries: App.history }; });
+    Data.register('collections', function () { return { collections: App.collections }; });
+  },
+  setEnvironments: function (ed) {
+    ed = ed || {};
+    App.envs = Array.isArray(ed.envs) ? ed.envs.filter(function (e) { return e && typeof e.id === 'string' && Array.isArray(e.vars); }) : [];
+    App.globals = Array.isArray(ed.globals) ? ed.globals : [];
+    App.activeEnv = App.envs.some(function (e) { return e.id === ed.activeEnv; }) ? ed.activeEnv : '';
+  },
+  parseHistory: function (hd) {
+    hd = hd || {};
+    return (Array.isArray(hd.entries) ? hd.entries : []).filter(function (e) {
+      return e && typeof e.id === 'string' && typeof e.ts === 'number' && e.request && typeof e.request === 'object';
+    }).slice(0, HISTORY_CAP);
+  },
+  env: function () {
+    return App.envs.filter(function (e) { return e.id === App.activeEnv; })[0] || null;
+  },
+  /** Globals first, then the active environment on top. */
+  vars: function () {
+    var e = App.env();
+    return buildVarMap(App.globals, e ? e.vars : []);
+  },
+  /** Call after any request edit: refreshes derived UI and schedules a draft save. */
+  touch: function () {
+    App.listeners.forEach(function (fn) { fn(); });
+    App.saveWorkspace();
+  },
+  /**
+   * A document changed on disk behind our back (another process wrote it), or one of our own writes was refused because
+   * of that (conflict = true). Reload it and refresh the UI; the editor draft and expanded folders are kept.
+   * Unsaved local changes to collections / environments are lost (the user is told); history is merged by entry id.
+   */
+  applyExternal: function (name, conflict) {
+    if (name !== 'collections' && name !== 'environments' && name !== 'history') return Promise.resolve();
+    if (name !== 'history') Editor.clearPrompt(); // a confirm / discard prompt was built from state that is about to change: it must not be answered with a stale click
+    var lostLocal = !!conflict || Data.hasPending(name);
+    var localHistory = App.history;
+    return Data.reload(name).then(function (doc) {
+      if (name === 'collections') App.applyCollectionsDoc(doc);
+      else if (name === 'environments') App.applyEnvironmentsDoc(doc);
+      else {
+        var disk = App.parseHistory(doc);
+        if (lostLocal) { // merge: the union of both lists by id, newest first
+          var seen = {};
+          disk.forEach(function (e) { seen[e.id] = true; });
+          App.history = disk.concat(localHistory.filter(function (e) { return !seen[e.id]; }))
+            .sort(function (a, b) { return b.ts - a.ts; }).slice(0, HISTORY_CAP);
+          App.saveHistory();
+        } else App.history = disk;
+        HistoryUI.render();
+      }
+      if (lostLocal && name !== 'history') toast('Changed outside the app \u2014 your last change to ' + name + ' was not saved', 'error');
+      else toast('Updated by an external tool', 'subtle');
+    }, function (e) { toast('Could not reload ' + name + ': ' + ((e && e.message) || e), 'error'); });
+  },
+  applyCollectionsDoc: function (doc) {
+    var linkedClean = !!App.linkedItemId && !Editor.isDirty(); // judged against the OLD tree, before it is replaced
+    App.collections = sanitizeCollections((doc || {}).collections);
+    var l = App.linkedItemId ? findNode(App.collections, App.linkedItemId) : null;
+    if (linkedClean && l && requestFingerprint(App.req) !== requestFingerprint(l.node.request)) Editor.load(l.node.request, l.node.id); // linked request changed outside and the editor is clean: show it
+    Collections.render();
+    Editor.refresh(); // a dirty editor keeps the user's edits (and its dirty dot); a vanished link becomes "Unsaved request"
+  },
+  applyEnvironmentsDoc: function (doc) {
+    App.setEnvironments(doc);
+    Envs.reload();
+    ReqUI.refreshUrlTooltip();
+    App.touch();
+  },
+  saveWorkspace: function () { Data.schedule('workspace'); },
+  saveEnvs: function () { Data.schedule('environments'); },
+  saveHistory: function () { Data.schedule('history'); },
+  saveCollections: function () { Data.schedule('collections'); },
+  onTouch: function (fn) { App.listeners.push(fn); }
+};
+
+Data.onConflict = function (name) { App.applyExternal(name, true); };

@@ -1,0 +1,140 @@
+/* Wiring: send/cancel, cURL import/export, split resizing, shortcuts. */
+(function () {
+  var inflight = null;
+  var sendBtn = document.getElementById('send-btn');
+
+  function setSending(on) {
+    sendBtn.textContent = on ? 'Cancel' : 'Send';
+    sendBtn.classList.toggle('danger', on);
+    sendBtn.classList.toggle('primary', !on);
+  }
+
+  function onSend() {
+    if (inflight) { window.api.cancelRequest(inflight); return; }
+    var vars = App.vars();
+    var unresolved = collectUnresolved(App.req, vars);
+    var resolved = resolveModel(App.req, vars);
+    if (!resolved.url) { toast('Enter a URL first', 'error'); document.getElementById('url-input').focus(); return; }
+    var problem = bodyError(resolved); // e.g. GraphQL variables that are not valid JSON
+    if (problem) { ReqUI.selectTab('Body'); GqlUI.refreshError(); toast(problem, 'error'); return; }
+    var spec = buildSpec(resolved);
+    if (Editor.mcpGate(spec.url, 'url', 'Send', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
+    var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
+    var id = crypto.randomUUID();
+    inflight = id;
+    setSending(true);
+    Resp.setWarnings(unresolved);
+    Resp.showLoading();
+    window.api.sendRequest(id, spec).then(function (r) { return r; }, function (e) {
+      return { ok: false, error: String((e && e.message) || e), code: 'IPC', timeMs: 0 };
+    }).then(function (res) {
+      if (inflight === id) inflight = null;
+      setSending(false);
+      if (res.code !== 'CANCELLED' && res.code !== 'INVALID') HistoryUI.add(snapshot, res);
+      if (res.ok) { Resp.showResult(res); applyChaining(res, snapshot); } else Resp.showError(res);
+    });
+  }
+
+  /** Vars tab: copy values from this response into the active environment / globals, then show what happened. */
+  function applyChaining(res, snapshot) {
+    var results = applyExtractions(res, snapshot.extract);
+    if (!results.length) return;
+    var env = App.env();
+    results = writeExtractions(results, env ? env.vars : null, App.globals);
+    if (Editor.isMcpSourced()) markWritten(results, env); // a request an MCP client planted must not move variables unnoticed
+    if (results.some(function (r) { return r.ok; })) { App.saveEnvs(); ReqUI.refreshUrlTooltip(); App.touch(); }
+    Resp.setExtractions(results);
+  }
+
+  /** Rows an MCP-sourced request just wrote get the same "changed by MCP" mark the MCP server sets (no previous value kept). */
+  function markWritten(results, env) {
+    results.forEach(function (r) {
+      var rows = r.scope === 'globals' ? App.globals : env ? env.vars : null;
+      var row = r.ok && rows ? rows.filter(function (x) { return x && String(x.key || '').trim() === r.variable; }).pop() : null;
+      if (row) mcpMarkVarRow(row, null, function () { return true; });
+    });
+  }
+
+  function onImportCurl() {
+    var ta = h('textarea', { id: 'curl-input', class: 'editor', rows: 12, spellcheck: false, placeholder: "curl -X POST 'https://api.example.com/items' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"name\":\"x\"}'" });
+    var err = h('div', { class: 'form-error', id: 'curl-error' });
+    var dlg = openModal({
+      title: 'Import cURL', wide: true,
+      content: h('div', {}, h('div', { class: 'muted', text: 'Paste a cURL command (bash, Windows cmd or PowerShell). It replaces the current request.' }), ta, err),
+      actions: [{ label: 'Cancel' }, {
+        label: 'Import', primary: true, onClick: function () {
+          try {
+            var parsed = parseCurl(ta.value);
+            var model = normalizeRequest(parsed);
+            model.params = parseQuery(model.url);
+            App.req = model;
+            Editor.clearHistoryMark(); // pasted by the user: no longer the MCP-sent request
+            ReqUI.refreshAll();
+            App.touch();
+            toast(parsed.warnings.length ? 'Imported with notes: ' + parsed.warnings.join(' | ') : 'cURL imported', parsed.warnings.length ? 'error' : '');
+          } catch (e) {
+            err.textContent = e.message;
+            return false;
+          }
+        }
+      }]
+    });
+    ta.focus();
+    return dlg;
+  }
+
+  function onCopyCurl() {
+    var resolved = resolveModel(App.req, App.vars());
+    if (!resolved.url) { toast('Enter a URL first', 'error'); return; }
+    var problem = bodyError(resolved);
+    if (problem) { toast(problem, 'error'); return; }
+    copyText(toCurl(resolved)).then(function (ok) { toast(ok ? 'cURL command copied' : 'Copy failed', ok ? '' : 'error'); });
+  }
+
+  function initSplitter() {
+    var split = document.getElementById('split'), req = document.getElementById('req-pane'), bar = document.getElementById('splitter');
+    var saved = Store.get('splitPx', null);
+    if (typeof saved === 'number' && saved > 120) req.style.flexBasis = saved + 'px';
+    bar.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      var top = split.getBoundingClientRect().top;
+      document.body.classList.add('dragging');
+      function move(ev) {
+        var max = split.clientHeight - 140;
+        var px = Math.max(120, Math.min(max, ev.clientY - top));
+        req.style.flexBasis = px + 'px';
+      }
+      function up() {
+        document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+        document.body.classList.remove('dragging');
+        Store.set('splitPx', parseInt(req.style.flexBasis, 10) || null);
+      }
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    });
+  }
+
+  function start() {
+    App.init();
+    ReqUI.init();
+    Resp.init();
+    Envs.init();
+    Editor.init();
+    Sidebar.init();
+    initSplitter();
+    sendBtn.addEventListener('click', function () { onSend(); });
+    document.getElementById('import-curl').addEventListener('click', onImportCurl);
+    document.getElementById('copy-curl').addEventListener('click', onCopyCurl);
+    document.addEventListener('keydown', function (e) {
+      var mod = e.ctrlKey || e.metaKey, modalOpen = !!document.querySelector('.overlay');
+      if (e.key === 'Enter' && mod && !modalOpen) { e.preventDefault(); onSend(); }
+      else if ((e.key === 's' || e.key === 'S') && mod && !e.altKey && !modalOpen) { e.preventDefault(); if (e.shiftKey) Editor.saveAs(); else Editor.save(); }
+      else if ((e.key === 'b' || e.key === 'B') && mod && !e.shiftKey && !e.altKey) { e.preventDefault(); Sidebar.toggle(); }
+    });
+    window.addEventListener('beforeunload', function () { App.saveWorkspace(); Data.flush(); });
+    var reloads = Promise.resolve(); // one reload at a time, in arrival order
+    window.api.onStoreChanged(function (name) { reloads = reloads.then(function () { return App.applyExternal(name, false); }); });
+    App.ready = true;
+  }
+
+  Data.load().then(start, function (e) { toast('Startup failed: ' + ((e && e.message) || e), 'error'); });
+})();

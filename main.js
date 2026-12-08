@@ -1,0 +1,878 @@
+'use strict';
+const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const { executeRequest } = require('./lib/executor');
+const { createStore, NAMES: STORE_NAMES, MAX_BYTES: STORE_MAX } = require('./lib/store');
+
+const SMOKE = process.argv.includes('--smoke');
+const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
+
+const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+const BODY_MODES = new Set(['none', 'raw', 'urlencoded', 'formdata']);
+const inflight = new Map(); // requestId -> AbortController
+let mainWindow = null;
+let store = null;
+let dataDir = null;
+// Concurrency with other writers (the MCP server): per document, the rev the app last read or wrote. Writes carry it as expectedRev.
+const lastRev = {};
+const writing = {}; // name -> writes in flight
+const NO_REV_CHECK = new Set(['workspace']); // only the app writes it: last writer wins, as before
+const WATCHED = ['environments', 'history', 'collections'];
+let watcher = null;
+
+// Smoke runs must never touch the user's real data: point userData at a throwaway dir before app is ready.
+let smokeDir = null;
+if (SMOKE) { smokeDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'apitester-smoke-')); app.setPath('userData', smokeDir); }
+
+/** Best effort: remove the throwaway userData of a smoke run. Chromium may still hold some files while the process is alive, so a detached helper retries after we are gone. */
+function cleanSmokeDir() {
+  if (!smokeDir || !path.basename(smokeDir).startsWith('apitester-smoke-')) return; // only ever our own temp dir
+  const dir = smokeDir; smokeDir = null;
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* locked: the helper below retries */ }
+  if (!fs.existsSync(dir)) return;
+  try {
+    const code = 'const fs=require("fs");let n=0;const t=setInterval(()=>{try{fs.rmSync(process.argv[1],{recursive:true,force:true})}catch(e){}if(!fs.existsSync(process.argv[1])||++n>20)clearInterval(t)},500)';
+    require('node:child_process').spawn(process.execPath, ['-e', code, dir], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }).unref();
+  } catch { /* leave it */ }
+}
+
+/* ------------------------------------------------------------ validation */
+
+function fail(msg) { throw new Error('Invalid request: ' + msg); }
+const isStr = (v) => typeof v === 'string';
+
+function validateSpec(spec) {
+  if (!spec || typeof spec !== 'object') fail('spec missing');
+  if (!METHODS.has(spec.method)) fail('method not allowed');
+  let u;
+  try { u = new URL(spec.url); } catch { fail('URL is not valid'); }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('only http and https URLs are allowed');
+  if (!Array.isArray(spec.headers) || !spec.headers.every((h) => Array.isArray(h) && h.length === 2 && isStr(h[0]) && isStr(h[1]))) fail('headers must be [name, value] pairs');
+  const b = spec.body;
+  if (!b || !BODY_MODES.has(b.mode)) fail('body mode');
+  if (b.mode === 'raw' && b.raw != null && !isStr(b.raw)) fail('raw body must be a string');
+  if (b.mode === 'urlencoded' || b.mode === 'formdata') {
+    if (!Array.isArray(b.fields)) fail('body fields');
+    for (const f of b.fields) {
+      if (!f || !isStr(f.key) || (f.value != null && !isStr(f.value))) fail('body field');
+      if (b.mode === 'formdata' && f.type === 'file' && f.path && (!isStr(f.path) || !path.isAbsolute(f.path))) fail('file path must be absolute');
+    }
+  }
+  const timeoutMs = Number(spec.timeoutMs);
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 3600000) fail('timeoutMs');
+  if (typeof spec.followRedirects !== 'boolean') fail('followRedirects');
+  return {
+    method: spec.method, url: spec.url,
+    headers: spec.headers, body: b, timeoutMs, followRedirects: spec.followRedirects,
+  };
+}
+
+function trustedSender(e) {
+  const url = (e.senderFrame && e.senderFrame.url) || '';
+  if (!url.startsWith('file:')) throw new Error('Untrusted IPC sender');
+}
+
+/* ------------------------------------------------------------ IPC */
+
+function registerIpc() {
+  ipcMain.handle('send-request', async (e, payload) => {
+    trustedSender(e);
+    const { requestId, spec } = payload || {};
+    if (!isStr(requestId) || requestId.length > 100) throw new Error('Invalid request: requestId');
+    let clean;
+    try { clean = validateSpec(spec); } catch (err) { return { ok: false, error: err.message, code: 'INVALID', timeMs: 0 }; }
+    const ac = new AbortController();
+    inflight.set(requestId, ac);
+    try { return await executeRequest(clean, { signal: ac.signal }); }
+    finally { inflight.delete(requestId); }
+  });
+
+  ipcMain.handle('cancel-request', (e, payload) => {
+    trustedSender(e);
+    const ac = inflight.get(payload && payload.requestId);
+    if (ac) ac.abort();
+    return !!ac;
+  });
+
+  ipcMain.handle('pick-file', async (e) => {
+    trustedSender(e);
+    const r = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] });
+    if (r.canceled || !r.filePaths.length) return null;
+    const p = r.filePaths[0];
+    return { path: p, name: path.basename(p), size: fs.statSync(p).size };
+  });
+
+  ipcMain.handle('store-read', async (e, name) => {
+    trustedSender(e);
+    if (!isStr(name) || !STORE_NAMES.includes(name)) throw new Error('Unknown document');
+    const r = await store.readWithRev(name);
+    lastRev[name] = r.rev;
+    delete notified[name];
+    return r.data;
+  });
+
+  ipcMain.handle('store-write', async (e, payload) => {
+    trustedSender(e);
+    const { name, data } = payload || {};
+    if (!isStr(name) || !STORE_NAMES.includes(name)) throw new Error('Unknown document');
+    if (data === null || typeof data !== 'object') throw new Error('Document must be an object or array');
+    let text;
+    try { text = JSON.stringify(data); } catch { throw new Error('Data is not JSON-serialisable'); }
+    if (!isStr(text) || text.length > STORE_MAX) throw new Error('Document too large');
+    const opts = !NO_REV_CHECK.has(name) && Object.prototype.hasOwnProperty.call(lastRev, name) ? { expectedRev: lastRev[name] } : undefined;
+    writing[name] = (writing[name] || 0) + 1;
+    try {
+      const w = await store.writeWithRev(name, data, opts);
+      lastRev[name] = w.rev;
+      return { ok: true };
+    } catch (err) {
+      if (err && err.code === 'CONFLICT') return { ok: false, conflict: true }; // the renderer reloads from disk and tells the user
+      throw err;
+    } finally {
+      writing[name]--;
+      if (!writing[name] && recheck[name]) { recheck[name] = false; scheduleCheck(name); }
+    }
+  });
+
+  ipcMain.handle('open-text-file', async (e) => {
+    trustedSender(e);
+    const r = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] });
+    if (r.canceled || !r.filePaths.length) return null;
+    const p = r.filePaths[0];
+    const size = fs.statSync(p).size;
+    if (size > STORE_MAX) throw new Error('File is larger than 20 MB');
+    return { name: path.basename(p), text: await fs.promises.readFile(p, 'utf8') };
+  });
+
+  ipcMain.handle('save-file', async (e, opts) => {
+    trustedSender(e);
+    if (!opts || !isStr(opts.data) || !['utf8', 'base64'].includes(opts.encoding)) throw new Error('Invalid save request');
+    const name = path.basename(isStr(opts.defaultName) && opts.defaultName ? opts.defaultName : 'response.txt');
+    const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name });
+    if (r.canceled || !r.filePath) return { saved: false };
+    await fs.promises.writeFile(r.filePath, opts.encoding === 'base64' ? Buffer.from(opts.data, 'base64') : opts.data, opts.encoding === 'base64' ? undefined : 'utf8');
+    return { saved: true, path: r.filePath };
+  });
+}
+
+/* ------------------------------------------------------------ external changes (files written by other processes) */
+
+const checkTimers = {};
+const recheck = {};   // a change event arrived while our own write was in flight
+const notified = {};  // name -> disk rev we already told the renderer about
+function scheduleCheck(name) {
+  clearTimeout(checkTimers[name]);
+  checkTimers[name] = setTimeout(() => { checkExternal(name).catch(() => {}); }, 150);
+}
+async function checkExternal(name) {
+  if (writing[name]) { recheck[name] = true; return; }
+  const rev = await store.peekRev(name);
+  if (rev === lastRev[name] || rev === notified[name]) return;
+  if (rev === null) { lastRev[name] = null; return; } // file deleted: our in-memory state stays authoritative and recreates it on the next write
+  notified[name] = rev;
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
+}
+function startWatcher() {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    watcher = fs.watch(dataDir, (event, filename) => {
+      if (!filename) { WATCHED.forEach(scheduleCheck); return; }
+      const m = /^(environments|history|collections).json$/.exec(String(filename)); // name.json.tmp and other files are ignored
+      if (m) scheduleCheck(m[1]);
+    });
+    watcher.on('error', () => { /* directory removed or unreadable: nothing to watch */ });
+  } catch (e) { console.error('Could not watch the data directory:', e.message); }
+}
+
+/* ------------------------------------------------------------ window */
+
+function buildMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools', accelerator: 'F12' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },
+  ]));
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1400, height: 900, minWidth: 900, minHeight: 600,
+    backgroundColor: '#1e1f22', title: 'API Tester', autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+    },
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (e) => e.preventDefault());
+  mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  if (SMOKE) runSmoke(mainWindow);
+  return mainWindow;
+}
+
+/* ------------------------------------------------------------ smoke test */
+
+function runSmoke(win) {
+  const errors = [];
+  const wc = win.webContents;
+  wc.on('console-message', (event, ...legacy) => {
+    // Electron >= 35 passes one details object; older versions pass (level, message, ...)
+    const level = event && event.level !== undefined ? event.level : legacy[0];
+    const message = event && event.message !== undefined ? event.message : legacy[1];
+    if (level === 'error' || level === 3) errors.push('console: ' + message);
+  });
+  wc.on('preload-error', (e, p, err) => errors.push('preload: ' + (err && err.message)));
+  wc.on('render-process-gone', (e, d) => errors.push('render process gone: ' + d.reason));
+  wc.on('did-fail-load', (e, code, desc) => errors.push('did-fail-load: ' + code + ' ' + desc));
+
+  const finish = (extra) => {
+    if (extra) errors.push(extra);
+    console.log(errors.length ? 'SMOKE FAIL\n  ' + errors.join('\n  ') : 'SMOKE OK');
+    cleanSmokeDir();
+    app.exit(errors.length ? 1 : 0);
+  };
+  setTimeout(() => finish('timeout: smoke run did not complete in 30 s'), 30000);
+
+  wc.once('did-finish-load', async () => {
+    const http = require('node:http');
+    const seen = { introspection: null }; // what the fake /graphql endpoint saw for the introspection query
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        if (req.url.split('?')[0] === '/graphql') { // tiny fake GraphQL endpoint: introspection fixture, otherwise echo the posted body
+          res.setHeader('content-type', 'application/json');
+          let j = {};
+          try { j = JSON.parse(raw); } catch { j = {}; }
+          if (typeof j.query === 'string' && j.query.includes('__schema')) {
+            seen.introspection = { method: req.method, auth: req.headers.authorization || null, contentType: req.headers['content-type'] || null };
+            res.end(fs.readFileSync(path.join(__dirname, 'test', 'fixtures', 'introspection.json'), 'utf8'));
+            return;
+          }
+          const out = { data: { echo: { query: j.query, variables: j.variables === undefined ? null : j.variables, operationName: j.operationName === undefined ? null : j.operationName, contentType: req.headers['content-type'] || null } } };
+          if (j.variables && j.variables.fail) out.errors = [{ message: 'forced failure 1' }, { message: 'forced failure 2' }];
+          res.end(JSON.stringify(out));
+          return;
+        }
+        res.setHeader('content-type', 'application/json');
+        res.setHeader('set-cookie', ['a=1; Path=/; HttpOnly', 'b=2; Secure']);
+        res.setHeader('x-trace', 'T-1');
+        res.end(JSON.stringify({
+          method: req.method, url: req.url, hello: 'world', n: [1, 2, 3],
+          json: { token: 'abc123', long: 'x'.repeat(60), items: [{ id: 7 }] }, headers: req.headers, body: raw,
+        }));
+      });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const port = server.address().port;
+    try {
+      await new Promise((r) => setTimeout(r, 2000)); // let startup errors surface
+      const report = await wc.executeJavaScript(`(${smokeInPage.toString()})(${port})`);
+      if (report.problems.length) report.problems.forEach((p) => errors.push('ui: ' + p));
+      else console.log('  UI checks: ' + report.notes.join('; '));
+      const chain = await wc.executeJavaScript(`(${smokeChaining.toString()})(${port})`);
+      if (chain.problems.length) chain.problems.forEach((p) => errors.push('chaining: ' + p));
+      else console.log('  Vars/chaining checks: ' + chain.notes.join('; '));
+      const gql = await wc.executeJavaScript(`(${smokeGraphql.toString()})(${port})`);
+      if (!seen.introspection || seen.introspection.method !== 'POST' || seen.introspection.auth !== 'Bearer gqltoken' || !/json/.test(seen.introspection.contentType || '')) {
+        gql.problems.push('introspection request as seen by the server: ' + JSON.stringify(seen.introspection));
+      } else gql.notes.push('introspection sent as POST with the Bearer token and a JSON Content-Type');
+      if (gql.problems.length) gql.problems.forEach((p) => errors.push('graphql: ' + p));
+      else console.log('  GraphQL checks: ' + gql.notes.join('; '));
+      const external = await smokeExternal(wc, createStore(dataDir)); // a second store instance = another process writing the files
+      if (external.problems.length) external.problems.forEach((p) => errors.push('external: ' + p));
+      else console.log('  External-change checks: ' + external.notes.join('; '));
+      // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
+      try {
+        const dataDir = path.join(app.getPath('userData'), 'data');
+        const dd = (m) => wc.executeJavaScript(m);
+        await dd(`(function () {
+          localStorage.setItem('apitester.draft', JSON.stringify({ method: 'PUT', url: 'http://migrated/x', params: [], headers: [], body: { mode: 'none' } }));
+          localStorage.setItem('apitester.envs', JSON.stringify([{ id: 'e1', name: 'Mig env', vars: [{ key: 'a', value: '1', enabled: true }] }]));
+          localStorage.setItem('apitester.globals', JSON.stringify([{ key: 'g', value: '2', enabled: true }]));
+          localStorage.setItem('apitester.activeEnv', JSON.stringify('e1'));
+        })()`);
+        for (const f of fs.readdirSync(dataDir)) fs.unlinkSync(path.join(dataDir, f));
+        await dd('Data.load()');
+        const ws = JSON.parse(fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8'));
+        const env = JSON.parse(fs.readFileSync(path.join(dataDir, 'environments.json'), 'utf8'));
+        const left = await dd(`['draft','envs','globals','activeEnv'].filter((k) => localStorage.getItem('apitester.' + k) !== null)`);
+        if (ws.draft.url !== 'http://migrated/x' || env.envs[0].name !== 'Mig env' || env.globals[0].key !== 'g' || env.activeEnv !== 'e1') errors.push('migration content wrong: ' + JSON.stringify({ ws: ws && ws.draft && ws.draft.url, env: env.envs[0] && env.envs[0].name, g: env.globals[0] && env.globals[0].key, a: env.activeEnv }));
+        else if (left.length) errors.push('migration left localStorage keys: ' + left);
+        else console.log('  migration: localStorage -> workspace.json + environments.json ok');
+      } catch (e) { errors.push('migration check: ' + e.message); }
+      await new Promise((r) => setTimeout(r, 300));
+      if (SCREENSHOT) {
+        const img = await wc.capturePage();
+        fs.writeFileSync(SCREENSHOT, img.toPNG());
+        console.log('  screenshot: ' + SCREENSHOT);
+      }
+    } catch (e) {
+      errors.push('smoke script: ' + e.message);
+    }
+    server.close();
+    finish();
+  });
+}
+
+// Runs inside the renderer: drives the real UI (globals, env vars, send button) against the local server.
+async function smokeInPage(port) {
+  const problems = [], notes = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (id) => document.getElementById(id);
+  try {
+    for (let i = 0; i < 50 && !(window.App && App.ready); i++) await sleep(100);
+    if (!(window.App && App.ready)) return { problems: ['app did not finish starting'], notes };
+    if (!window.api || ['sendRequest', 'cancelRequest', 'pickFile', 'saveFile', 'openTextFile', 'storeRead', 'storeWrite', 'onStoreChanged'].some((k) => typeof window.api[k] !== 'function')) problems.push('window.api incomplete');
+    ['resolveVars', 'parseQuery', 'parseCurl', 'formatJson', 'findNode', 'addEntry'].forEach((f) => { if (typeof window[f] !== 'function') problems.push('missing global ' + f); });
+    for (const id of ['url-input', 'send-btn', 'method-select', 'resp-status', 'env-select', 'sidebar', 'dirty-dot', 'save-btn']) if (!$(id)) problems.push('missing #' + id);
+    if (problems.length) return { problems, notes };
+
+    App.globals = [{ key: 'base', value: 'http://127.0.0.1:' + port, enabled: true }];
+    const url = $('url-input');
+    url.value = '{{base}}/echo?x=1&y=two';
+    url.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(50);
+    $('send-btn').click();
+    for (let i = 0; i < 50 && !/200/.test($('resp-status').textContent); i++) await sleep(100);
+    const status = $('resp-status').textContent;
+    if (!/200/.test(status)) problems.push('send did not produce 200 (status text: "' + status + '")');
+    else notes.push('GET via UI -> "' + status.trim() + '"');
+    const bodyText = document.querySelector('#resp-body-view') ? document.querySelector('#resp-body-view').textContent : '';
+    if (!bodyText.includes('"hello"') || !bodyText.includes('/echo?x=1&y=two')) problems.push('response body not rendered / var not resolved: ' + bodyText.slice(0, 120));
+    if (document.querySelector('#resp-body-view .tok-key') === null) problems.push('JSON highlight spans missing');
+    const hdrTab = [...document.querySelectorAll('#resp-tabs .tab')].find((t) => /Cookies/.test(t.textContent));
+    if (!hdrTab || !/2/.test(hdrTab.textContent)) problems.push('cookies tab count not 2: ' + (hdrTab && hdrTab.textContent));
+    if (document.querySelectorAll('#params-tab .kv-row').length < 3) problems.push('params table not synced from URL');
+    if (document.querySelector('#history-list .hist-row') === null || document.querySelectorAll('#history-list .hist-row').length !== 1) problems.push('expected exactly 1 history row, got ' + document.querySelectorAll('#history-list .hist-row').length);
+    else {
+      const hr = document.querySelector('#history-list .hist-row');
+      if (!/GET/.test(hr.textContent) || !/200/.test(hr.textContent) || !/echo/.test(hr.textContent)) problems.push('history row content wrong: ' + hr.textContent);
+      else notes.push('history row "' + hr.textContent.replace(/\s+/g, ' ').trim() + '"');
+    }
+    if (!document.querySelector('#history-list .hist-day') || document.querySelector('#history-list .hist-day').textContent !== 'Today') problems.push('history day group is not "Today"');
+
+    // ---- save into a new collection (Save as -> modal; no collections yet, so a new one is pre-filled)
+    const dirtyDot = $('dirty-dot');
+    if (!dirtyDot.hidden) problems.push('dirty dot shown for an unlinked request');
+    $('saveas-btn').click();
+    await sleep(100);
+    const modal = document.querySelector('.modal');
+    if (!modal || !$('save-name')) problems.push('Save request modal did not open');
+    else {
+      if ($('save-name').value !== 'GET /echo') problems.push('default save name is "' + $('save-name').value + '"');
+      $('save-newcol').value = 'Smoke collection';
+      $('save-newcol-btn').click();
+      modal.querySelector('.btn.primary').click();
+      await sleep(150);
+      const rows = document.querySelectorAll('#collections-tree .tree-row');
+      const reqRow = document.querySelector('#collections-tree .tree-row.request');
+      if (rows.length !== 2 || !reqRow || !/GET/.test(reqRow.textContent) || !/GET \/echo/.test(reqRow.textContent)) problems.push('tree after save: ' + [...rows].map((r) => r.textContent).join(' | '));
+      else notes.push('saved -> tree rows: ' + [...rows].map((r) => r.textContent.replace(/[\u22ef]/g, '').trim()).join(' | '));
+      if (!/Smoke collection \/ GET \/echo/.test($('editor-label').textContent)) problems.push('editor label: ' + $('editor-label').textContent);
+      if (!dirtyDot.hidden) problems.push('dirty dot shown right after saving');
+    }
+
+    // ---- edit -> dirty; discard prompt -> reload saved -> clean
+    const savedUrl = url.value;
+    url.value = '{{base}}/echo?x=2';
+    url.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(50);
+    if (dirtyDot.hidden) problems.push('dirty dot not shown after editing the URL');
+    else notes.push('dirty dot shown after edit');
+    document.querySelector('#collections-tree .tree-row.request').click();
+    await sleep(50);
+    if (!$('discard-btn')) problems.push('discard prompt not shown when loading over a dirty request');
+    else {
+      $('discard-cancel').click();
+      if (url.value !== '{{base}}/echo?x=2') problems.push('Cancel should keep the edit');
+      document.querySelector('#collections-tree .tree-row.request').click();
+      $('discard-btn').click();
+      await sleep(50);
+      if (url.value !== savedUrl) problems.push('saved request not reloaded: ' + url.value);
+      if (!dirtyDot.hidden) problems.push('dirty dot still shown after reloading the saved request');
+      else notes.push('reload saved -> clean');
+    }
+    // Ctrl+S on a linked request overwrites it
+    url.value = '{{base}}/echo?x=3';
+    url.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(30);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+    await sleep(50);
+    if (!dirtyDot.hidden) problems.push('Ctrl+S did not clear the dirty dot');
+    if (document.querySelectorAll('#collections-tree .tree-row.request').length !== 1) problems.push('Ctrl+S created a second request instead of overwriting');
+
+    // ---- folder + drag/drop through the same tree ops the DnD handlers call
+    const col = App.collections[0];
+    document.getElementById('new-collection').click();
+    await sleep(50);
+    if (App.collections.length !== 2) problems.push('New collection button did not add a collection');
+    const ren = document.querySelector('#collections-tree .tree-rename');
+    if (!ren) problems.push('new collection did not enter rename mode');
+    else { ren.value = 'Second'; ren.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(50); }
+    if (App.collections[1].name !== 'Second') problems.push('inline rename failed: ' + App.collections[1].name);
+
+
+    // ---- real DragEvents: move the saved request into the second collection, and refuse a collection-into-itself drop
+    {
+      const rowOf = (id) => document.querySelector('#collections-tree .tree-row[data-id="' + id + '"]');
+      const drag = async (srcId, dstId, yFrac) => {
+        const dt = new DataTransfer(), src = rowOf(srcId), dst = rowOf(dstId), r = dst.getBoundingClientRect();
+        const ev = (type, el, y) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 10, clientY: y }));
+        ev('dragstart', src, r.top);
+        const over = ev('dragover', dst, r.top + r.height * yFrac); // false = default prevented = drop allowed
+        const marked = !!document.querySelector('#collections-tree .drop-inside, #collections-tree .drop-before, #collections-tree .drop-after');
+        ev('drop', dst, r.top + r.height * yFrac);
+        ev('dragend', src, r.top);
+        await sleep(30);
+        return { allowed: over === false, marked };
+      };
+      const reqId = App.collections[0].items[0].id, c1 = App.collections[0].id, c2 = App.collections[1].id;
+      const a = await drag(reqId, c2, 0.5);
+      if (!a.allowed || !a.marked || App.collections[1].items.length !== 1 || App.collections[0].items.length !== 0) problems.push('DnD request -> collection failed: ' + JSON.stringify(a));
+      const b = await drag(c1, c1, 0.5);
+      if (b.allowed) problems.push('dropping a collection on itself was allowed');
+      const c = await drag(c2, c1, 0.2); // reorder collections: c2 before c1
+      if (!c.allowed || App.collections[0].id !== c2) problems.push('collection reorder via DnD failed');
+      if (!problems.length) notes.push('DnD move + reorder ok');
+    }
+
+    // ---- sidebar: tabs, collapse, size limits
+    $('sb-tab-history').click();
+    if ($('sb-history').hidden || !$('sb-collections').hidden) problems.push('History tab did not switch');
+    $('sb-search').value = 'nomatch'; $('sb-search').dispatchEvent(new Event('input', { bubbles: true }));
+    if (document.querySelectorAll('#history-list .hist-row').length !== 0) problems.push('history search did not filter');
+    $('sb-search').value = ''; $('sb-search').dispatchEvent(new Event('input', { bubbles: true }));
+    $('sb-tab-collections').click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
+    if (!$('sidebar').hidden) problems.push('Ctrl+B did not collapse the sidebar');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
+    if ($('sidebar').hidden) problems.push('Ctrl+B did not re-open the sidebar');
+    if (Sidebar.setWidth(10) !== 200 || Sidebar.setWidth(99999) > window.innerWidth * 0.5) problems.push('sidebar width limits not enforced');
+    Sidebar.setWidth(280);
+
+    // ---- persisted to files, not localStorage
+    await Data.flush();
+    const hist = await window.api.storeRead('history'), cols = await window.api.storeRead('collections'), ws = await window.api.storeRead('workspace');
+    if (!hist || hist.entries.length !== 1) problems.push('history.json wrong: ' + JSON.stringify(hist).slice(0, 100));
+    if (!cols || cols.collections.length !== 2 || cols.collections[0].name !== 'Second' || cols.collections[1].items.length !== 0 || cols.collections[0].items.length !== 1) problems.push('collections.json wrong');
+    if (!ws || !ws.linkedItemId || ws.linkedItemId !== App.linkedItemId || !ws.expanded[col.id]) problems.push('workspace.json wrong: ' + JSON.stringify(ws).slice(0, 120));
+    if (localStorage.getItem('apitester.draft') !== null) problems.push('draft still written to localStorage');
+    if (!problems.length) notes.push('files: history/collections/workspace persisted');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer, after smokeInPage: Vars tab -> environment / globals -> a second request that uses the value.
+async function smokeChaining(port) {
+  const problems = [], notes = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (id) => document.getElementById(id);
+  const setVal = (el, v, ev) => { el.value = v; el.dispatchEvent(new Event(ev || 'input', { bubbles: true })); };
+  const waitFor = async (fn, ms) => { for (let i = 0; i < (ms || 5000) / 50 && !fn(); i++) await sleep(50); return fn(); };
+  try {
+    Editor.load({ method: 'GET', url: '{{base}}/login', extract: [] }, null);
+    App.envs = [{ id: 'smoke_env', name: 'Smoke env', vars: [{ key: 'keep', value: '1', enabled: true }] }];
+    App.activeEnv = 'smoke_env';
+    const varsTab = [...document.querySelectorAll('#req-tabs .tab')].find((t) => /^Vars/.test(t.textContent));
+    if (!varsTab) return { problems: ['Vars tab missing'], notes };
+    varsTab.click();
+    const rows = () => [...document.querySelectorAll('#vars-tab .vx-row:not(.kv-head)')];
+    const fill = (i, name, source, expr, scope) => {
+      const r = rows()[i];
+      setVal(r.querySelector('.vx-name'), name);
+      setVal(r.querySelector('.vx-source'), source, 'change');
+      if (expr) setVal(r.querySelector('.vx-expr'), expr);
+      setVal(r.querySelector('.vx-scope'), scope, 'change');
+    };
+    fill(0, 'tok', 'json', '$.json.token', 'environment');
+    fill(1, 'code', 'status', '', 'environment');
+    fill(2, 'trace', 'header', 'X-TRACE', 'globals');
+    fill(3, 'long', 'json', '$.json.long', 'environment');
+    fill(4, 'bad', 'json', '$.json.nope', 'environment');
+    fill(5, 'ck', 'cookie', 'a', 'globals');
+    if (rows().length !== 7) problems.push('expected 6 filled + 1 trailing Vars rows, got ' + rows().length);
+    if (!/6/.test(varsTab.textContent)) problems.push('Vars tab badge should show 6: "' + varsTab.textContent + '"');
+    const send = async () => { $('send-btn').click(); await waitFor(() => !$('resp-vars').hidden && !$('send-btn').classList.contains('danger'), 5000); };
+    await send();
+    const strip = $('resp-vars').textContent;
+    const env = App.envs[0], get = (rs, k) => (rs.find((r) => r.key === k) || {}).value;
+    if (get(env.vars, 'tok') !== 'abc123' || get(env.vars, 'code') !== '200' || get(env.vars, 'long') !== 'x'.repeat(60)) problems.push('environment vars wrong: ' + JSON.stringify(env.vars));
+    if (get(App.globals, 'trace') !== 'T-1' || get(App.globals, 'ck') !== '1') problems.push('globals wrong: ' + JSON.stringify(App.globals));
+    if (get(env.vars, 'bad') !== undefined) problems.push('failed extraction wrote a variable');
+    if (get(env.vars, 'keep') !== '1') problems.push('existing env var lost');
+    if (!strip.includes('tok \u2190 abc123') || !strip.includes('trace \u2190 T-1')) problems.push('strip text wrong: ' + strip);
+    if (!strip.includes('long \u2190 ' + 'x'.repeat(40) + '\u2026') || strip.includes('x'.repeat(41))) problems.push('long value not truncated to 40 chars: ' + strip);
+    const errItems = [...document.querySelectorAll('#resp-vars .var-item.err')];
+    if (errItems.length !== 1 || !/bad/.test(errItems[0].textContent) || !/nope/.test(errItems[0].textContent)) problems.push('expected one orange error item for "bad": ' + errItems.map((e) => e.textContent));
+    else notes.push('strip: ' + strip.replace(/\s+/g, ' ').slice(0, 90));
+
+    // no active environment: env-scoped rows fail without writing, globals still work
+    App.activeEnv = '';
+    App.globals.find((r) => r.key === 'trace').value = 'stale';
+    await send();
+    const strip2 = $('resp-vars').textContent;
+    if (!/tok: No active environment/.test(strip2)) problems.push('no-active-env error missing: ' + strip2);
+    if (get(App.globals, 'trace') !== 'T-1') problems.push('globals not updated without active env');
+    if (get(env.vars, 'tok') !== 'abc123') problems.push('env var touched with no active env');
+    App.activeEnv = 'smoke_env';
+
+    // second request uses {{tok}} and {{code}}
+    Editor.load({ method: 'GET', url: '{{base}}/use?t={{tok}}&c={{code}}', headers: [{ key: 'X-Tok', value: '{{tok}}', enabled: true }] }, null);
+    $('send-btn').click();
+    await waitFor(() => /\/use\?/.test(($('resp-body-view') || {}).textContent || ''), 5000);
+    const body = ($('resp-body-view') || {}).textContent || '';
+    if (!body.includes('/use?t=abc123&c=200') || !/"x-tok":\s*"abc123"/.test(body)) problems.push('second request did not send the extracted value: ' + body.slice(0, 200));
+    else notes.push('request 2 sent t=abc123 (url + header)');
+    if (!$('resp-vars').hidden) problems.push('Variables-set strip shown for a request without Vars rows');
+
+    await Data.flush();
+    const saved = await window.api.storeRead('environments');
+    if (!saved || (saved.envs[0].vars.find((r) => r.key === 'tok') || {}).value !== 'abc123' || !saved.globals.some((r) => r.key === 'trace' && r.value === 'T-1')) problems.push('environments.json missing extracted vars');
+    else notes.push('environments.json has the extracted vars');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer, after smokeChaining: GraphQL body mode, schema fetch, explorer, skeletons, autocomplete, errors badge.
+async function smokeGraphql(port) {
+  const problems = [], notes = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (id) => document.getElementById(id);
+  const q = (sel) => document.querySelector(sel);
+  const setVal = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const waitFor = async (fn, ms) => { for (let i = 0; i < (ms || 5000) / 50 && !fn(); i++) await sleep(50); return !!fn(); };
+  const send = async (until) => { $('send-btn').click(); await waitFor(() => !$('send-btn').classList.contains('danger') && until(), 5000); };
+  try {
+    App.globals.push({ key: 'uid', value: '9', enabled: true });
+    Editor.load({ method: 'POST', url: '{{base}}/graphql', auth: { type: 'bearer', token: 'gqltoken' } }, null);
+    [...document.querySelectorAll('#req-tabs .tab')].find((t) => /^Body/.test(t.textContent)).click();
+    q('input[name=body-mode][value=graphql]').click();
+    if (!$('gql-query') || !$('gql-vars') || !$('gql-opname')) return { problems: ['GraphQL editor did not render'], notes };
+    if (App.req.body.mode !== 'graphql') problems.push('body mode not graphql');
+
+    // invalid variables block the send with an inline error
+    setVal($('gql-query'), 'query Q($id: ID!) { user(id: $id) { name } }');
+    setVal($('gql-opname'), 'Q');
+    setVal($('gql-vars'), '{ "id": ');
+    const histBefore = App.history.length;
+    if (!/not valid JSON/.test($('gql-error').textContent)) problems.push('inline variables error missing: "' + $('gql-error').textContent + '"');
+    $('send-btn').click();
+    await sleep(300);
+    if (App.history.length !== histBefore || $('send-btn').classList.contains('danger')) problems.push('request was sent despite invalid variables');
+    else notes.push('invalid variables blocked: "' + $('gql-error').textContent.slice(0, 40) + '..."');
+
+    // valid send: {{uid}} resolves in the variables text; body is JSON; Content-Type auto
+    setVal($('gql-vars'), '{ "id": {{uid}} }');
+    if ($('gql-error').textContent !== '') problems.push('error still shown for valid variables: ' + $('gql-error').textContent);
+    await send(() => /"echo"/.test((q('#resp-body-view') || {}).textContent || ''));
+    const body = (q('#resp-body-view') || {}).textContent || '';
+    if (!body.includes('"query": "query Q($id: ID!) { user(id: $id) { name } }"') || !/"variables": \{\s*"id": 9\s*\}/.test(body) || !body.includes('"operationName": "Q"') || !body.includes('"contentType": "application/json"')) problems.push('posted body not as expected: ' + body.slice(0, 300));
+    else notes.push('POST body {query, variables{id:9}, operationName} with application/json');
+    if (!$('resp-gql-errors').hidden) problems.push('errors badge shown for a response without errors');
+    const snap = App.history[0] && App.history[0].request.body;
+    if (!snap || snap.mode !== 'graphql' || snap.graphql.operationName !== 'Q' || !/\{\{uid\}\}/.test(snap.graphql.variables)) problems.push('history snapshot lacks the graphql body: ' + JSON.stringify(snap));
+
+    // errors badge: HTTP 200 with an errors array
+    setVal($('gql-vars'), '{ "fail": true }');
+    await send(() => !$('resp-gql-errors').hidden);
+    if ($('resp-gql-errors').hidden || $('resp-gql-errors').textContent !== 'GraphQL errors: 2' || !/200/.test($('resp-status').textContent)) problems.push('errors badge wrong: hidden=' + $('resp-gql-errors').hidden + ' text="' + $('resp-gql-errors').textContent + '" status="' + $('resp-status').textContent + '"');
+    else notes.push('badge "' + $('resp-gql-errors').textContent + '" next to ' + $('resp-status').textContent.trim());
+
+    // schema fetch + explorer
+    setVal($('gql-vars'), '');
+    if (!q('#gql-explorer .empty-note')) problems.push('explorer should show an empty note before fetching');
+    $('gql-fetch').click();
+    await waitFor(() => /Schema: \d+ types/.test($('gql-status').textContent), 5000);
+    if (!/Schema: 11 types/.test($('gql-status').textContent)) problems.push('schema status: "' + $('gql-status').textContent + '"');
+    const key = 'http://127.0.0.1:' + port + '/graphql';
+    if (!App.schemas[key] || App.schemas[key].schema.typeCount !== 11) problems.push('schema not stored under ' + key + ': ' + Object.keys(App.schemas));
+    const heads = [...document.querySelectorAll('#gql-list .gql-head')].map((e) => e.textContent);
+    const fields = [...document.querySelectorAll('#gql-list .gql-field')].map((e) => e.getAttribute('data-field'));
+    if (heads.join('|') !== 'Query (5)|Mutation (1)' || !fields.includes('user') || !fields.includes('createUser')) problems.push('explorer root list wrong: ' + heads + ' / ' + fields);
+    else notes.push('explorer lists root fields: ' + fields.join(', '));
+    setVal($('gql-search'), 'creat');
+    if ([...document.querySelectorAll('#gql-list .gql-field')].length !== 1) problems.push('explorer search did not filter');
+    setVal($('gql-search'), '');
+
+    // skeletons: into an empty editor (wrapped) and at the cursor
+    setVal($('gql-query'), '');
+    q('#gql-list .gql-field[data-field=user] .gql-fname').click();
+    if ($('gql-query').value !== 'query {\n  user(id: $id) { id name role }\n}') problems.push('skeleton into empty editor: ' + JSON.stringify($('gql-query').value));
+    if (App.req.body.graphql.query !== $('gql-query').value) problems.push('skeleton insert did not update the request model');
+    setVal($('gql-query'), 'query {\n  \n}');
+    $('gql-query').setSelectionRange(10, 10);
+    q('#gql-list .gql-field[data-field=users] .gql-fname').click();
+    if ($('gql-query').value !== 'query {\n  users { id name role }\n}') problems.push('skeleton at cursor: ' + JSON.stringify($('gql-query').value));
+    else notes.push('skeleton inserted at cursor: "users { id name role }"');
+
+    // drill into a type and back via the breadcrumb
+    q('#gql-list .gql-field[data-field=user] .gql-tlink').click();
+    if (!/Root\s*›\s*User/.test($('gql-crumbs').textContent) || !q('#gql-list .gql-field[data-field=friends]')) problems.push('drill into User failed: ' + $('gql-crumbs').textContent);
+    q('#gql-crumbs .gql-crumb').click();
+    if (!q('#gql-list .gql-field[data-field=createUser]')) problems.push('breadcrumb Root did not return to the root list');
+
+    // autocomplete popup: field names of the type in scope; Tab accepts
+    const qa = $('gql-query');
+    qa.value = 'query {\n  user(id: 1) { na';
+    qa.setSelectionRange(qa.value.length, qa.value.length);
+    qa.dispatchEvent(new Event('input', { bubbles: true }));
+    const sug = [...document.querySelectorAll('#gql-suggest .gql-sug')].map((e) => e.firstChild.textContent);
+    if ($('gql-suggest').hidden || sug.join() !== 'name') problems.push('autocomplete popup wrong: hidden=' + $('gql-suggest').hidden + ' items=' + sug);
+    qa.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    if (qa.value !== 'query {\n  user(id: 1) { name' || !$('gql-suggest').hidden) problems.push('Tab did not accept the suggestion: ' + JSON.stringify(qa.value));
+    else notes.push('autocomplete: "na" -> name (Tab)');
+    qa.value = 'query {\n  ';
+    qa.setSelectionRange(qa.value.length, qa.value.length);
+    qa.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', ctrlKey: true, bubbles: true, cancelable: true }));
+    if ($('gql-suggest').hidden || document.querySelectorAll('#gql-suggest .gql-sug').length < 5) problems.push('Ctrl+Space did not list the root fields');
+    qa.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    if (!$('gql-suggest').hidden) problems.push('Escape did not close the suggestions');
+    // Tab inserts two spaces when no popup is open
+    qa.value = 'a'; qa.setSelectionRange(1, 1);
+    qa.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    if (qa.value !== 'a  ') problems.push('Tab did not insert two spaces: ' + JSON.stringify(qa.value));
+
+    await Data.flush();
+    const ws = await window.api.storeRead('workspace');
+    if (!ws.schemas || !ws.schemas[key] || ws.schemas[key].schema.typeCount !== 11) problems.push('workspace.json lacks the stored schema');
+    else notes.push('schema persisted in workspace.json');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+// Runs in the main process, after smokeGraphql: another process (a second store instance) changes the data files with expectedRev,
+// exactly as the MCP server does, and the running UI must pick it up.
+async function smokeExternal(wc, ext) {
+  const problems = [], notes = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const js = (code) => wc.executeJavaScript(code);
+  const waitFor = async (code, ms) => { for (let i = 0; i < (ms || 5000) / 50; i++) { if (await js(code)) return true; await sleep(50); } return false; };
+  const toasts = async () => js('window.__toasts.slice()');
+  const mutate = async (name, fn) => { // read-modify-write with expectedRev, like an external tool
+    const cur = await ext.readWithRev(name);
+    const doc = cur.data || (name === 'collections' ? { collections: [] } : name === 'environments' ? { envs: [], globals: [], activeEnv: '' } : { entries: [] });
+    fn(doc);
+    await ext.write(name, doc, { expectedRev: cur.rev });
+  };
+  try {
+    await js(`(async () => {
+      await Data.flush();
+      window.__toasts = [];
+      const orig = window.toast;
+      window.toast = function (m, k) { window.__toasts.push(String(m)); return orig.apply(this, arguments); };
+      const col = App.collections.find((c) => c.items.some((n) => n.type === 'request'));
+      const req = col.items.find((n) => n.type === 'request');
+      App.expanded[col.id] = true;
+      Editor.load(req.request, req.id);
+      Collections.render();
+      window.__linked = req.id;
+    })()`);
+    await sleep(900); // the app's own writes (and their file events) must NOT raise "Updated by an external tool"
+    if ((await toasts()).some((m) => /external/i.test(m))) problems.push('own writes were reported as external changes: ' + (await toasts()).join(' | '));
+    const linked = await js('window.__linked');
+    const urlBox = "document.getElementById('url-input').value", dirty = "!document.getElementById('dirty-dot').hidden";
+
+    // 1) collections: new collection appears in the tree; the linked request (editor clean) is reloaded
+    await mutate('collections', (d) => {
+      d.collections.push({ id: 'c_ext', name: 'External collection', items: [{ type: 'request', id: 'r_ext', name: 'ext req', request: { method: 'GET', url: 'http://ext/new' } }] });
+      const find = (items) => { for (const n of items) { if (n.id === linked) return n; if (n.items) { const r = find(n.items); if (r) return r; } } return null; };
+      for (const c of d.collections) { const n = find(c.items); if (n) n.request.url = '{{base}}/changed-externally'; }
+    });
+    if (!(await waitFor(`!!document.querySelector('#collections-tree .tree-row[data-id="c_ext"]')`))) problems.push('tree did not show the externally added collection');
+    else notes.push('external collection shown in the tree');
+    if (!(await waitFor(`${urlBox} === '{{base}}/changed-externally'`, 2000))) problems.push('clean editor did not reload the externally changed request (url: ' + (await js(urlBox)) + ')');
+    else if (await js(dirty)) problems.push('dirty dot shown after reloading a clean editor');
+    else notes.push('clean linked editor reloaded');
+    if (!(await toasts()).includes('Updated by an external tool')) problems.push('toast "Updated by an external tool" missing: ' + (await toasts()).join(' | '));
+    else notes.push('toast shown');
+
+    // 2) the editor has unsaved edits: they must survive an external change to the same request (dirty dot stays)
+    await js(`(() => { const u = document.getElementById('url-input'); u.value = 'http://my-local-edit/'; u.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await mutate('collections', (d) => {
+      d.collections.push({ id: 'c_ext2', name: 'External two', items: [] });
+      const find = (items) => { for (const n of items) { if (n.id === linked) return n; if (n.items) { const r = find(n.items); if (r) return r; } } return null; };
+      for (const c of d.collections) { const n = find(c.items); if (n) n.request.url = '{{base}}/changed-again'; }
+    });
+    if (!(await waitFor(`!!document.querySelector('#collections-tree .tree-row[data-id="c_ext2"]')`))) problems.push('second external collection not shown');
+    else if ((await js(urlBox)) !== 'http://my-local-edit/' || !(await js(dirty))) problems.push('dirty editor was overwritten or lost its dirty dot: url=' + (await js(urlBox)) + ' dirty=' + (await js(dirty)));
+    else notes.push('dirty editor kept the user edit (dirty dot stays)');
+    const expandedOk = await js(`!!App.expanded[App.collections.find((c) => c.items.some((n) => n.id === window.__linked)).id]`);
+    if (!expandedOk) problems.push('expanded state lost after the reload');
+
+    // 3) environments: new environment + active environment arrive in the dropdown
+    await mutate('environments', (d) => { d.envs.push({ id: 'env_ext', name: 'External env', vars: [{ key: 'extvar', value: '1', enabled: true }, { key: 'extsecret', value: 'hush', enabled: true, secret: true }] }); d.activeEnv = 'env_ext'; });
+    if (!(await waitFor(`!!document.querySelector('#env-select option[value="env_ext"]') && document.getElementById('env-select').value === 'env_ext'`))) problems.push('env dropdown did not pick up the external environment / active env');
+    else notes.push('env dropdown shows "External env" and selects it');
+    if (!(await js(`App.envs.some((e) => e.id === 'env_ext' && e.vars.some((v) => v.key === 'extsecret' && v.secret === true))`))) problems.push('secret flag lost on reload');
+    await js(`document.getElementById('env-manage').click()`); // the Manage modal shows secret rows as password inputs with a lock + reveal button
+    await sleep(100);
+    const mgr = await js(`(() => { const item = [...document.querySelectorAll('.env-item')].find((b) => b.textContent.indexOf('External env') === 0); if (item) item.click();
+      const rows = [...document.querySelectorAll('.env-modal .kv-row:not(.kv-head)')]; const row = rows.find((r) => { const k = r.querySelector('input[type=text]'); return k && k.value === 'extsecret'; });
+      const out = { found: !!row, pw: !!(row && row.querySelector('input[type=password]')), lock: !!(row && row.querySelector('.kv-lock.on')) };
+      if (row && row.querySelector('.kv-reveal')) { row.querySelector('.kv-reveal').click(); const v = row.querySelector('.kv-val input'); out.revealed = !!v && v.type === 'text' && v.value === 'hush'; }
+      const overlay = document.querySelector('.overlay'); if (overlay) overlay.querySelector('.icon-btn').click(); return out; })()`);
+    if (!mgr.found || !mgr.pw || !mgr.lock || !mgr.revealed) problems.push('env manager secret row wrong: ' + JSON.stringify(mgr));
+    else notes.push('env manager: secret row = password input + lock + reveal');
+
+    // 4) history entry written by the MCP server is tagged
+    await mutate('history', (d) => { d.entries.unshift({ id: 'h_ext', ts: Date.now(), request: { method: 'GET', url: 'http://ext/hist' }, status: 200, timeMs: 5, sizeBytes: 1, source: 'mcp' }); });
+    if (!(await waitFor(`!!document.querySelector('#history-list .hist-row[data-id="h_ext"] .mcp-tag')`))) problems.push('history row with the MCP tag not shown');
+    else notes.push('history row tagged "MCP"');
+
+    // 4b) a request marked by the MCP server: banner, confirm click before sending to a new host, saving in the app clears the marks
+    await js(`(() => { const u = document.getElementById('url-input'); u.value = 'http://127.0.0.1:1/mcp-target'; u.dispatchEvent(new Event('input', { bubbles: true })); window.__hist0 = App.history.length; })()`);
+    await mutate('collections', (d) => {
+      const find = (items) => { for (const n of items) { if (n.id === linked) return n; if (n.items) { const r = find(n.items); if (r) return r; } } return null; };
+      for (const c of d.collections) { const n = find(c.items); if (n) { n.modifiedBy = 'mcp'; n.modifiedAt = Date.now(); n.previousHost = 'before.example'; n.previousTokenHost = null; } }
+    });
+    if (!(await waitFor(`!document.getElementById('mcp-banner').hidden && /Edited by MCP/.test(document.getElementById('mcp-banner').textContent)`))) problems.push('"Edited by MCP" banner not shown for a marked request');
+    else notes.push('MCP banner shown for a marked request');
+    await js(`document.getElementById('send-btn').click()`);
+    if (!(await waitFor(`!!document.getElementById('mcp-confirm')`, 2000))) problems.push('no confirm step before sending a marked request to a new host');
+    else {
+      await sleep(200);
+      if ((await js('App.history.length')) !== (await js('window.__hist0'))) problems.push('the marked request was sent before the confirm click');
+      await js(`document.getElementById('mcp-confirm-cancel').click()`);
+      await sleep(200);
+      if ((await js('App.history.length')) !== (await js('window.__hist0'))) problems.push('Cancel still sent the request');
+      await js(`document.getElementById('send-btn').click()`);
+      await waitFor(`!!document.getElementById('mcp-confirm')`, 2000);
+      await js(`document.getElementById('mcp-confirm').click()`);
+      if (!(await waitFor('App.history.length === window.__hist0 + 1', 5000))) problems.push('"Send anyway" did not send');
+      else notes.push('confirm step: Cancel does not send, "Send anyway" does');
+    }
+    await js(`(() => { App.req.auth.type = 'oauth2'; App.req.auth.tokenUrl = 'http://127.0.0.1:1/token'; App.req.auth.clientId = 'c'; ReqUI.refreshAll(); document.getElementById('oauth-get').click(); })()`);
+    if (!(await waitFor(`!!document.getElementById('mcp-confirm')`, 2000))) problems.push('no confirm step before "Get new token" for a marked request');
+    else { await js(`document.getElementById('mcp-confirm-cancel').click()`); notes.push('"Get new token" asks first too'); }
+    await js(`(() => { App.req.auth.type = 'none'; ReqUI.refreshAll(); })()`);
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))`);
+    if (!(await waitFor(`document.getElementById('mcp-banner').hidden`, 2000))) problems.push('banner still shown after saving in the app');
+    let still = true;
+    for (let i = 0; i < 40 && still; i++) { await sleep(100); still = JSON.stringify(await ext.read('collections')).includes('"modifiedBy"'); } // the save is debounced (400 ms)
+    if (still) problems.push('modifiedBy still on disk after saving in the app: ' + (await toasts()).slice(-3).join(' | '));
+    else notes.push('saving in the app clears the MCP marks');
+
+    // 4c) R2: variables changed by MCP, MCP-sent history entries, a confirm bound to what was confirmed, scheme counts
+    {
+      const histN = () => js('App.history.length');
+      const confirmText = () => js(`(document.getElementById('mcp-confirm-text') || {}).textContent || ''`);
+      const click = (id) => js(`document.getElementById('${id}').click()`);
+      await mutate('environments', (d) => { d.globals.push({ key: 'mbase', value: 'http://127.0.0.1:1', enabled: true, modifiedBy: 'mcp', modifiedAt: 111, previousValue: 'http://127.0.0.1:2' }); });
+      if (!(await waitFor(`App.globals.some((g) => g.key === 'mbase')`))) problems.push('R2-H1: the externally added marked variable did not arrive');
+      await js(`Editor.load({ method: 'GET', url: '{{mbase}}/v' }, null)`);
+      if (!(await waitFor(`!document.getElementById('mcp-banner').hidden && /Edited by MCP/.test(document.getElementById('mcp-banner').textContent) && /mbase/.test(document.getElementById('mcp-banner').textContent)`, 2000))) problems.push('R2-H1: banner does not name the MCP-changed variable: ' + (await js(`document.getElementById('mcp-banner').textContent`)));
+      else notes.push('R2-H1 banner names the MCP-changed variable');
+      let n0 = await histN();
+      await click('send-btn');
+      const t1 = await confirmText();
+      if (!/mbase \(was: http:\/\/127\.0\.0\.1:2\)/.test(t1) || !/127\.0\.0\.1:1/.test(t1)) problems.push('R2-H1: confirm text wrong: "' + t1 + '"');
+      await sleep(200);
+      if ((await histN()) !== n0) problems.push('R2-H1: a request using an MCP-changed variable was sent before the confirm click');
+      // R2-L4: an external reload while the prompt is open removes the prompt (it was built from state that changed)
+      await mutate('environments', (d) => { const g = d.globals.find((x) => x.key === 'mbase'); g.value = 'http://127.0.0.1:3'; g.modifiedAt = 222; });
+      if (!(await waitFor(`!document.getElementById('mcp-confirm')`, 3000))) problems.push('R2-L4: the confirm prompt survived an external reload');
+      else notes.push('R2-L4 prompt cleared by an external reload');
+      // R2-L4: the click confirms what was prompted; if the marks / target changed meanwhile the prompt comes back instead of sending
+      await click('send-btn');
+      await js(`(() => { const g = App.globals.find((x) => x.key === 'mbase'); g.value = 'http://127.0.0.1:4'; g.modifiedAt = 333; })()`); // changed between prompt and click (no reload event)
+      n0 = await histN();
+      await click('mcp-confirm');
+      await sleep(250);
+      if ((await histN()) !== n0 || !(await js(`!!document.getElementById('mcp-confirm')`))) problems.push('R2-L4: the stale confirm click sent the request / did not re-prompt');
+      else notes.push('R2-L4 stale confirm re-prompts instead of sending');
+      await click('mcp-confirm');
+      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 5000))) problems.push('R2-H1: the re-confirmed send did not go out');
+      await click('send-btn');
+      await sleep(250);
+      if (await js(`!!document.getElementById('mcp-confirm')`)) problems.push('R2-H1: an already confirmed target asked again');
+      await waitFor(`!document.getElementById('send-btn').classList.contains('danger')`, 4000);
+      // editing the variable in the environments manager clears the mark (and the banner)
+      await click('env-manage');
+      const cleared = await js(`(() => { const g = [...document.querySelectorAll('.env-item')].find((b) => b.textContent === 'Globals'); if (g) g.click();
+        const row = [...document.querySelectorAll('.env-modal .kv-row:not(.kv-head)')].find((r) => { const k = r.querySelector('input[type=text]'); return k && k.value === 'mbase'; });
+        const marked = !!row && row.classList.contains('mcp-mod');
+        const v = row && row.querySelector('.kv-val input'); if (v) { v.value = 'http://127.0.0.1:1'; v.dispatchEvent(new Event('input', { bubbles: true })); }
+        const overlay = document.querySelector('.overlay'); if (overlay) overlay.querySelector('.icon-btn').click();
+        return { marked, now: !!App.globals.find((x) => x.key === 'mbase').modifiedBy, banner: document.getElementById('mcp-banner').hidden }; })()`);
+      if (!cleared.marked || cleared.now || !cleared.banner) problems.push('R2-H1: env manager mark / clear wrong: ' + JSON.stringify(cleared));
+      else notes.push('R2-H1 env manager shows the mark; editing the row clears it and the banner');
+      n0 = await histN();
+      await click('send-btn');
+      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 5000))) problems.push('R2-H1: a request using a reviewed variable still asked for a confirm');
+      await waitFor(`!document.getElementById('send-btn').classList.contains('danger')`, 4000);
+
+      // history entry sent by MCP: banner + the same confirm; an entry the app wrote shows neither
+      await mutate('history', (d) => { d.entries.unshift({ id: 'h_mcp2', ts: Date.now(), request: { method: 'GET', url: 'http://127.0.0.1:1/from-mcp-history' }, status: 200, timeMs: 5, sizeBytes: 1, source: 'mcp' }); });
+      if (!(await waitFor(`!!document.querySelector('#history-list .hist-row[data-id="h_mcp2"]')`))) problems.push('R2-H1: MCP history row not shown');
+      await js(`document.querySelector('#history-list .hist-row[data-id="h_mcp2"]').click()`);
+      await sleep(100);
+      if (await js(`!!document.getElementById('discard-btn')`)) await click('discard-btn');
+      if (!(await waitFor(`document.getElementById('url-input').value === 'http://127.0.0.1:1/from-mcp-history' && !document.getElementById('mcp-banner').hidden`, 2000))) problems.push('R2-H1: loading an MCP history entry did not show the banner');
+      n0 = await histN();
+      await click('send-btn');
+      if (!(await waitFor(`!!document.getElementById('mcp-confirm')`, 2000)) || !/sent by an MCP client/.test(await confirmText())) problems.push('R2-H1: no confirm for a loaded MCP history entry');
+      else notes.push('R2-H1 loaded MCP history entry: banner + confirm');
+      await sleep(150);
+      if ((await histN()) !== n0) problems.push('R2-H1: an MCP history entry was re-sent before the confirm click');
+      // R2-M3: Fetch schema is gated too
+      await js(`(() => { App.req.method = 'POST'; App.req.body.mode = 'graphql'; ReqUI.refreshAll(); })()`);
+      await click('mcp-confirm-cancel');
+      await click('gql-fetch');
+      if (!(await waitFor(`!!document.getElementById('mcp-confirm')`, 2000)) || !/Fetch schema anyway/.test(await js(`document.getElementById('mcp-confirm').textContent`))) problems.push('R2-M3: "Fetch schema" is not gated');
+      else notes.push('R2-M3 Fetch schema asks first');
+      await click('mcp-confirm-cancel');
+      // the entry the app wrote itself: no banner
+      await js(`(() => { const row = [...document.querySelectorAll('#history-list .hist-row')].find((r) => !r.querySelector('.mcp-tag')); row.click(); })()`);
+      await sleep(100);
+      if (await js(`!!document.getElementById('discard-btn')`)) await click('discard-btn');
+      if (!(await waitFor(`document.getElementById('mcp-banner').hidden`, 2000))) problems.push('R2-H1: banner shown for a history entry the app wrote itself');
+      // R2-hardening: the confirm compares the scheme (a downgrade on the same host asks again)
+      await mutate('collections', (d) => {
+        const find = (items) => { for (const n of items) { if (n.id === linked) return n; if (n.items) { const r = find(n.items); if (r) return r; } } return null; };
+        for (const c of d.collections) { const n = find(c.items); if (n) { n.modifiedBy = 'mcp'; n.modifiedAt = 444; n.previousHost = 'https://127.0.0.1:1'; n.previousTokenHost = null; } }
+      });
+      await waitFor(`!!(App.collections[0] && JSON.stringify(App.collections).includes('"previousHost":"https://127.0.0.1:1"'))`, 3000);
+      await js(`Editor.load(findNode(App.collections, window.__linked).node.request, window.__linked)`);
+      const gate = await js(`({ down: Editor.mcpGate('http://127.0.0.1:1/x', 'url', 'Send', function () {}), same: (Editor.clearPrompt(), Editor.mcpGate('https://127.0.0.1:1/x', 'url', 'Send', function () {})) })`);
+      await js(`Editor.clearPrompt()`);
+      if (!gate.down || gate.same) problems.push('R2-hardening: https -> http on the same host did not ask / the unchanged scheme asked: ' + JSON.stringify(gate));
+      else notes.push('R2-hardening scheme downgrade asks, same origin does not');
+      await js(`Editor.save()`); await sleep(100);
+    }
+
+    // 5) conflict: a local change is pending when an external write lands -> external wins, the user is told, nothing stale is written
+    await js(`(() => { window.__toasts.length = 0; App.globals.push({ key: 'localonly', value: 'x', enabled: true }); App.saveEnvs(); })()`);
+    await mutate('environments', (d) => { d.envs.find((e) => e.id === 'env_ext').name = 'External env 2'; });
+    if (!(await waitFor(`window.__toasts.some((m) => /was not saved/.test(m))`, 4000))) problems.push('conflict toast missing: ' + (await toasts()).join(' | '));
+    else notes.push('conflict toast shown');
+    await sleep(700); // let any (wrong) debounced write happen
+    const disk = await ext.read('environments');
+    if (JSON.stringify(disk).includes('localonly')) problems.push('the stale local change overwrote the external one');
+    if (await js(`App.globals.some((g) => g.key === 'localonly')`)) problems.push('local change still in memory after the conflict');
+    if (!(await js(`document.querySelector('#env-select option[value="env_ext"]').textContent === 'External env 2'`))) problems.push('external rename not shown after the conflict');
+    await js('Data.flush()'); await sleep(300); // nothing of ours may still be queued when the migration check deletes the files
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+app.whenReady().then(() => {
+  buildMenu();
+  dataDir = path.join(app.getPath('userData'), 'data');
+  store = createStore(dataDir);
+  registerIpc();
+  startWatcher();
+  createWindow();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+app.on('before-quit', () => { if (watcher) watcher.close(); });
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

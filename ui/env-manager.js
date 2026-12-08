@@ -1,0 +1,124 @@
+/* Environment selector (top bar) and the Manage modal. */
+var Envs = (function () {
+  var GLOBALS = '__globals__';
+  var refreshManager = null; // set while the Manage modal is open, so an external reload can redraw it
+
+  function uid() { return 'env_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function renderSelect() {
+    var sel = document.getElementById('env-select');
+    clear(sel);
+    sel.appendChild(h('option', { value: '', text: 'No environment', selected: App.activeEnv === '' }));
+    App.envs.forEach(function (e) {
+      sel.appendChild(h('option', { value: e.id, text: e.name || '(unnamed)', selected: App.activeEnv === e.id }));
+    });
+  }
+
+  function afterChange() {
+    App.saveEnvs();
+    renderSelect();
+    ReqUI.refreshUrlTooltip();
+    App.touch();
+  }
+
+  function openManager() {
+    var selected = App.activeEnv || GLOBALS;
+    var list = h('div', { class: 'env-list' });
+    var detail = h('div', { class: 'env-detail' });
+    var deleteTimer = null;
+
+    function current() { return App.envs.filter(function (e) { return e.id === selected; })[0] || null; }
+
+    function renderList() {
+      clear(list);
+      list.appendChild(h('button', {
+        class: 'env-item' + (selected === GLOBALS ? ' active' : ''), text: 'Globals', title: 'Always applied; the active environment overrides these',
+        onclick: function () { selected = GLOBALS; renderList(); renderDetail(); }
+      }));
+      App.envs.forEach(function (e) {
+        list.appendChild(h('button', {
+          class: 'env-item' + (selected === e.id ? ' active' : '') + (App.activeEnv === e.id ? ' is-active-env' : ''),
+          text: e.name || '(unnamed)', onclick: function () { selected = e.id; renderList(); renderDetail(); }
+        }));
+      });
+      list.appendChild(h('button', {
+        class: 'btn add-env', text: '+ New environment',
+        onclick: function () {
+          var env = { id: uid(), name: 'New environment', vars: [] };
+          App.envs.push(env); selected = env.id; afterChange(); renderList(); renderDetail();
+        }
+      }));
+    }
+
+    function renderDetail() {
+      clear(detail);
+      clearTimeout(deleteTimer);
+      var env = current();
+      var vars = selected === GLOBALS ? App.globals : env.vars;
+      if (selected === GLOBALS) {
+        detail.appendChild(h('div', { class: 'env-title', text: 'Globals' }));
+        detail.appendChild(h('div', { class: 'muted', text: 'Applied to every request. Variables with the same name in the active environment win.' }));
+      } else {
+        var nameIn = h('input', {
+          type: 'text', value: env.name, class: 'env-name', placeholder: 'Environment name', spellcheck: false,
+          oninput: function (e) { env.name = e.target.value; App.saveEnvs(); renderSelect(); var b = list.querySelector('.env-item.active'); if (b) b.textContent = env.name || '(unnamed)'; }
+        });
+        var delBtn = h('button', { class: 'btn danger', text: 'Delete' });
+        delBtn.addEventListener('click', function () {
+          if (!delBtn.classList.contains('confirm')) {
+            delBtn.classList.add('confirm'); delBtn.textContent = 'Click again to confirm';
+            deleteTimer = setTimeout(function () { delBtn.classList.remove('confirm'); delBtn.textContent = 'Delete'; }, 3000);
+            return;
+          }
+          App.envs = App.envs.filter(function (e) { return e.id !== env.id; });
+          if (App.activeEnv === env.id) App.activeEnv = '';
+          selected = GLOBALS;
+          afterChange(); renderList(); renderDetail();
+        });
+        detail.appendChild(h('div', { class: 'env-toolbar' }, nameIn,
+          h('button', {
+            class: 'btn', text: 'Duplicate', onclick: function () {
+              var copy = { id: uid(), name: env.name + ' copy', vars: env.vars.map(function (v) {
+                var c = { key: v.key, value: v.value, enabled: v.enabled !== false, secret: v.secret === true };
+                if (v.modifiedBy === 'mcp') { c.modifiedBy = 'mcp'; c.modifiedAt = v.modifiedAt; if (typeof v.previousValue === 'string') c.previousValue = v.previousValue; } // a copy does not launder an MCP change
+                return c;
+              }) };
+              App.envs.push(copy); selected = copy.id; afterChange(); renderList(); renderDetail();
+            }
+          }), delBtn));
+      }
+      detail.appendChild(createKV(vars, {
+        secrets: true,
+        onChange: function () { App.saveEnvs(); ReqUI.refreshUrlTooltip(); App.touch(); }
+      }).el);
+    }
+
+    renderList(); renderDetail();
+    refreshManager = function () {
+      if (selected !== GLOBALS && !current()) selected = GLOBALS; // the environment was deleted by another tool
+      renderList(); renderDetail();
+    };
+    openModal({
+      title: 'Manage environments', wide: true,
+      content: h('div', { class: 'env-modal' }, list, detail),
+      actions: [{ label: 'Done', primary: true }],
+      onClose: function () { clearTimeout(deleteTimer); refreshManager = null; App.saveEnvs(); renderSelect(); }
+    });
+  }
+
+  function init() {
+    renderSelect();
+    document.getElementById('env-select').addEventListener('change', function (e) {
+      App.activeEnv = e.target.value;
+      App.saveEnvs();
+      ReqUI.refreshUrlTooltip();
+      App.touch();
+    });
+    document.getElementById('env-manage').addEventListener('click', openManager);
+  }
+
+  /** After App.envs / App.globals were replaced from disk. */
+  function reload() { renderSelect(); if (refreshManager) refreshManager(); }
+
+  return { init: init, openManager: openManager, reload: reload };
+})();

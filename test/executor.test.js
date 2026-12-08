@@ -1,0 +1,155 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { executeRequest } = require('../lib/executor');
+
+let server, base;
+const streamProbe = { sent: 0, finished: false, closed: false };
+const base64 = (s) => Buffer.from(s).toString('base64');
+
+test.before(async () => {
+  server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const u = new URL(req.url, 'http://x');
+      if (u.pathname === '/echo') {
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify({ method: req.method, query: Object.fromEntries(u.searchParams), headers: req.headers, body: body.toString('utf8') }));
+      }
+      if (u.pathname === '/multipart') {
+        res.setHeader('content-type', 'application/json');
+        const raw = body.toString('latin1');
+        return res.end(JSON.stringify({ contentType: req.headers['content-type'], raw }));
+      }
+      if (u.pathname === '/cookies') {
+        res.setHeader('set-cookie', ['a=1; Path=/; HttpOnly', 'b=2; Secure', 'c=3']);
+        return res.end('ok');
+      }
+      if (u.pathname === '/redirect') { res.statusCode = 302; res.setHeader('location', '/echo?from=redirect'); return res.end(); }
+      if (u.pathname === '/slow') return; // never answers
+      if (u.pathname === '/stream') { // 3 MB, written in 64 KB chunks with back-pressure; remembers whether the client walked away early
+        res.setHeader('content-type', 'text/plain');
+        const chunk = Buffer.alloc(64 * 1024, 97); let sent = 0, gone = false;
+        res.on('close', () => { gone = true; streamProbe.sent = sent; streamProbe.finished = sent >= 3 * 1024 * 1024; streamProbe.closed = true; });
+        const pump = () => { while (!gone && sent < 3 * 1024 * 1024) { sent += chunk.length; if (!res.write(chunk)) return res.once('drain', pump); } if (!gone) res.end(); };
+        return pump();
+      }
+      if (u.pathname === '/utf8') { res.setHeader('content-type', 'text/plain; charset=utf-8'); return res.end('é'.repeat(1000)); }
+      if (u.pathname === '/binary') { res.setHeader('content-type', 'application/octet-stream'); return res.end(Buffer.from([0, 255, 254, 1, 2, 128])); }
+      res.statusCode = 404; res.end('nope');
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => { server.closeAllConnections(); server.close(); });
+
+const spec = (o) => ({ method: 'GET', headers: [], body: { mode: 'none' }, timeoutMs: 5000, followRedirects: true, ...o });
+
+test('GET with query and custom headers', async () => {
+  const r = await executeRequest(spec({ url: `${base}/echo?a=1&b=two`, headers: [['X-Custom', 'hello'], ['Accept', 'application/json']] }));
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.status, 200); assert.strictEqual(r.isBinary, false);
+  const j = JSON.parse(r.body);
+  assert.deepStrictEqual(j.query, { a: '1', b: 'two' });
+  assert.strictEqual(j.headers['x-custom'], 'hello');
+  assert.ok(r.timeMs >= 0 && r.sizeBytes === Buffer.byteLength(r.body));
+  assert.ok(r.finalUrl.endsWith('/echo?a=1&b=two')); assert.strictEqual(r.redirected, false);
+});
+test('POST raw JSON', async () => {
+  const r = await executeRequest(spec({ method: 'POST', url: `${base}/echo`, headers: [['Content-Type', 'application/json']], body: { mode: 'raw', raw: '{"a":1}' } }));
+  const j = JSON.parse(r.body);
+  assert.strictEqual(j.method, 'POST'); assert.strictEqual(j.body, '{"a":1}'); assert.strictEqual(j.headers['content-type'], 'application/json');
+});
+test('urlencoded body', async () => {
+  const r = await executeRequest(spec({ method: 'POST', url: `${base}/echo`, body: { mode: 'urlencoded', fields: [{ key: 'a', value: 'x y' }, { key: 'b', value: '&=' }] } }));
+  const j = JSON.parse(r.body);
+  assert.strictEqual(j.body, 'a=x+y&b=%26%3D');
+  assert.match(j.headers['content-type'], /application\/x-www-form-urlencoded/);
+});
+test('multipart form-data with text field and file', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apit-'));
+  const file = path.join(dir, 'hello world.txt');
+  fs.writeFileSync(file, 'FILE-CONTENT-123');
+  try {
+    const r = await executeRequest(spec({
+      method: 'POST', url: `${base}/multipart`,
+      headers: [['Content-Type', 'multipart/form-data']], // must be dropped so the boundary is generated
+      body: { mode: 'formdata', fields: [{ key: 'title', type: 'text', value: 'My Title' }, { key: 'upload', type: 'file', path: file }] },
+    }));
+    const j = JSON.parse(r.body);
+    assert.match(j.contentType, /^multipart\/form-data; boundary=/);
+    assert.match(j.raw, /name="title"\r\n\r\nMy Title\r\n/);
+    assert.match(j.raw, /name="upload"; filename="hello world\.txt"\r\n/);
+    assert.match(j.raw, /\r\n\r\nFILE-CONTENT-123\r\n--/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('missing form-data file gives a clear error', async () => {
+  const r = await executeRequest(spec({ method: 'POST', url: `${base}/multipart`, body: { mode: 'formdata', fields: [{ key: 'f', type: 'file', path: path.join(os.tmpdir(), 'does-not-exist-xyz.bin') }] } }));
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'BAD_REQUEST'); assert.match(r.error, /cannot read file/);
+});
+test('multiple Set-Cookie headers preserved', async () => {
+  const r = await executeRequest(spec({ url: `${base}/cookies` }));
+  const sc = r.headers.filter(([k]) => k === 'set-cookie').map(([, v]) => v);
+  assert.deepStrictEqual(sc, ['a=1; Path=/; HttpOnly', 'b=2; Secure', 'c=3']);
+});
+test('redirect followed', async () => {
+  const r = await executeRequest(spec({ url: `${base}/redirect` }));
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.redirected, true); assert.ok(r.finalUrl.endsWith('/echo?from=redirect'));
+});
+test('redirect not followed -> 302', async () => {
+  const r = await executeRequest(spec({ url: `${base}/redirect`, followRedirects: false }));
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.status, 302);
+  assert.strictEqual(r.headers.find(([k]) => k === 'location')[1], '/echo?from=redirect');
+});
+test('timeout error is distinct from cancel', async () => {
+  const r = await executeRequest(spec({ url: `${base}/slow`, timeoutMs: 200 }));
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'TIMEOUT'); assert.match(r.error, /timed out/);
+});
+test('user cancel -> CANCELLED', async () => {
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), 100);
+  const r = await executeRequest(spec({ url: `${base}/slow`, timeoutMs: 5000 }), { signal: ac.signal });
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'CANCELLED');
+});
+test('binary body returned as base64', async () => {
+  const r = await executeRequest(spec({ url: `${base}/binary` }));
+  assert.strictEqual(r.isBinary, true); assert.strictEqual(r.body, Buffer.from([0, 255, 254, 1, 2, 128]).toString('base64')); assert.strictEqual(r.sizeBytes, 6);
+});
+test('connection refused -> error with code', async () => {
+  const tmp = http.createServer(); await new Promise((res) => tmp.listen(0, '127.0.0.1', res));
+  const port = tmp.address().port; await new Promise((res) => tmp.close(res)); // now nothing listens there
+  const r = await executeRequest(spec({ url: `http://127.0.0.1:${port}/` }));
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'ECONNREFUSED');
+});
+test('GET ignores a body instead of throwing', async () => {
+  const r = await executeRequest(spec({ url: `${base}/echo`, body: { mode: 'raw', raw: 'x' } }));
+  assert.strictEqual(r.status, 200);
+});
+
+test('F6 maxResponseBytes: the body is streamed up to the cap, then the stream is cancelled (truncated + bytes read)', async () => {
+  const r = await executeRequest(spec({ url: base + '/stream' }), { maxResponseBytes: 100000 });
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.truncated, true);
+  assert.strictEqual(r.sizeBytes, 100000, 'the bytes that were read');
+  assert.strictEqual(r.body.length, 100000);
+  for (let i = 0; i < 50 && !streamProbe.closed; i++) await new Promise((x) => setTimeout(x, 50));
+  assert.ok(streamProbe.closed && !streamProbe.finished && streamProbe.sent < 3 * 1024 * 1024, 'the server saw the client cancel: sent ' + streamProbe.sent);
+  const full = await executeRequest(spec({ url: base + '/echo' }), { maxResponseBytes: 100000 });
+  assert.strictEqual(full.truncated, undefined, 'not truncated when the body fits');
+});
+
+test('F6 a cut inside a multi-byte character still decodes as text; the default cap is large (50 MB)', async () => {
+  const r = await executeRequest(spec({ url: base + '/utf8' }), { maxResponseBytes: 1001 });
+  assert.strictEqual(r.truncated, true); assert.strictEqual(r.isBinary, false); assert.strictEqual(r.body, 'é'.repeat(500));
+  assert.strictEqual(require('../lib/executor').DEFAULT_MAX_RESPONSE_BYTES, 50 * 1024 * 1024);
+});
+
+test('F1 an invalid header value (line break) is refused before sending, naming the header but not its value', async () => {
+  const r = await executeRequest(spec({ url: base + '/echo', headers: [['X-Foo', 'visible\r\nX-Injected: yes']] }));
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'BAD_REQUEST');
+  assert.match(r.error, /Invalid header "X-Foo"/); assert.ok(!/visible|Injected/.test(r.error), r.error);
+});
