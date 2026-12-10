@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-11
+
 ### Added
 
 - VS Code extension (`jawab-<version>.vsix`): the **Jawab: Open** command opens
@@ -18,6 +20,9 @@ All notable changes to Jawab are recorded here. The format follows
 - The request validation, data-file rules and file dialogs moved out of the
   desktop app's main process into a shared module that the extension also
   runs. No change in behaviour.
+- The MCP server reports the app's version instead of a separate copy of it.
+- Small code cleanups from adopting ESLint (regex escapes with no effect,
+  unused values). No change in behaviour.
 
 ## [0.1.0] — 2026-12-10
 
