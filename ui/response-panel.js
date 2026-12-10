@@ -112,7 +112,7 @@ var Resp = (function () {
     if (/xml/.test(ct)) return 'xml';
     if (!ct || /^text\//.test(ct)) {
       var t = res.body.trim();
-      if (/^[\[{]/.test(t) && !res.isBinary) { try { JSON.parse(t); return 'json'; } catch (e) { /* not JSON */ } }
+      if (/^[[{]/.test(t) && !res.isBinary) { try { JSON.parse(t); return 'json'; } catch (e) { /* not JSON */ } }
     }
     return 'text';
   }
