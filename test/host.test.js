@@ -1,0 +1,102 @@
+'use strict';
+// lib/host.js: the bridge both the desktop app and the VS Code extension run.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { createHost, validateSpec, API } = require('../lib/host');
+const { createStore } = require('../lib/store');
+
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-host-'));
+const spec = (over) => Object.assign({ method: 'GET', url: 'http://127.0.0.1:1/x', headers: [], body: { mode: 'none' }, timeoutMs: 5000, followRedirects: true }, over);
+const noDialogs = { pickFile: async () => null, openTextFile: async () => null, saveFile: async () => null };
+function hostIn(dir, over) { return createHost(Object.assign({ dataDir: dir, dialogs: noDialogs }, over)); }
+
+test('validateSpec keeps only the known fields and refuses bad input', () => {
+  const clean = validateSpec(spec({ extra: 'dropped' }));
+  assert.deepStrictEqual(Object.keys(clean).sort(), ['body', 'followRedirects', 'headers', 'method', 'timeoutMs', 'url']);
+  assert.throws(() => validateSpec(spec({ method: 'TRACE' })), /method not allowed/);
+  assert.throws(() => validateSpec(spec({ url: 'file:///c:/secret.txt' })), /only http and https/);
+  assert.throws(() => validateSpec(spec({ url: 'not a url' })), /URL is not valid/);
+  assert.throws(() => validateSpec(spec({ headers: [['a']] })), /headers/);
+  assert.throws(() => validateSpec(spec({ timeoutMs: -1 })), /timeoutMs/);
+  assert.throws(() => validateSpec(spec({ followRedirects: 'yes' })), /followRedirects/);
+  assert.throws(() => validateSpec(spec({ body: { mode: 'formdata', fields: [{ key: 'f', type: 'file', path: 'relative.txt' }] } })), /file path must be absolute/);
+});
+
+test('call() refuses anything that is not a bridge call', async () => {
+  const h = hostIn(tmpDir());
+  for (const name of ['dispose', 'startWatcher', 'constructor', '__proto__', 'toString', '']) {
+    await assert.rejects(h.call(name), /Unknown bridge call/, name);
+  }
+  assert.deepStrictEqual([...API].sort(), ['cancelRequest', 'openTextFile', 'pickFile', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite']);
+  h.dispose();
+});
+
+test('sendRequest answers an invalid spec with an INVALID result and sends a valid one', async () => {
+  const server = http.createServer((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ path: req.url })); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const h = hostIn(tmpDir());
+  try {
+    const bad = await h.call('sendRequest', { requestId: 'a', spec: spec({ url: 'ftp://x/y' }) });
+    assert.strictEqual(bad.ok, false); assert.strictEqual(bad.code, 'INVALID');
+    await assert.rejects(h.call('sendRequest', { requestId: 'x'.repeat(101), spec: spec() }), /requestId/);
+    const ok = await h.call('sendRequest', { requestId: 'b', spec: spec({ url: 'http://127.0.0.1:' + server.address().port + '/hello' }) });
+    assert.strictEqual(ok.ok, true); assert.strictEqual(ok.status, 200); assert.match(ok.body, /\/hello/);
+    assert.strictEqual(await h.call('cancelRequest', { requestId: 'nothing-in-flight' }), false);
+  } finally { h.dispose(); server.close(); }
+});
+
+test('storeRead / storeWrite: unknown names refused, round trip, and a conflict when another writer got in first', async () => {
+  const dir = tmpDir();
+  const h = hostIn(dir);
+  await assert.rejects(h.call('storeRead', '../secrets'), /Unknown document/);
+  await assert.rejects(h.call('storeWrite', { name: 'collections', data: 'text' }), /object or array/);
+  assert.deepStrictEqual(await h.call('storeWrite', { name: 'collections', data: { collections: [{ id: 'c1' }] } }), { ok: true });
+  assert.deepStrictEqual(await h.call('storeRead', 'collections'), { collections: [{ id: 'c1' }] });
+  // another process (the MCP server, the desktop app) writes the file after our read
+  await createStore(dir).write('collections', { collections: [{ id: 'other' }] });
+  assert.deepStrictEqual(await h.call('storeWrite', { name: 'collections', data: { collections: [] } }), { ok: false, conflict: true });
+  assert.deepStrictEqual(await h.call('storeRead', 'collections'), { collections: [{ id: 'other' }] }); // the other writer's data survived
+  assert.deepStrictEqual(await h.call('storeWrite', { name: 'collections', data: { collections: [] } }), { ok: true }); // after re-reading, the write goes through
+  h.dispose();
+});
+
+test('an external change is reported once the watcher runs, our own writes are not', async () => {
+  const dir = tmpDir();
+  const seen = [];
+  const h = hostIn(dir, { onStoreChanged: (name) => seen.push(name) });
+  await h.call('storeWrite', { name: 'environments', data: { envs: [], globals: [], activeEnv: '' } });
+  await h.call('storeRead', 'environments');
+  h.startWatcher();
+  await h.call('storeWrite', { name: 'environments', data: { envs: [], globals: [{ key: 'own' }], activeEnv: '' } });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.deepStrictEqual(seen, [], 'our own write must not be reported');
+  await createStore(dir).write('environments', { envs: [], globals: [{ key: 'theirs' }], activeEnv: '' });
+  for (let i = 0; i < 60 && !seen.length; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepStrictEqual(seen, ['environments']);
+  h.dispose();
+});
+
+test('dialogs: pickFile, openTextFile and saveFile use the paths the caller supplies', async () => {
+  const dir = tmpDir();
+  const src = path.join(dir, 'in.json'); fs.writeFileSync(src, '{"a":1}');
+  const dest = path.join(dir, 'out.bin');
+  let asked = null;
+  const h = hostIn(tmpDir(), { dialogs: { pickFile: async () => src, openTextFile: async () => src, saveFile: async (name) => { asked = name; return dest; } } });
+  assert.deepStrictEqual(await h.call('pickFile'), { path: src, name: 'in.json', size: 7 });
+  assert.deepStrictEqual(await h.call('openTextFile'), { name: 'in.json', text: '{"a":1}' });
+  const saved = await h.call('saveFile', { defaultName: '..\\..\\evil\\name.bin', data: Buffer.from([1, 2, 255]).toString('base64'), encoding: 'base64' });
+  assert.deepStrictEqual(saved, { saved: true, path: dest });
+  assert.strictEqual(asked, 'name.bin', 'only the file name is offered to the dialog, never a path');
+  assert.deepStrictEqual([...fs.readFileSync(dest)], [1, 2, 255]);
+  await assert.rejects(h.call('saveFile', { data: 'x', encoding: 'utf16' }), /Invalid save request/);
+  h.dispose();
+  const cancelled = hostIn(tmpDir());
+  assert.strictEqual(await cancelled.call('pickFile'), null);
+  assert.strictEqual(await cancelled.call('openTextFile'), null);
+  assert.deepStrictEqual(await cancelled.call('saveFile', { data: 'x', encoding: 'utf8' }), { saved: false });
+  cancelled.dispose();
+});

@@ -1,6 +1,7 @@
 name: Release
 
-# Builds the Windows installer. On a version tag (vX.Y.Z) it also publishes a GitHub release with the installer attached.
+# Builds the Windows installer and the VS Code extension (.vsix). On a version tag (vX.Y.Z) it also publishes a GitHub
+# release with both attached.
 # On a pull request that touches packaging it only builds, so a broken installer build is caught before the tag (AgDR-0002).
 on:
   push:
@@ -12,6 +13,8 @@ on:
       - main.js
       - preload.js
       - index.html
+      - vscode/**
+      - scripts/build-vsix.js
       - .github/workflows/release.yml
 
 permissions:
@@ -81,10 +84,14 @@ jobs:
           Get-Content mcp.log, mcp.err -ErrorAction SilentlyContinue
           if (-not $exited) { throw 'The runtime check did not exit within 60 s' }
           if (-not (Select-String -Path mcp.log -Pattern 'MCP_FILES_OK' -Quiet)) { throw 'The packaged runtime could not load the MCP server files' }
+      - name: Package the VS Code extension
+        run: npm run vsix
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jawab-setup
-          path: dist/Jawab-Setup-*.exe
+          path: |
+            dist/Jawab-Setup-*.exe
+            dist/jawab-*.vsix
           if-no-files-found: error
           retention-days: 14
 
@@ -110,7 +117,7 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '/^## \[/{p=(index($0, "## [" v "]")==1); next} p' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/Jawab-Setup-*.exe \
+          gh release create "$GITHUB_REF_NAME" dist/Jawab-Setup-*.exe dist/jawab-*.vsix \
             --repo "$GITHUB_REPOSITORY" \
             --title "Jawab $version" \
             --notes-file notes.md \

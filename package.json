@@ -10,7 +10,9 @@
     "test": "node --test \"test/*.test.js\"",
     "lint": "eslint .",
     "audit:prod": "npm audit --omit=dev --audit-level=moderate",
-    "dist": "electron-builder --win nsis --publish never"
+    "dist": "electron-builder --win nsis --publish never",
+    "test:vscode": "node scripts/vscode-test.js",
+    "vsix": "node scripts/build-vsix.js"
   },
   "build": {
     "appId": "com.github.amahallawy.jawab",
@@ -45,6 +47,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@vscode/vsce": "^4.1.1",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "eslint": "^10.16.0",
