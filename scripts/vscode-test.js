@@ -1,0 +1,89 @@
+/* global require, process, __dirname, console, setTimeout, clearTimeout */
+/*
+ * Runs the extension inside a real VS Code and checks the panel end to end: the interface loads under the webview's
+ * content security policy, sends a request to a local server through the bridge, and writes history to the data folder.
+ * Uses the VS Code installed on this machine with a throwaway profile and a throwaway data folder, so neither your
+ * editor settings nor your saved Jawab data are touched.
+ *
+ *   npm run test:vscode              the source folder
+ *   npm run test:vscode -- --staged  the packaged files, after npm run vsix
+ *   (set VSCODE_EXE to point at Code.exe if it is not in the default location)
+ */
+'use strict';
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+function findCode() {
+  const candidates = [
+    process.env.VSCODE_EXE,
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe'),
+    process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Microsoft VS Code', 'Code.exe'),
+    '/Applications/Visual Studio Code.app/Contents/MacOS/Electron',
+    '/usr/share/code/code',
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p));
+}
+
+async function main() {
+  const code = findCode();
+  if (!code) { console.error('VS Code was not found. Set VSCODE_EXE to the path of Code.exe.'); process.exit(2); }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-vscode-test-'));
+  const dataDir = path.join(tmp, 'data');
+  const outFile = path.join(tmp, 'result.json');
+  fs.mkdirSync(dataDir, { recursive: true });
+
+  let hits = 0;
+  const server = http.createServer((req, res) => { hits++; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ url: req.url })); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+
+  const env = { ...process.env, JAWAB_TEST_PROBE: String(port), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const root = path.join(__dirname, '..');
+  // --staged: test the files `npm run vsix` packaged (dist/vscode-ext) instead of the source folder. The probe is copied
+  // in for the run; it is not part of the .vsix, which was written before this.
+  let extDir = path.join(root, 'vscode');
+  if (process.argv.includes('--staged')) {
+    extDir = path.join(root, 'dist', 'vscode-ext');
+    if (!fs.existsSync(path.join(extDir, 'app', 'index.html'))) { console.error('Run "npm run vsix" first.'); process.exit(2); }
+    fs.cpSync(path.join(root, 'vscode', 'test'), path.join(extDir, 'test'), { recursive: true });
+  }
+  const child = spawn(code, [
+    '--extensionDevelopmentPath=' + extDir,
+    '--extensionTestsPath=' + path.join(extDir, 'test', 'suite.js'),
+    '--user-data-dir=' + path.join(tmp, 'profile'),
+    '--extensions-dir=' + path.join(tmp, 'extensions'),
+    '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-updates', '--new-window',
+  ], { env, stdio: 'ignore' });
+  const killer = setTimeout(() => { child.kill(); }, 150000);
+  const exit = await new Promise((r) => child.on('exit', r));
+  clearTimeout(killer);
+  server.close();
+
+  const problems = [];
+  let result = null;
+  try { result = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { problems.push('VS Code exited (code ' + exit + ') without writing a result'); }
+  if (result && !result.ok) problems.push(result.error);
+  const r = result && result.report;
+  if (r) {
+    if (!r.ready) problems.push('the interface did not start');
+    if (!r.styled) problems.push('styles.css was not applied');
+    if (!/200/.test(r.status || '')) problems.push('the request did not come back 200: ' + r.status);
+    if (r.history !== 1) problems.push('expected 1 history entry in the interface, got ' + r.history);
+    if (r.errors && r.errors.length) problems.push('errors in the panel: ' + r.errors.join(' | '));
+    if (hits < 1) problems.push('the local server saw no request');
+    let saved = '';
+    try { saved = fs.readFileSync(path.join(dataDir, 'history.json'), 'utf8'); } catch { /* reported below */ }
+    if (!saved.includes('from=vscode')) problems.push('history.json in the data folder does not hold the request');
+  }
+  try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* VS Code may still hold files; the folder is in the temp directory */ }
+
+  if (problems.length) { console.log('VSCODE TEST FAIL\n  ' + problems.join('\n  ')); process.exit(1); }
+  console.log('  panel: started, styled, GET -> "' + r.status + '", 1 history entry written to the data folder, no errors');
+  console.log('VSCODE TEST OK');
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

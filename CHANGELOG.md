@@ -6,6 +6,19 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- VS Code extension (`jawab-<version>.vsix`): the **Jawab: Open** command opens
+  the same interface in an editor tab. It uses the same data folder as the
+  desktop app, so collections, environments and history are shared, and file
+  pickers go through VS Code. It does not register the MCP server yet.
+
+### Changed
+
+- The request validation, data-file rules and file dialogs moved out of the
+  desktop app's main process into a shared module that the extension also
+  runs. No change in behaviour.
+
 ## [0.1.0] — 2026-12-10
 
 First release.

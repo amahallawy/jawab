@@ -1,0 +1,30 @@
+{
+  "name": "jawab",
+  "displayName": "Jawab",
+  "description": "Send HTTP and GraphQL requests from VS Code: collections, environments, variables, history and cURL.",
+  "version": "0.0.0",
+  "publisher": "amahallawy",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "api",
+    "http",
+    "rest",
+    "graphql",
+    "curl"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "jawab.open",
+        "title": "Jawab: Open"
+      }
+    ]
+  }
+}

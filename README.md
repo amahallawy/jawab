@@ -81,6 +81,26 @@ Node install, using `Jawab.exe` as the runtime:
 The allow-list, secret masking and the rest of the security model are in
 [`mcp/README.md`](mcp/README.md).
 
+## VS Code extension
+
+Jawab also runs inside VS Code. Install `jawab-<version>.vsix` from the
+release (Extensions view, `...` menu, "Install from VSIX..."), then run
+**Jawab: Open** from the Command Palette.
+
+- It is the same interface and the same engine as the desktop app, in an
+  editor tab, and it uses the same data folder, so both show the same
+  collections, environments and history.
+- It is plain JavaScript inside VS Code, so it also runs on a PC where
+  Smart App Control blocks the unsigned installer.
+- It does not register the MCP server with VS Code yet.
+
+```bash
+npm run vsix          # writes dist\jawab-<version>.vsix
+npm run test:vscode   # opens the panel in the VS Code on this PC (throwaway profile and data) and sends a request
+```
+
+The design is in [`docs/agdr/AgDR-0004-vscode-extension.md`](docs/agdr/AgDR-0004-vscode-extension.md).
+
 ## Build the installer
 
 ```bash
@@ -96,7 +116,7 @@ because the build has to run an unsigned helper. The reasoning is in
 ## Test
 
 ```bash
-npm test              # 215 unit and integration tests
+npm test              # 223 unit and integration tests
 npm run lint          # ESLint
 npm run audit:prod    # npm audit on the dependencies that ship in the app
 ```

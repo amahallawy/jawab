@@ -52,8 +52,17 @@ source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
 
 - **Stack:** Electron app (`main.js`, `preload.js`, `index.html`, `ui/`) plus a
   standalone stdio MCP server (`mcp/server.mjs`). Plain JavaScript, no build step.
-- **Layout:** shared request logic lives in `lib/` and is reused by both the
-  app and the MCP server. Keep it free of Electron and DOM calls.
+- **Layout:** shared request logic lives in `lib/` and is reused by the app,
+  the MCP server and the VS Code extension. Keep it free of Electron, VS Code
+  and DOM calls.
+- **VS Code extension:** `vscode/` (manifest, `extension.js`, `bridge.js`).
+  It hosts the app's own `index.html` + `ui/` in a webview and runs
+  `lib/host.js`, the same bridge `main.js` runs. Anything the interface asks
+  the privileged side to do goes in `lib/host.js`, never in `main.js` or
+  `extension.js` alone. `npm run vsix` packages it; `npm run test:vscode`
+  runs it inside the installed VS Code (not in CI). ESLint's config is
+  protected by a hook, so new folders declare their globals in a
+  `/* global */` comment.
 - **Tests:** Node's built-in runner, `npm test` (`test/*.test.js`). Some tests
   assume Windows paths, so CI runs on `windows-latest`.
 - **User data** lives in `%APPDATA%\api-tester\data`, never in the repo

@@ -3,24 +3,15 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { executeRequest } = require('./lib/executor');
-const { createStore, NAMES: STORE_NAMES, MAX_BYTES: STORE_MAX } = require('./lib/store');
+const { createStore } = require('./lib/store');
+const { createHost } = require('./lib/host');
 
 const SMOKE = process.argv.includes('--smoke');
 const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
 
-const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
-const BODY_MODES = new Set(['none', 'raw', 'urlencoded', 'formdata']);
-const inflight = new Map(); // requestId -> AbortController
 let mainWindow = null;
-let store = null;
+let host = null; // the bridge the interface talks to (lib/host.js): requests, data files, dialogs
 let dataDir = null;
-// Concurrency with other writers (the MCP server): per document, the rev the app last read or wrote. Writes carry it as expectedRev.
-const lastRev = {};
-const writing = {}; // name -> writes in flight
-const NO_REV_CHECK = new Set(['workspace']); // only the app writes it: last writer wins, as before
-const WATCHED = ['environments', 'history', 'collections'];
-let watcher = null;
 
 // Saved data stays in %APPDATA%\api-tester whatever the product name is (the installed app is called Jawab); the MCP server computes the same path (mcp/config.js).
 app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
@@ -41,152 +32,36 @@ function cleanSmokeDir() {
   } catch { /* leave it */ }
 }
 
-/* ------------------------------------------------------------ validation */
-
-function fail(msg) { throw new Error('Invalid request: ' + msg); }
-const isStr = (v) => typeof v === 'string';
-
-function validateSpec(spec) {
-  if (!spec || typeof spec !== 'object') fail('spec missing');
-  if (!METHODS.has(spec.method)) fail('method not allowed');
-  let u;
-  try { u = new URL(spec.url); } catch { fail('URL is not valid'); }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('only http and https URLs are allowed');
-  if (!Array.isArray(spec.headers) || !spec.headers.every((h) => Array.isArray(h) && h.length === 2 && isStr(h[0]) && isStr(h[1]))) fail('headers must be [name, value] pairs');
-  const b = spec.body;
-  if (!b || !BODY_MODES.has(b.mode)) fail('body mode');
-  if (b.mode === 'raw' && b.raw != null && !isStr(b.raw)) fail('raw body must be a string');
-  if (b.mode === 'urlencoded' || b.mode === 'formdata') {
-    if (!Array.isArray(b.fields)) fail('body fields');
-    for (const f of b.fields) {
-      if (!f || !isStr(f.key) || (f.value != null && !isStr(f.value))) fail('body field');
-      if (b.mode === 'formdata' && f.type === 'file' && f.path && (!isStr(f.path) || !path.isAbsolute(f.path))) fail('file path must be absolute');
-    }
-  }
-  const timeoutMs = Number(spec.timeoutMs);
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 3600000) fail('timeoutMs');
-  if (typeof spec.followRedirects !== 'boolean') fail('followRedirects');
-  return {
-    method: spec.method, url: spec.url,
-    headers: spec.headers, body: b, timeoutMs, followRedirects: spec.followRedirects,
-  };
-}
+/* ------------------------------------------------------------ IPC */
 
 function trustedSender(e) {
   const url = (e.senderFrame && e.senderFrame.url) || '';
   if (!url.startsWith('file:')) throw new Error('Untrusted IPC sender');
 }
 
-/* ------------------------------------------------------------ IPC */
+// IPC channel -> bridge call. The work itself (validation, the store rules, watching for external changes) is in lib/host.js,
+// shared with the VS Code extension.
+const CHANNELS = {
+  'send-request': 'sendRequest', 'cancel-request': 'cancelRequest', 'pick-file': 'pickFile', 'save-file': 'saveFile',
+  'open-text-file': 'openTextFile', 'store-read': 'storeRead', 'store-write': 'storeWrite',
+};
 
 function registerIpc() {
-  ipcMain.handle('send-request', async (e, payload) => {
-    trustedSender(e);
-    const { requestId, spec } = payload || {};
-    if (!isStr(requestId) || requestId.length > 100) throw new Error('Invalid request: requestId');
-    let clean;
-    try { clean = validateSpec(spec); } catch (err) { return { ok: false, error: err.message, code: 'INVALID', timeMs: 0 }; }
-    const ac = new AbortController();
-    inflight.set(requestId, ac);
-    try { return await executeRequest(clean, { signal: ac.signal }); }
-    finally { inflight.delete(requestId); }
+  const first = (r) => (r.canceled || !r.filePaths.length ? null : r.filePaths[0]);
+  host = createHost({
+    dataDir,
+    dialogs: {
+      pickFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] })),
+      openTextFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] })),
+      saveFile: async (name) => { const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath; },
+    },
+    onStoreChanged: (name) => {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
+    },
   });
-
-  ipcMain.handle('cancel-request', (e, payload) => {
-    trustedSender(e);
-    const ac = inflight.get(payload && payload.requestId);
-    if (ac) ac.abort();
-    return !!ac;
-  });
-
-  ipcMain.handle('pick-file', async (e) => {
-    trustedSender(e);
-    const r = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] });
-    if (r.canceled || !r.filePaths.length) return null;
-    const p = r.filePaths[0];
-    return { path: p, name: path.basename(p), size: fs.statSync(p).size };
-  });
-
-  ipcMain.handle('store-read', async (e, name) => {
-    trustedSender(e);
-    if (!isStr(name) || !STORE_NAMES.includes(name)) throw new Error('Unknown document');
-    const r = await store.readWithRev(name);
-    lastRev[name] = r.rev;
-    delete notified[name];
-    return r.data;
-  });
-
-  ipcMain.handle('store-write', async (e, payload) => {
-    trustedSender(e);
-    const { name, data } = payload || {};
-    if (!isStr(name) || !STORE_NAMES.includes(name)) throw new Error('Unknown document');
-    if (data === null || typeof data !== 'object') throw new Error('Document must be an object or array');
-    let text;
-    try { text = JSON.stringify(data); } catch { throw new Error('Data is not JSON-serialisable'); }
-    if (!isStr(text) || text.length > STORE_MAX) throw new Error('Document too large');
-    const opts = !NO_REV_CHECK.has(name) && Object.prototype.hasOwnProperty.call(lastRev, name) ? { expectedRev: lastRev[name] } : undefined;
-    writing[name] = (writing[name] || 0) + 1;
-    try {
-      const w = await store.writeWithRev(name, data, opts);
-      lastRev[name] = w.rev;
-      return { ok: true };
-    } catch (err) {
-      if (err && err.code === 'CONFLICT') return { ok: false, conflict: true }; // the renderer reloads from disk and tells the user
-      throw err;
-    } finally {
-      writing[name]--;
-      if (!writing[name] && recheck[name]) { recheck[name] = false; scheduleCheck(name); }
-    }
-  });
-
-  ipcMain.handle('open-text-file', async (e) => {
-    trustedSender(e);
-    const r = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] });
-    if (r.canceled || !r.filePaths.length) return null;
-    const p = r.filePaths[0];
-    const size = fs.statSync(p).size;
-    if (size > STORE_MAX) throw new Error('File is larger than 20 MB');
-    return { name: path.basename(p), text: await fs.promises.readFile(p, 'utf8') };
-  });
-
-  ipcMain.handle('save-file', async (e, opts) => {
-    trustedSender(e);
-    if (!opts || !isStr(opts.data) || !['utf8', 'base64'].includes(opts.encoding)) throw new Error('Invalid save request');
-    const name = path.basename(isStr(opts.defaultName) && opts.defaultName ? opts.defaultName : 'response.txt');
-    const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name });
-    if (r.canceled || !r.filePath) return { saved: false };
-    await fs.promises.writeFile(r.filePath, opts.encoding === 'base64' ? Buffer.from(opts.data, 'base64') : opts.data, opts.encoding === 'base64' ? undefined : 'utf8');
-    return { saved: true, path: r.filePath };
-  });
-}
-
-/* ------------------------------------------------------------ external changes (files written by other processes) */
-
-const checkTimers = {};
-const recheck = {};   // a change event arrived while our own write was in flight
-const notified = {};  // name -> disk rev we already told the renderer about
-function scheduleCheck(name) {
-  clearTimeout(checkTimers[name]);
-  checkTimers[name] = setTimeout(() => { checkExternal(name).catch(() => {}); }, 150);
-}
-async function checkExternal(name) {
-  if (writing[name]) { recheck[name] = true; return; }
-  const rev = await store.peekRev(name);
-  if (rev === lastRev[name] || rev === notified[name]) return;
-  if (rev === null) { lastRev[name] = null; return; } // file deleted: our in-memory state stays authoritative and recreates it on the next write
-  notified[name] = rev;
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
-}
-function startWatcher() {
-  try {
-    fs.mkdirSync(dataDir, { recursive: true });
-    watcher = fs.watch(dataDir, (event, filename) => {
-      if (!filename) { WATCHED.forEach(scheduleCheck); return; }
-      const m = /^(environments|history|collections).json$/.exec(String(filename)); // name.json.tmp and other files are ignored
-      if (m) scheduleCheck(m[1]);
-    });
-    watcher.on('error', () => { /* directory removed or unreadable: nothing to watch */ });
-  } catch (e) { console.error('Could not watch the data directory:', e.message); }
+  for (const [channel, method] of Object.entries(CHANNELS)) {
+    ipcMain.handle(channel, (e, payload) => { trustedSender(e); return host.call(method, payload); });
+  }
 }
 
 /* ------------------------------------------------------------ window */
@@ -875,11 +750,10 @@ async function smokeExternal(wc, ext) {
 app.whenReady().then(() => {
   buildMenu();
   dataDir = path.join(app.getPath('userData'), 'data');
-  store = createStore(dataDir);
   registerIpc();
-  startWatcher();
+  host.startWatcher();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on('before-quit', () => { if (watcher) watcher.close(); });
+app.on('before-quit', () => { if (host) host.dispose(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
