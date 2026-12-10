@@ -4,7 +4,7 @@
 [![Lint](https://github.com/amahallawy/jawab/actions/workflows/lint.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/lint.yml)
 [![Security](https://github.com/amahallawy/jawab/actions/workflows/security.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/security.yml)
 [![Release](https://github.com/amahallawy/jawab/actions/workflows/release.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/release.yml)
-[![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-2B3A78.svg)](CHANGELOG.md)
+[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-2B3A78.svg)](CHANGELOG.md)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
 
 <img src="assets/brand/jawab-logo.png" alt="Jawab logo" width="360">
@@ -14,7 +14,7 @@ with Electron. It ships with an MCP server so AI agents (Claude Code, Claude
 Desktop, Cursor, VS Code) can send requests, run saved requests and manage
 collections through the same data the app uses.
 
-Status: first release (v0.1.0), Windows only. See [`CHANGELOG.md`](CHANGELOG.md).
+Status: early release, Windows only (desktop app) or any platform VS Code runs on (extension). See [`CHANGELOG.md`](CHANGELOG.md).
 
 The repo is `amahallawy/jawab` (it was `api-tester`; GitHub redirects the old
 address). Some internal names still say `api-tester` on purpose: the npm

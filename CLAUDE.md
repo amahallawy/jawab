@@ -35,14 +35,15 @@ This project reports to Company through `.company/status.yaml` (goal, due, progr
 
 ## Release
 
-First release: 0.1.0. SemVer, `package.json` `version` is the only version
+SemVer (first release: 0.1.0), `package.json` `version` is the only version
 source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
 `projects.yaml` must declare `release.bar: build` to match.
 
 - The installer is built by `.github/workflows/release.yml`, never locally:
   the owner's PC has Smart App Control on, which blocks the unsigned build
   step (AgDR-0002). Do not suggest turning Smart App Control off.
-- To release: release PR (changelog heading, version bump), merge, then
+- To release: release PR (changelog heading, `npm version X.Y.Z --no-git-tag-version`,
+  the static version badge in README), merge, then
   `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag builds the installer
   and publishes the GitHub release.
 - A PR that touches `package.json`, `package-lock.json` or `release.yml`

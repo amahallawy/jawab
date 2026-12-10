@@ -84,7 +84,7 @@ const SECRETS = ' Secrets are shown as ••••.';
 
 /* ------------------------------------------------------------ registration */
 
-const server = new McpServer({ name: 'api-tester', version: '0.1.0' });
+const server = new McpServer({ name: 'api-tester', version: require('../package.json').version });
 
 function toolResult(obj) {
   return { content: [{ type: 'text', text: JSON.stringify(obj) }], structuredContent: obj };
