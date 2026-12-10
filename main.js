@@ -783,6 +783,8 @@ async function smokeExternal(wc, ext) {
       // R2-L4: an external reload while the prompt is open removes the prompt (it was built from state that changed)
       await mutate('environments', (d) => { const g = d.globals.find((x) => x.key === 'mbase'); g.value = 'http://127.0.0.1:3'; g.modifiedAt = 222; });
       if (!(await waitFor(`!document.getElementById('mcp-confirm')`, 3000))) problems.push('R2-L4: the confirm prompt survived an external reload');
+      // The prompt goes away when the reload starts; the new value arrives a moment later. Wait for it, or the in-memory change below can be overwritten by the reload still in flight.
+      if (!(await waitFor(`(App.globals.find((x) => x.key === 'mbase') || {}).value === 'http://127.0.0.1:3'`, 5000))) problems.push('R2-L4: the externally changed value did not arrive');
       else notes.push('R2-L4 prompt cleared by an external reload');
       // R2-L4: the click confirms what was prompted; if the marks / target changed meanwhile the prompt comes back instead of sending
       await click('send-btn');
