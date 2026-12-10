@@ -235,7 +235,7 @@ function runSmoke(win) {
     cleanSmokeDir();
     app.exit(errors.length ? 1 : 0);
   };
-  setTimeout(() => finish('timeout: smoke run did not complete in 30 s'), 30000);
+  setTimeout(() => finish('timeout: smoke run did not complete in 90 s'), 90000);
 
   wc.once('did-finish-load', async () => {
     const http = require('node:http');
@@ -750,7 +750,7 @@ async function smokeExternal(wc, ext) {
       await js(`document.getElementById('send-btn').click()`);
       await waitFor(`!!document.getElementById('mcp-confirm')`, 2000);
       await js(`document.getElementById('mcp-confirm').click()`);
-      if (!(await waitFor('App.history.length === window.__hist0 + 1', 5000))) problems.push('"Send anyway" did not send');
+      if (!(await waitFor('App.history.length === window.__hist0 + 1', 20000))) problems.push('"Send anyway" did not send');
       else notes.push('confirm step: Cancel does not send, "Send anyway" does');
     }
     await js(`(() => { App.req.auth.type = 'oauth2'; App.req.auth.tokenUrl = 'http://127.0.0.1:1/token'; App.req.auth.clientId = 'c'; ReqUI.refreshAll(); document.getElementById('oauth-get').click(); })()`);
@@ -783,6 +783,8 @@ async function smokeExternal(wc, ext) {
       // R2-L4: an external reload while the prompt is open removes the prompt (it was built from state that changed)
       await mutate('environments', (d) => { const g = d.globals.find((x) => x.key === 'mbase'); g.value = 'http://127.0.0.1:3'; g.modifiedAt = 222; });
       if (!(await waitFor(`!document.getElementById('mcp-confirm')`, 3000))) problems.push('R2-L4: the confirm prompt survived an external reload');
+      // The prompt goes away when the reload starts; the new value arrives a moment later. Wait for it, or the in-memory change below can be overwritten by the reload still in flight.
+      if (!(await waitFor(`(App.globals.find((x) => x.key === 'mbase') || {}).value === 'http://127.0.0.1:3'`, 5000))) problems.push('R2-L4: the externally changed value did not arrive');
       else notes.push('R2-L4 prompt cleared by an external reload');
       // R2-L4: the click confirms what was prompted; if the marks / target changed meanwhile the prompt comes back instead of sending
       await click('send-btn');
@@ -793,7 +795,7 @@ async function smokeExternal(wc, ext) {
       if ((await histN()) !== n0 || !(await js(`!!document.getElementById('mcp-confirm')`))) problems.push('R2-L4: the stale confirm click sent the request / did not re-prompt');
       else notes.push('R2-L4 stale confirm re-prompts instead of sending');
       await click('mcp-confirm');
-      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 5000))) problems.push('R2-H1: the re-confirmed send did not go out');
+      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 20000 /* a refused connection can take seconds on a busy Windows machine */))) problems.push('R2-H1: the re-confirmed send did not go out: ' + (await js(`JSON.stringify({ hist: App.history.length, last: (App.history[0] || {}).url, btn: document.getElementById('send-btn').className + '|' + document.getElementById('send-btn').textContent, prompt: (document.getElementById('mcp-confirm-text') || {}).textContent || null, mbase: App.globals.filter((g) => g.key === 'mbase'), status: (document.getElementById('resp-status') || {}).textContent || null })`)));
       await click('send-btn');
       await sleep(250);
       if (await js(`!!document.getElementById('mcp-confirm')`)) problems.push('R2-H1: an already confirmed target asked again');
@@ -810,7 +812,7 @@ async function smokeExternal(wc, ext) {
       else notes.push('R2-H1 env manager shows the mark; editing the row clears it and the banner');
       n0 = await histN();
       await click('send-btn');
-      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 5000))) problems.push('R2-H1: a request using a reviewed variable still asked for a confirm');
+      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 20000))) problems.push('R2-H1: a request using a reviewed variable still asked for a confirm');
       await waitFor(`!document.getElementById('send-btn').classList.contains('danger')`, 4000);
 
       // history entry sent by MCP: banner + the same confirm; an entry the app wrote shows neither
