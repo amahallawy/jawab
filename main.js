@@ -793,7 +793,7 @@ async function smokeExternal(wc, ext) {
       if ((await histN()) !== n0 || !(await js(`!!document.getElementById('mcp-confirm')`))) problems.push('R2-L4: the stale confirm click sent the request / did not re-prompt');
       else notes.push('R2-L4 stale confirm re-prompts instead of sending');
       await click('mcp-confirm');
-      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 20000 /* a refused connection can take seconds on a busy Windows machine */))) problems.push('R2-H1: the re-confirmed send did not go out');
+      if (!(await waitFor(`App.history.length === ${n0 + 1}`, 20000 /* a refused connection can take seconds on a busy Windows machine */))) problems.push('R2-H1: the re-confirmed send did not go out: ' + (await js(`JSON.stringify({ hist: App.history.length, last: (App.history[0] || {}).url, btn: document.getElementById('send-btn').className + '|' + document.getElementById('send-btn').textContent, prompt: (document.getElementById('mcp-confirm-text') || {}).textContent || null, mbase: App.globals.filter((g) => g.key === 'mbase'), status: (document.getElementById('resp-status') || {}).textContent || null })`)));
       await click('send-btn');
       await sleep(250);
       if (await js(`!!document.getElementById('mcp-confirm')`)) problems.push('R2-H1: an already confirmed target asked again');
