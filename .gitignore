@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Installer build output (npm run dist)
+dist/
+
 # Logs and temp files
 *.log
 *.tmp

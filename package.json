@@ -7,10 +7,42 @@
   "scripts": {
     "start": "electron .",
     "mcp": "node mcp/server.mjs",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "com.github.amahallawy.jawab",
+    "productName": "Jawab",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "styles.css",
+      "ui/**",
+      "lib/**",
+      "mcp/**",
+      "assets/icons/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icons/icon.ico",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Jawab-Setup-${version}.${ext}",
+      "shortcutName": "Jawab",
+      "uninstallDisplayName": "Jawab"
+    }
   },
   "devDependencies": {
-    "electron": "^45.6.1"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
