@@ -51,10 +51,17 @@ jobs:
       - name: Smoke-test the packaged app
         shell: pwsh
         timeout-minutes: 5
+        env:
+          ELECTRON_ENABLE_LOGGING: "1"
         run: |
           $p = Start-Process -FilePath dist\win-unpacked\Jawab.exe -ArgumentList '--smoke' -RedirectStandardOutput smoke.log -RedirectStandardError smoke.err -PassThru
           $exited = $p.WaitForExit(90000)
-          if (-not $exited) { $p.Kill() }
+          if (-not $exited) {
+            # Say what it is stuck on (an error dialog shows up here as a window title) before stopping it.
+            Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle -AutoSize | Out-String | Write-Host
+            Get-CimInstance Win32_Process -Filter "Name='Jawab.exe'" | ForEach-Object { Write-Host $_.ProcessId $_.CommandLine }
+            Get-Process Jawab -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
           Get-Content smoke.log, smoke.err -ErrorAction SilentlyContinue
           if (-not $exited) { throw 'The smoke run did not exit within 90 s' }
           if (-not (Select-String -Path smoke.log -Pattern 'SMOKE OK' -Quiet)) { throw 'The smoke run did not report SMOKE OK' }
