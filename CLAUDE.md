@@ -3,7 +3,7 @@
 Inherits workspace rules from `Company/CLAUDE.md`. This file defines the
 project-specific concretions.
 
-**Published to:** https://github.com/amahallawy/api-tester (private)
+**Published to:** https://github.com/amahallawy/jawab (private; renamed from `api-tester` on 2026-12-10)
 **Default branch:** main
 
 ## Merge policy — concrete markers
@@ -34,9 +34,18 @@ This project reports to Company through `.company/status.yaml` (goal, due, progr
 
 ## Release
 
-`projects.yaml` declares `release.bar: none` while the app is a prototype.
-On the first release, switch it to `build` (SemVer, `package.json` `version`
-as the only source) and add a Keep a Changelog `CHANGELOG.md` in the same PR.
+First release: 0.1.0. SemVer, `package.json` `version` is the only version
+source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
+`projects.yaml` must declare `release.bar: build` to match.
+
+- The installer is built by `.github/workflows/release.yml`, never locally:
+  the owner's PC has Smart App Control on, which blocks the unsigned build
+  step (AgDR-0002). Do not suggest turning Smart App Control off.
+- To release: release PR (changelog heading, version bump), merge, then
+  `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag builds the installer
+  and publishes the GitHub release.
+- A PR that touches `package.json`, `package-lock.json` or `release.yml`
+  also runs the "Installer" job; treat it as part of Marker 1 for that PR.
 
 ## Project-specific conventions
 

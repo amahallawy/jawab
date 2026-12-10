@@ -6,7 +6,7 @@ It is a standalone stdio server that reuses `lib/*` and shares the app's data fi
 changes live (and shows a small "MCP" tag on history rows it created).
 
 ```
-node C:\Users\ISSI\Desktop\ApiTester\mcp\server.mjs      (or: npm run mcp)
+node <repo>\mcp\server.mjs      (or: npm run mcp)
 ```
 
 ## Security model

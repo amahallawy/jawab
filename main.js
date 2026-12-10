@@ -21,6 +21,9 @@ const NO_REV_CHECK = new Set(['workspace']); // only the app writes it: last wri
 const WATCHED = ['environments', 'history', 'collections'];
 let watcher = null;
 
+// Saved data stays in %APPDATA%\api-tester whatever the product name is (the installed app is called Jawab); the MCP server computes the same path (mcp/config.js).
+app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
+
 // Smoke runs must never touch the user's real data: point userData at a throwaway dir before app is ready.
 let smokeDir = null;
 if (SMOKE) { smokeDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'apitester-smoke-')); app.setPath('userData', smokeDir); }

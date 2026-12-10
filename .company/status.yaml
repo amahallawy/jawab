@@ -1,11 +1,11 @@
 # Company status report: read by the Company dashboard and checked before every PR.
 # Keep it current (at least every 14 days). See /project-status in the Company workspace.
 schema: 1
-updated: 2026-12-09
+updated: 2026-12-10
 goal: "Ship v0.1.0 as an installable Windows build with the MCP server"
 due: 2026-12-31
-progress: 30
-progress_note: "Prototype works (215 tests pass); onboarding to Company and CI in progress (#1)"
+progress: 80
+progress_note: "Renamed to Jawab with logo and icon; installer build and release workflow in review (#8). Installer is unsigned, so it does not run on PCs with Smart App Control"
 health: on-track
 blockers:
 next_release: "0.1.0"
