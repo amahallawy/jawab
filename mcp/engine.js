@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tool implementations for the API Tester MCP server. Each tool is `async (args) => plain JSON-able object` and throws ToolError
+ * Tool implementations for the Jawab MCP server. Each tool is `async (args) => plain JSON-able object` and throws ToolError
  * for anything the agent should read as an error. No MCP / zod code here: see server.mjs. Secrets are masked on the way out,
  * outbound hosts are checked against the allow-list (config re-read on every call), the app's data files are changed only
  * through read -> modify -> write(expectedRev).

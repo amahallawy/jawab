@@ -1,6 +1,8 @@
-# API Tester
+# Jawab (جواب)
 
-A small Postman-style desktop app for sending HTTP and GraphQL requests, built
+<img src="assets/brand/jawab-logo.png" alt="Jawab logo" width="360">
+
+Jawab is Arabic for "answer". It is a small Postman-style desktop app for sending HTTP and GraphQL requests, built
 with Electron. It ships with an MCP server so AI agents (Claude Code, Claude
 Desktop, Cursor, VS Code) can send requests, run saved requests and manage
 collections through the same data the app uses.

@@ -1,6 +1,6 @@
-# API Tester MCP server
+# Jawab MCP server
 
-Lets an MCP client (Claude Code, Claude Desktop, Cursor, VS Code) use API Tester: send requests, run saved requests (with
+Lets an MCP client (Claude Code, Claude Desktop, Cursor, VS Code) use Jawab: send requests, run saved requests (with
 variable chaining), manage collections / environments, read history, import and export cURL, and talk to GraphQL.
 It is a standalone stdio server that reuses `lib/*` and shares the app's data files. The running app picks up its
 changes live (and shows a small "MCP" tag on history rows it created).

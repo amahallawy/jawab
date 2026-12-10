@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * API Tester MCP server (stdio). Shares the app's data files and reuses lib/*. stdout is the protocol channel: log to stderr only.
+ * Jawab MCP server (stdio). Shares the app's data files and reuses lib/*. stdout is the protocol channel: log to stderr only.
  * Env: APITESTER_DATA_DIR (default %APPDATA%\api-tester\data), APITESTER_MCP_CONFIG (default %APPDATA%\api-tester\mcp-config.json).
  */
 import { createRequire } from 'node:module';
@@ -114,7 +114,7 @@ const NET = { readOnlyHint: false, destructiveHint: true, idempotentHint: false,
 
 // requests
 register('send_request', 'Send an HTTP request',
-  'Send an ad-hoc HTTP request (like pressing Send in API Tester). {{variables}} come from the globals and the chosen/active environment. Only hosts listed in the MCP config allow-list can be reached (also after redirects). Every send is recorded in the history of the app (source "mcp"). Returns status, masked headers, body (truncated to maxResponseChars), extracted variables, and the final URL.' + UNTRUSTED + SECRETS,
+  'Send an ad-hoc HTTP request (like pressing Send in Jawab). {{variables}} come from the globals and the chosen/active environment. Only hosts listed in the MCP config allow-list can be reached (also after redirects). Every send is recorded in the history of the app (source "mcp"). Returns status, masked headers, body (truncated to maxResponseChars), extracted variables, and the final URL.' + UNTRUSTED + SECRETS,
   { ...requestFields, ...sendOptions }, NET);
 register('run_saved_request', 'Run a saved request',
   'Run a request saved in a collection (by id or "Collection/Folder/Request" path), optionally with shallow overrides of its top-level fields (method, url, params, headers, body, auth, settings, extract). Applies the request\'s Vars rows and stores the extracted variables in the environment/globals, like the app.' + UNTRUSTED + SECRETS,
