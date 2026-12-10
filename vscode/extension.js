@@ -1,7 +1,9 @@
-/* global require, module, __dirname, process */
+/* global require, module, __dirname, process, setTimeout, clearTimeout */
 /*
- * Jawab for VS Code, step 1 (AgDR-0004): the desktop app's interface in an editor panel.
- * The interface is the app's own index.html + ui/ + lib/; this file is the other end of its bridge.
+ * Jawab for VS Code (AgDR-0004, AgDR-0005).
+ *  - "Jawab: Open" shows the desktop app's own interface (index.html + ui/ + lib/) in an editor panel, themed from VS Code.
+ *  - The Jawab view in the activity bar lists the saved collections; clicking a request opens it in that panel.
+ * This file is the privileged end of the interface's bridge (lib/host.js does the work) and the tree's data provider.
  */
 'use strict';
 const vscode = require('vscode');
@@ -9,6 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildWebviewHtml } = require('./webview-html');
+const { toTree, countRequests } = require('./tree-model');
 
 /** The folder holding index.html, lib/ and ui/: `app/` inside a packaged extension, the repo root when run from source. */
 function appRoot() {
@@ -18,17 +21,15 @@ function appRoot() {
 
 let panel = null;
 let host = null;
+let viewReady = false;  // the interface in the panel has started and takes open-request messages
+let pendingOpen = null; // a request id asked for before the panel was ready
 const probeListeners = []; // tests only
 
 function firstPath(uris) { return uris && uris.length ? uris[0].fsPath : null; }
 
-function openPanel(context) {
+function openPanel(context, root, dataDir) {
   if (panel) { panel.reveal(); return panel; }
-  const root = appRoot();
   const { createHost } = require(path.join(root, 'lib', 'host.js'));
-  // Same data folder as the desktop app and the MCP server, so all three show the same collections.
-  const { resolvePaths } = require(path.join(root, 'mcp', 'config.js'));
-  const dataDir = resolvePaths(process.env).dataDir;
 
   panel = vscode.window.createWebviewPanel('jawab', 'Jawab', vscode.ViewColumn.Active, {
     enableScripts: true,
@@ -60,6 +61,11 @@ function openPanel(context) {
   view.onDidReceiveMessage((m) => {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'probe') { probeListeners.forEach((cb) => cb(m.payload)); return; }
+    if (m.t === 'ready') {
+      viewReady = true;
+      if (pendingOpen) { view.postMessage({ t: 'open-request', id: pendingOpen }); pendingOpen = null; }
+      return;
+    }
     if (m.t !== 'call' || typeof m.id !== 'number' || typeof m.method !== 'string' || !host) return;
     host.call(m.method, m.arg).then(
       (value) => { if (panel) view.postMessage({ t: 'result', id: m.id, ok: true, value }); },
@@ -69,6 +75,8 @@ function openPanel(context) {
 
   panel.onDidDispose(() => {
     panel = null;
+    viewReady = false;
+    pendingOpen = null;
     if (host) { host.dispose(); host = null; }
   }, null, context.subscriptions);
 
@@ -78,17 +86,91 @@ function openPanel(context) {
     baseUri: uri(root),
     bridgeUri: uri(__dirname, 'bridge.js'),
     cspSource: view.cspSource,
+    extraStyles: [uri(__dirname, 'theme.css')],
     extraScripts: probe && fs.existsSync(path.join(__dirname, 'test', 'probe.js')) ? [uri(__dirname, 'test', 'probe.js') + '?port=' + encodeURIComponent(probe)] : [],
   });
   return panel;
 }
 
-function activate(context) {
-  context.subscriptions.push(vscode.commands.registerCommand('jawab.open', () => { openPanel(context); }));
-  context.subscriptions.push({ dispose: () => { if (panel) panel.dispose(); } });
-  return { __test: { onProbe: (cb) => { probeListeners.push(cb); } } };
+/** Open a saved request in the panel, opening the panel first if needed. */
+function openRequest(context, root, dataDir, id) {
+  if (typeof id !== 'string' || !id) return;
+  openPanel(context, root, dataDir);
+  if (viewReady) panel.webview.postMessage({ t: 'open-request', id });
+  else pendingOpen = id; // sent when the interface reports it has started
 }
 
-function deactivate() { /* the panel and its host are disposed through context.subscriptions */ }
+/** The Collections view: collections, folders and requests from collections.json. Read-only; edits happen in the panel. */
+class CollectionsProvider {
+  constructor(readDoc) {
+    this.readDoc = readDoc;
+    this.roots = null;
+    this.emitter = new vscode.EventEmitter();
+    this.onDidChangeTreeData = this.emitter.event;
+  }
+  refresh() { this.roots = null; this.emitter.fire(); }
+  async load() {
+    if (!this.roots) {
+      try { this.roots = toTree(await this.readDoc()); } catch { this.roots = []; } // unreadable file: show nothing rather than fail the view
+    }
+    return this.roots;
+  }
+  async getChildren(node) { return node ? node.children : this.load(); }
+  getTreeItem(node) {
+    if (node.kind === 'request') {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+      item.id = node.id;
+      item.description = node.method;
+      item.tooltip = node.method + ' ' + node.url;
+      item.iconPath = new vscode.ThemeIcon('arrow-swap');
+      item.contextValue = 'jawabRequest';
+      item.command = { command: 'jawab.openRequest', title: 'Open in Jawab', arguments: [node.id] };
+      return item;
+    }
+    const item = new vscode.TreeItem(node.label, node.kind === 'collection' ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
+    item.id = node.id;
+    const n = countRequests(node);
+    item.description = n === 1 ? '1 request' : n + ' requests';
+    item.iconPath = new vscode.ThemeIcon(node.kind === 'collection' ? 'library' : 'folder');
+    item.contextValue = node.kind === 'collection' ? 'jawabCollection' : 'jawabFolder';
+    return item;
+  }
+}
+
+function activate(context) {
+  const root = appRoot();
+  // Same data folder as the desktop app and the MCP server, so all three show the same collections.
+  const { resolvePaths } = require(path.join(root, 'mcp', 'config.js'));
+  const { createStore } = require(path.join(root, 'lib', 'store.js'));
+  const dataDir = resolvePaths(process.env).dataDir;
+  const store = createStore(dataDir);
+
+  const provider = new CollectionsProvider(() => store.read('collections'));
+  context.subscriptions.push(vscode.window.registerTreeDataProvider('jawab.collections', provider));
+
+  // Refresh the tree when collections.json changes, whoever wrote it (the panel, the desktop app, the MCP server).
+  let timer = null;
+  let watcher = null;
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    watcher = fs.watch(dataDir, (event, filename) => {
+      if (filename && String(filename) !== 'collections.json') return;
+      clearTimeout(timer);
+      timer = setTimeout(() => provider.refresh(), 200);
+    });
+    watcher.on('error', () => { /* folder removed or unreadable: the Refresh button still works */ });
+  } catch { /* no watcher: the Refresh button still works */ }
+  context.subscriptions.push({ dispose: () => { clearTimeout(timer); if (watcher) watcher.close(); } });
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('jawab.open', () => { openPanel(context, root, dataDir); }),
+    vscode.commands.registerCommand('jawab.openRequest', (id) => { openRequest(context, root, dataDir, id); }),
+    vscode.commands.registerCommand('jawab.refreshCollections', () => { provider.refresh(); }),
+    { dispose: () => { if (panel) panel.dispose(); } },
+  );
+  return { __test: { onProbe: (cb) => { probeListeners.push(cb); }, tree: () => { provider.roots = null; return provider.load(); } } };
+}
+
+function deactivate() { /* the panel, its host and the watcher are disposed through context.subscriptions */ }
 
 module.exports = { activate, deactivate };

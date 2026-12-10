@@ -2,7 +2,8 @@
 
 Jawab (جواب, Arabic for "answer") sends HTTP and GraphQL requests from inside VS Code.
 
-Run **Jawab: Open** from the Command Palette (`Ctrl+Shift+P`). It opens in an editor tab.
+Click the **Jawab icon in the activity bar** to see your collections, and click a request to open it. Or run
+**Jawab: Open** from the Command Palette (`Ctrl+Shift+P`). Jawab opens in an editor tab and follows your VS Code theme.
 
 - Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining

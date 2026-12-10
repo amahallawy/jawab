@@ -22,7 +22,7 @@ fs.rmSync(stage, { recursive: true, force: true }); // only ever dist/vscode-ext
 fs.mkdirSync(stage, { recursive: true });
 
 // The extension itself (never its tests).
-for (const f of ['extension.js', 'webview-html.js', 'bridge.js', 'README.md']) copy(path.join('vscode', f), f);
+for (const f of ['extension.js', 'webview-html.js', 'bridge.js', 'tree-model.js', 'theme.css', 'media', 'README.md']) copy(path.join('vscode', f), f);
 // The app it hosts. mcp/config.js is here only for the data-folder path, shared with the desktop app and the MCP server.
 for (const f of ['index.html', 'styles.css', 'ui', 'lib']) copy(f, path.join('app', f));
 copy(path.join('mcp', 'config.js'), path.join('app', 'mcp', 'config.js'));

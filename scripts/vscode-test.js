@@ -7,6 +7,7 @@
  *
  *   npm run test:vscode              the source folder
  *   npm run test:vscode -- --staged  the packaged files, after npm run vsix
+ *   npm run test:vscode -- --light   under a light theme
  *   (set VSCODE_EXE to point at Code.exe if it is not in the default location)
  */
 'use strict';
@@ -40,6 +41,18 @@ async function main() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
 
+  // A saved request for the Collections view to list and open.
+  fs.writeFileSync(path.join(dataDir, 'collections.json'), JSON.stringify({ collections: [{ id: 'c_seed', name: 'Seeded', items: [
+    { type: 'folder', id: 'f_seed', name: 'Folder', items: [
+      { type: 'request', id: 'r_seed', name: 'Saved request', request: { method: 'GET', url: 'http://127.0.0.1:' + port + '/saved?from=tree', params: [], headers: [], body: { mode: 'none' } } },
+    ] },
+  ] }] }));
+
+  // --light: run under a light theme, to check the panel's colours follow it.
+  const light = process.argv.includes('--light');
+  fs.mkdirSync(path.join(tmp, 'profile', 'User'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'profile', 'User', 'settings.json'), JSON.stringify({ 'workbench.colorTheme': light ? 'Default Light Modern' : 'Default Dark Modern', 'window.autoDetectColorScheme': false }));
+
   const env = { ...process.env, JAWAB_TEST_PROBE: String(port), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir };
   delete env.ELECTRON_RUN_AS_NODE;
   const root = path.join(__dirname, '..');
@@ -69,7 +82,14 @@ async function main() {
   if (result && !result.ok) problems.push(result.error);
   const r = result && result.report;
   if (r) {
+    const t = result.tree || [];
+    if (!(t.length === 1 && t[0].label === 'Seeded' && t[0].children[0].label === 'Folder' && t[0].children[0].children[0].method === 'GET')) problems.push('the Collections view did not list the seeded collection: ' + JSON.stringify(t));
     if (!r.ready) problems.push('the interface did not start');
+    if (!r.opened) problems.push('the request picked in the Collections view did not open in the panel');
+    if (!r.themed) problems.push('the panel did not take its background from the VS Code theme');
+    if (r.light !== light) problems.push('expected a ' + (light ? 'light' : 'dark') + ' theme in the panel');
+    const low = Object.entries(r.contrast || {}).filter(([, v]) => v !== null && v < 3);
+    if (low.length) problems.push('low contrast under this theme: ' + low.map(([k, v]) => k + ' ' + v + ':1').join(', '));
     if (!r.styled) problems.push('styles.css was not applied');
     if (!/200/.test(r.status || '')) problems.push('the request did not come back 200: ' + r.status);
     if (r.history !== 1) problems.push('expected 1 history entry in the interface, got ' + r.history);
@@ -77,12 +97,14 @@ async function main() {
     if (hits < 1) problems.push('the local server saw no request');
     let saved = '';
     try { saved = fs.readFileSync(path.join(dataDir, 'history.json'), 'utf8'); } catch { /* reported below */ }
-    if (!saved.includes('from=vscode')) problems.push('history.json in the data folder does not hold the request');
+    if (!saved.includes('from=tree')) problems.push('history.json in the data folder does not hold the request');
   }
   try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* VS Code may still hold files; the folder is in the temp directory */ }
 
   if (problems.length) { console.log('VSCODE TEST FAIL\n  ' + problems.join('\n  ')); process.exit(1); }
-  console.log('  panel: started, styled, GET -> "' + r.status + '", 1 history entry written to the data folder, no errors');
+  console.log('  theme: ' + (light ? 'light' : 'dark') + '; contrast ' + Object.entries(r.contrast || {}).filter(([, v]) => v !== null).map(([k, v]) => k + ' ' + v).join(', '));
+  console.log('  tree: lists the seeded collection > folder > request');
+  console.log('  panel: started, themed, request opened from the tree, GET -> "' + r.status + '", 1 history entry written to the data folder, no errors');
   console.log('VSCODE TEST OK');
 }
 

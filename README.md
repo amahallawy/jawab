@@ -6,13 +6,20 @@
 [![Release](https://github.com/amahallawy/jawab/actions/workflows/release.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/release.yml)
 [![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-2B3A78.svg)](CHANGELOG.md)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
+[![VS Code extension](https://img.shields.io/badge/VS%20Code-extension-007ACC.svg)](#vs-code-extension)
+[![MCP server included](https://img.shields.io/badge/MCP-server%20included-F0607C.svg)](mcp/README.md)
 
 <img src="assets/brand/jawab-logo.png" alt="Jawab logo" width="360">
 
-Jawab is Arabic for "answer". It is a small Postman-style desktop app for sending HTTP and GraphQL requests, built
-with Electron. It ships with an MCP server so AI agents (Claude Code, Claude
-Desktop, Cursor, VS Code) can send requests, run saved requests and manage
-collections through the same data the app uses.
+Jawab is Arabic for "answer". It is a small Postman-style tool for sending
+HTTP and GraphQL requests, and it comes in three forms that share one set of
+collections, environments and history:
+
+- a **desktop app** for Windows, built with Electron;
+- a **VS Code extension**, with your collections in the sidebar and requests
+  opening in an editor tab;
+- an **MCP server**, so AI agents (Claude Code, Claude Desktop, Cursor,
+  VS Code) can send requests, run saved requests and manage collections.
 
 Status: early release, Windows only (desktop app) or any platform VS Code runs on (extension). See [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -87,19 +94,24 @@ Jawab also runs inside VS Code. Install `jawab-<version>.vsix` from the
 release (Extensions view, `...` menu, "Install from VSIX..."), then run
 **Jawab: Open** from the Command Palette.
 
-- It is the same interface and the same engine as the desktop app, in an
-  editor tab, and it uses the same data folder, so both show the same
-  collections, environments and history.
+- The **Jawab icon in the activity bar** opens a Collections view. Click a
+  request there and it opens in the Jawab tab; the view updates when the
+  data changes, whichever of the three wrote it.
+- The tab is the same interface and the same engine as the desktop app, and
+  it uses the same data folder, so both show the same collections,
+  environments and history.
+- It takes its colours and fonts from your VS Code theme, light or dark.
 - It is plain JavaScript inside VS Code, so it also runs on a PC where
   Smart App Control blocks the unsigned installer.
 - It does not register the MCP server with VS Code yet.
 
 ```bash
 npm run vsix          # writes dist\jawab-<version>.vsix
-npm run test:vscode   # opens the panel in the VS Code on this PC (throwaway profile and data) and sends a request
+npm run test:vscode   # runs it in the VS Code on this PC (throwaway profile and data): tree, theme, open and send a request
 ```
 
-The design is in [`docs/agdr/AgDR-0004-vscode-extension.md`](docs/agdr/AgDR-0004-vscode-extension.md).
+The design is in [`AgDR-0004`](docs/agdr/AgDR-0004-vscode-extension.md) and
+[`AgDR-0005`](docs/agdr/AgDR-0005-vscode-sidebar-theme.md).
 
 ## Build the installer
 
@@ -116,7 +128,7 @@ because the build has to run an unsigned helper. The reasoning is in
 ## Test
 
 ```bash
-npm test              # 223 unit and integration tests
+npm test              # 227 unit and integration tests
 npm run lint          # ESLint
 npm run audit:prod    # npm audit on the dependencies that ship in the app
 ```

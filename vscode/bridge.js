@@ -1,7 +1,7 @@
 /* global window, acquireVsCodeApi */
 /*
  * Runs inside the webview, before the app's own scripts. Defines window.api, the same eight calls the desktop app's
- * preload.js exposes, carried over webview messages to the extension (vscode/extension.js -> lib/host.js).
+ * preload.js exposes (plus onOpenRequest, which only this host uses), carried over webview messages to the extension (vscode/extension.js -> lib/host.js).
  */
 (function () {
   'use strict';
@@ -9,6 +9,8 @@
   var seq = 0;
   var pending = new Map(); // id -> { resolve, reject }
   var storeListeners = [];
+  var openListener = null;
+  var openQueue = []; // open-request messages that arrived before the app was ready to take them
 
   window.addEventListener('message', function (ev) {
     var m = ev.data;
@@ -20,6 +22,8 @@
       if (m.ok) p.resolve(m.value); else p.reject(new Error(typeof m.error === 'string' ? m.error : 'Request failed'));
     } else if (m.t === 'store-changed' && typeof m.name === 'string') {
       storeListeners.forEach(function (cb) { cb(m.name); });
+    } else if (m.t === 'open-request' && typeof m.id === 'string') {
+      if (openListener) openListener(m.id); else openQueue.push(m.id);
     }
   });
 
@@ -40,6 +44,11 @@
     storeRead: function (name) { return call('storeRead', name); },
     storeWrite: function (name, data) { return call('storeWrite', { name: name, data: data }); },
     onStoreChanged: function (cb) { storeListeners.push(cb); },
+    onOpenRequest: function (cb) {
+      openListener = cb;
+      openQueue.splice(0).forEach(cb);
+      vs.postMessage({ t: 'ready' }); // the app is up: the extension may now send what it held back
+    },
   };
   // For the in-editor test (vscode/test/probe.js): lets a test script report back. Unused otherwise.
   window.__jawabReport = function (payload) { vs.postMessage({ t: 'probe', payload: payload }); };

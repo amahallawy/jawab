@@ -1,7 +1,7 @@
 {
   "name": "jawab",
   "displayName": "Jawab",
-  "description": "Send HTTP and GraphQL requests from VS Code: collections, environments, variables, history and cURL.",
+  "description": "Send HTTP and GraphQL requests from VS Code: collections in the sidebar, environments, variables, history and cURL.",
   "version": "0.0.0",
   "publisher": "amahallawy",
   "private": true,
@@ -23,8 +23,61 @@
     "commands": [
       {
         "command": "jawab.open",
-        "title": "Jawab: Open"
+        "title": "Jawab: Open",
+        "icon": "$(window)"
+      },
+      {
+        "command": "jawab.refreshCollections",
+        "title": "Jawab: Refresh Collections",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jawab.openRequest",
+        "title": "Jawab: Open Request"
       }
-    ]
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "jawab",
+          "title": "Jawab",
+          "icon": "media/jawab.svg"
+        }
+      ]
+    },
+    "views": {
+      "jawab": [
+        {
+          "id": "jawab.collections",
+          "name": "Collections"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "jawab.collections",
+        "contents": "No collections yet.\n[Open Jawab](command:jawab.open)\nSave a request to a collection in Jawab and it appears here."
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "jawab.open",
+          "when": "view == jawab.collections",
+          "group": "navigation@1"
+        },
+        {
+          "command": "jawab.refreshCollections",
+          "when": "view == jawab.collections",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "jawab.openRequest",
+          "when": "false"
+        }
+      ]
+    }
   }
 }

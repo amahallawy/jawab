@@ -6,6 +6,18 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- VS Code extension: a Jawab icon in the activity bar with a Collections
+  view. It lists collections, folders and requests, opens a request in the
+  Jawab tab when clicked, and refreshes when the data changes.
+
+### Changed
+
+- VS Code extension: the Jawab tab takes its colours and fonts from the
+  active VS Code theme, light or dark, instead of always using the app's
+  dark colours.
+
 ## [0.2.0] — 2026-12-11
 
 ### Added
