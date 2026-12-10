@@ -46,19 +46,31 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       - run: npm test
       - run: npm run dist
+      # Output goes to files and the wait has its own limit: capturing a GUI app's output through a pipe can hang
+      # after the app has exited, because its helper processes keep the pipe open.
       - name: Smoke-test the packaged app
-        shell: bash
+        shell: pwsh
+        timeout-minutes: 5
         run: |
-          out="$(./dist/win-unpacked/Jawab.exe --smoke 2>&1 || true)"
-          echo "$out"
-          echo "$out" | grep -q "SMOKE OK"
+          $p = Start-Process -FilePath dist\win-unpacked\Jawab.exe -ArgumentList '--smoke' -RedirectStandardOutput smoke.log -RedirectStandardError smoke.err -PassThru
+          $exited = $p.WaitForExit(90000)
+          if (-not $exited) { $p.Kill() }
+          Get-Content smoke.log, smoke.err -ErrorAction SilentlyContinue
+          if (-not $exited) { throw 'The smoke run did not exit within 90 s' }
+          if (-not (Select-String -Path smoke.log -Pattern 'SMOKE OK' -Quiet)) { throw 'The smoke run did not report SMOKE OK' }
       - name: Check the MCP server files run under the packaged runtime
-        shell: bash
+        shell: pwsh
+        timeout-minutes: 3
         env:
           ELECTRON_RUN_AS_NODE: "1"
         run: |
-          test -f dist/win-unpacked/resources/app/mcp/server.mjs
-          ./dist/win-unpacked/Jawab.exe -e "require('./dist/win-unpacked/resources/app/mcp/config.js'); console.log('MCP FILES OK')" | grep -q "MCP FILES OK"
+          if (-not (Test-Path dist\win-unpacked\resources\app\mcp\server.mjs)) { throw 'mcp\server.mjs is missing from the packaged app' }
+          $p = Start-Process -FilePath dist\win-unpacked\Jawab.exe -ArgumentList '-e', '"require(''./dist/win-unpacked/resources/app/mcp/config.js'');console.log(''MCP_FILES_OK'')"' -RedirectStandardOutput mcp.log -RedirectStandardError mcp.err -PassThru
+          $exited = $p.WaitForExit(60000)
+          if (-not $exited) { $p.Kill() }
+          Get-Content mcp.log, mcp.err -ErrorAction SilentlyContinue
+          if (-not $exited) { throw 'The runtime check did not exit within 60 s' }
+          if (-not (Select-String -Path mcp.log -Pattern 'MCP_FILES_OK' -Quiet)) { throw 'The packaged runtime could not load the MCP server files' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jawab-setup
