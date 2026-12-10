@@ -1,4 +1,5 @@
 'use strict';
+/* global Sidebar, Data -- window globals used by the smoke-test functions below, which run in the renderer */
 const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -247,7 +248,7 @@ function runSmoke(win) {
         const raw = Buffer.concat(chunks).toString('utf8');
         if (req.url.split('?')[0] === '/graphql') { // tiny fake GraphQL endpoint: introspection fixture, otherwise echo the posted body
           res.setHeader('content-type', 'application/json');
-          let j = {};
+          let j;
           try { j = JSON.parse(raw); } catch { j = {}; }
           if (typeof j.query === 'string' && j.query.includes('__schema')) {
             seen.introspection = { method: req.method, auth: req.headers.authorization || null, contentType: req.headers['content-type'] || null };

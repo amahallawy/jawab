@@ -38,7 +38,7 @@ function startHttp() {
         case '/binary': res.setHeader('content-type', 'application/octet-stream'); return res.end(Buffer.from([0, 255, 254, 1, 2, 128]));
         case '/upload': return json({ received: body.length, hasFileBytes: body.toString('latin1').includes('FILE-CONTENT-123') });
         case '/graphql': {
-          let j = {};
+          let j;
           try { j = JSON.parse(body.toString('utf8')); } catch { j = {}; }
           res.setHeader('content-type', 'application/json');
           if (typeof j.query === 'string' && j.query.includes('__schema')) return res.end(FIXTURE_SCHEMA);
@@ -47,7 +47,7 @@ function startHttp() {
           return res.end(JSON.stringify(out));
         }
         case '/maskecho': return json({ t: MASK, u: 'ok' + MASK + 'x' });
-        case '/jsonecho': { let j = null; try { j = JSON.parse(body.toString('utf8')); } catch { j = null; } return json({ echoed: j }); }
+        case '/jsonecho': { let j; try { j = JSON.parse(body.toString('utf8')); } catch { j = null; } return json({ echoed: j }); }
         case '/status': res.statusMessage = 'Reason S3CRET-token-4711 end'; res.setHeader('content-type', 'text/plain; note=S3CRET-token-4711'); return res.end('ok');
         case '/hdrs': return json({ a: 'hello-world-1', k: u.searchParams.get('k') }, { 'x-trace-id': 'trace-abcdef', 'set-cookie': 'visit=cookie-val-xyz; Path=/' });
         case '/token': return json({ access_token: 'AT-123456', token_type: 'Bearer', expires_in: 3600, scope: 'read' });

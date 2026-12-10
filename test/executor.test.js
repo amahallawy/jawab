@@ -8,7 +8,6 @@ const { executeRequest } = require('../lib/executor');
 
 let server, base;
 const streamProbe = { sent: 0, finished: false, closed: false };
-const base64 = (s) => Buffer.from(s).toString('base64');
 
 test.before(async () => {
   server = http.createServer((req, res) => {

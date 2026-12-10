@@ -86,12 +86,12 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
   function hostLabel(rawUrl) {
     const t = String(rawUrl === undefined || rawUrl === null ? '' : rawUrl).trim();
     if (!/\{\{/.test(t)) return undefined;
-    let h = t.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/[\/?#][\s\S]*$/, '');
+    let h = t.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/[/?#][\s\S]*$/, '');
     const at = h.lastIndexOf('@');
     if (at >= 0) h = h.slice(at + 1);
     return h.slice(0, 120);
   }
-  const authorityOf = (url) => String(url === undefined || url === null ? '' : url).trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/[\/?#][\s\S]*$/, '').toLowerCase();
+  const authorityOf = (url) => String(url === undefined || url === null ? '' : url).trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/[/?#][\s\S]*$/, '').toLowerCase();
   const originOf = (url, vars) => MK.mcpOriginKey(R.normalizeUrl(V.resolveVars(url, vars))) || null; // scheme://host:port, as the app's confirm step compares it
   const schemeOf = (url) => { const m = /^([a-z][a-z0-9+.-]*):\/\//i.exec(String(url === undefined || url === null ? '' : url).trim()); return m ? m[1].toLowerCase() : 'http'; };
 
@@ -506,7 +506,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
     const ctx = { shownUrl: M.maskUrl(rawTokenUrl), shownHost: hostLabel(rawTokenUrl), scrub };
     const res = await executeRequest(spec, { maxResponseBytes: config.maxResponseBytes, redirects: { max: MAX_REDIRECTS, check: makeCheck(config, 'OAuth2 token URL', ctx) } });
     if (!res.ok) throw new ToolError(`Token request failed (${res.code}): ${scrub(res.error)}`);
-    let json = null;
+    let json;
     try { json = JSON.parse(res.body); } catch { json = null; }
     if (json && json.access_token) scrub = M.makeScrubber(secrets.concat([String(json.access_token)])); // the new token must not come back in any text either
     if (res.status >= 400 || !json || !json.access_token) {

@@ -30,7 +30,7 @@ function copyText(text) {
   function fallback() {
     var ta = h('textarea', { value: text, style: 'position:fixed;opacity:0' });
     document.body.appendChild(ta); ta.select();
-    var ok = false;
+    var ok;
     try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     ta.remove();
     return ok;

@@ -10,7 +10,8 @@ project-specific concretions.
 
 **Marker 1 (automated review) — all of:**
 
-- `ci.yml` (job "Test") green on the PR's HEAD SHA.
+- `ci.yml` (job "Test"), `lint.yml` (job "ESLint") and `security.yml` (job
+  "npm audit") green on the PR's HEAD SHA.
 - Claude's code-reviewer persona reviewed the diff with no blocking issues.
 
 **Marker 2 (explicit authorization):**

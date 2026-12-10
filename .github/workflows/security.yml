@@ -1,0 +1,32 @@
+name: Security
+
+# Audits the dependencies that ship in the app (runtime only). Build-time tools are left out on purpose:
+# they never reach a user's machine, and their advisories would keep this check red for no user risk (AgDR-0003).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 1' # Mondays 05:17 UTC: catches advisories published against unchanged dependencies
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # Reads package-lock.json only; nothing is installed.
+      - run: npm run audit:prod

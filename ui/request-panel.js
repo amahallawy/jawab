@@ -214,7 +214,7 @@ var ReqUI = (function () {
     };
     return window.api.sendRequest(crypto.randomUUID(), spec).then(function (res) {
       if (!res.ok) return { ok: false, message: 'Token request failed: ' + res.error };
-      var json = null;
+      var json;
       try { json = JSON.parse(res.body); } catch (e) { json = null; }
       if (res.status >= 400 || !json || !json.access_token) {
         var detail = json && (json.error_description || json.error) ? json.error_description || json.error : String(res.body).slice(0, 200);

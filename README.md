@@ -1,5 +1,12 @@
 # Jawab (جواب)
 
+[![CI](https://github.com/amahallawy/jawab/actions/workflows/ci.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/ci.yml)
+[![Lint](https://github.com/amahallawy/jawab/actions/workflows/lint.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/lint.yml)
+[![Security](https://github.com/amahallawy/jawab/actions/workflows/security.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/security.yml)
+[![Release](https://github.com/amahallawy/jawab/actions/workflows/release.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/release.yml)
+[![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-2B3A78.svg)](CHANGELOG.md)
+[![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
+
 <img src="assets/brand/jawab-logo.png" alt="Jawab logo" width="360">
 
 Jawab is Arabic for "answer". It is a small Postman-style desktop app for sending HTTP and GraphQL requests, built
@@ -89,9 +96,14 @@ because the build has to run an unsigned helper. The reasoning is in
 ## Test
 
 ```bash
-npm test
+npm test              # 215 unit and integration tests
+npm run lint          # ESLint
+npm run audit:prod    # npm audit on the dependencies that ship in the app
 ```
 
-CI runs the same suite on every pull request (`.github/workflows/ci.yml`).
+Every pull request runs all three (`ci.yml`, `lint.yml`, `security.yml` in
+`.github/workflows/`); the audit also runs weekly. The badges above show the
+latest result on `main`; the repo is private, so they render only for people
+signed in to GitHub with access to it.
 A pull request that changes packaging also builds the installer and
 smoke-tests the packaged app.
