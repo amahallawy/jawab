@@ -24,6 +24,13 @@ test('the real index.html gets a webview policy, a base and the bridge before ev
   assert.ok(scripts.includes('ui/app.js') && scripts.includes('lib/vars.js'), "the app's own scripts stay relative to the base");
 });
 
+test("theme stylesheets load after the app's own stylesheet", () => {
+  const html = buildWebviewHtml(indexHtml, Object.assign({}, opts, { extraStyles: ['https://x/theme.css'] }));
+  const sheets = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(sheets, ['styles.css', 'https://x/theme.css']);
+  assert.ok(html.indexOf('https://x/theme.css') < html.indexOf('</head>'));
+});
+
 test('test scripts go last, attribute values are escaped, and a page without a policy is refused', () => {
   const html = buildWebviewHtml(indexHtml, Object.assign({}, opts, { extraScripts: ['https://x/probe.js?port=1&a="b"'] }));
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);

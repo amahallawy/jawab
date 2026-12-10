@@ -1,0 +1,49 @@
+/*
+ * Loaded after the app's styles.css, in the VS Code panel only. It points the app's colour and font variables at the
+ * active VS Code theme, and replaces the few colours styles.css hard-codes for its own dark look.
+ * The desktop app does not load this file.
+ */
+:root {
+  --bg: var(--vscode-editor-background);
+  --bg-2: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --bg-3: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  --bg-input: var(--vscode-input-background);
+  --border: var(--vscode-panel-border, var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35)));
+  --text: var(--vscode-foreground);
+  --muted: var(--vscode-descriptionForeground);
+  --accent: var(--vscode-focusBorder);
+  --accent-2: var(--vscode-button-background);
+  --err: var(--vscode-errorForeground);
+  --warn: var(--vscode-editorWarning-foreground);
+  --info: var(--vscode-editorInfo-foreground);
+  --mono: var(--vscode-editor-font-family, Consolas, monospace);
+  --sans: var(--vscode-font-family);
+}
+
+.btn:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
+.btn.primary, .btn.seg.on { color: var(--vscode-button-foreground); }
+.btn.primary:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+.tree-row.active, .tree-row.drop-inside { background: var(--vscode-list-inactiveSelectionBackground); }
+.gql-sug.on, .gql-sug:hover { background: var(--vscode-list-hoverBackground); }
+#toast { background: var(--vscode-notifications-background); color: var(--vscode-notifications-foreground); border-color: var(--vscode-notifications-border, var(--border)); }
+::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
+.warn { border-color: var(--vscode-inputValidation-warningBorder); background: var(--vscode-inputValidation-warningBackground); color: var(--vscode-foreground); }
+.error-box { border-color: var(--vscode-inputValidation-errorBorder); background: var(--vscode-inputValidation-errorBackground); }
+.error-title, .ctx-item.danger { color: var(--vscode-errorForeground); }
+
+/* Light themes: styles.css picks its syntax, method and badge colours for a dark background. These are the same hues, dark enough to read on a light one. */
+body.vscode-light .method.m-GET, body.vscode-light option.m-GET, body.vscode-light .tree-method.m-GET { color: #116329; }
+body.vscode-light .method.m-POST, body.vscode-light option.m-POST, body.vscode-light .tree-method.m-POST { color: #9a6700; }
+body.vscode-light .method.m-PUT, body.vscode-light option.m-PUT, body.vscode-light .tree-method.m-PUT { color: #0969da; }
+body.vscode-light .method.m-PATCH, body.vscode-light option.m-PATCH, body.vscode-light .tree-method.m-PATCH { color: #8250df; }
+body.vscode-light .method.m-DELETE, body.vscode-light option.m-DELETE, body.vscode-light .tree-method.m-DELETE { color: #cf222e; }
+body.vscode-light .method.m-HEAD, body.vscode-light option.m-HEAD, body.vscode-light .tree-method.m-HEAD { color: #0f766e; }
+body.vscode-light .method.m-OPTIONS, body.vscode-light option.m-OPTIONS, body.vscode-light .tree-method.m-OPTIONS { color: #bf3989; }
+body.vscode-light .tok-key, body.vscode-light .gql-fname, body.vscode-light .grid td:first-child { color: #0451a5; }
+body.vscode-light .tok-string { color: #a31515; }
+body.vscode-light .tok-number { color: #098658; }
+body.vscode-light .tok-bool { color: #0000ff; }
+body.vscode-light .tok-null { color: #af00db; }
+body.vscode-light .gql-tlink, body.vscode-light .gql-type { color: #267f99; }
+body.vscode-light .var-item { color: #116329; }
+body.vscode-light .gql-badge { background: #fff8c5; color: #7d4e00; }

@@ -1,25 +1,47 @@
-/* global window, document, App, Editor, Data, URL, setTimeout */
+/* global window, document, App, Data, setTimeout */
 /*
  * Test only (never packaged): loaded into the webview by scripts/vscode-test.js. Drives the real interface once,
- * through the real bridge, and reports what happened to the test in the extension host.
+ * (a saved request opened from the Collections view, then sent) through the real bridge, and reports what happened to the test in the extension host.
  */
 (function () {
   'use strict';
-  var port = new URL(document.currentScript.src).searchParams.get('port');
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var waitFor = async function (fn, ms) { for (var i = 0; i < (ms || 10000) / 50; i++) { if (fn()) return true; await sleep(50); } return false; };
   var text = function (id) { var el = document.getElementById(id); return el ? el.textContent : null; };
   var errors = [];
+
+  // Contrast of some always-visible text against what is actually behind it, so a theme mapping that leaves light text on a
+  // light background (or the reverse) fails the test instead of waiting for someone to look.
+  function rgba(s) { var m = /rgba?\(([^)]+)\)/.exec(s); if (!m) return null; var p = m[1].split(',').map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+  function lum(c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
+  function backdrop(el) { for (var e = el; e; e = e.parentElement) { var c = rgba(window.getComputedStyle(e).backgroundColor); if (c && c.a > 0.9) return c; } return { r: 255, g: 255, b: 255, a: 1 }; }
+  function contrastOf(sel) {
+    var el = document.querySelector(sel);
+    if (!el) return null;
+    var fg = rgba(window.getComputedStyle(el).color), bg = backdrop(el);
+    var a = lum(fg), b = lum(bg);
+    return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+  }
   window.addEventListener('error', function (e) { errors.push(String(e.message)); });
   window.addEventListener('securitypolicyviolation', function (e) { errors.push('CSP blocked ' + e.violatedDirective + ' ' + e.blockedURI); });
 
   (async function () {
-    var out = { ready: false, status: null, history: null, flushed: false, styled: false, errors: errors };
+    var out = { ready: false, opened: false, themed: false, status: null, history: null, flushed: false, styled: false, errors: errors };
     try {
       out.ready = await waitFor(function () { return typeof App !== 'undefined' && App.ready === true; }, 15000);
       if (!out.ready) throw new Error('the interface did not finish starting');
       out.styled = window.getComputedStyle(document.getElementById('topbar')).display !== 'block'; // styles.css applied (the bar is a flex row)
-      Editor.load({ method: 'GET', url: 'http://127.0.0.1:' + port + '/echo?from=vscode' }, null);
+      // The suite opens a saved request through the Collections view's command; wait for it to land in the editor.
+      out.opened = await waitFor(function () { return (document.getElementById('url-input').value || '').indexOf('/saved?from=tree') >= 0; }, 15000);
+      if (!out.opened) throw new Error('the saved request did not open in the editor: ' + document.getElementById('url-input').value);
+      var probeEl = document.createElement('div');
+      probeEl.style.background = 'var(--vscode-editor-background)';
+      document.body.appendChild(probeEl);
+      out.themed = window.getComputedStyle(document.body).backgroundColor === window.getComputedStyle(probeEl).backgroundColor && window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() !== '#1e1f22';
+      probeEl.remove();
+      out.light = document.body.classList.contains('vscode-light');
+      out.contrast = {};
+      ['#topbar .brand', '.env-label', '#import-curl', '#send-btn', '#url-input', '#method-select', '.tree-row .tree-name', '.tree-method'].forEach(function (sel) { out.contrast[sel] = contrastOf(sel); });
       document.getElementById('send-btn').click();
       await waitFor(function () { return /\d{3}/.test(text('resp-status') || ''); }, 15000);
       out.status = text('resp-status');

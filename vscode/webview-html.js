@@ -13,6 +13,7 @@ function attr(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;
  * @param {string} o.baseUri    webview URI of the folder that holds index.html (relative lib/, ui/ and styles.css resolve against it)
  * @param {string} o.bridgeUri  webview URI of bridge.js, which defines window.api
  * @param {string} o.cspSource  webview.cspSource
+ * @param {string[]} [o.extraStyles]   webview URIs of stylesheets to load after the app's own (the VS Code theme mapping)
  * @param {string[]} [o.extraScripts]  webview URIs of scripts to run after the app's own (tests only)
  */
 function buildWebviewHtml(indexHtml, o) {
@@ -33,6 +34,8 @@ function buildWebviewHtml(indexHtml, o) {
   let html = indexHtml.replace(cspMeta, '<meta http-equiv="Content-Security-Policy" content="' + attr(csp) + '">\n  <base href="' + attr(base) + '">');
   // The bridge must exist before the app's scripts run: they call window.api while starting up.
   html = html.replace(/<script\b/i, '<script src="' + attr(o.bridgeUri) + '"></script>\n  <script');
+  const styles = (o.extraStyles || []).map((u) => '  <link rel="stylesheet" href="' + attr(u) + '">\n').join('');
+  if (styles) html = html.replace(/<\/head>/i, styles + '</head>');
   const extra = (o.extraScripts || []).map((u) => '  <script src="' + attr(u) + '"></script>\n').join('');
   if (extra) html = html.replace(/<\/body>/i, extra + '</body>');
   return html;

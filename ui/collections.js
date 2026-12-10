@@ -16,6 +16,13 @@ var Collections = (function () {
     while (f && f.parent) { App.expanded[f.parent.id] = true; f = findNode(App.collections, f.parent.id); }
     App.saveWorkspace();
   }
+  /** Open a saved request in the editor (asks first if the current one has unsaved changes). False when the id is not a request. */
+  function openRequest(id) {
+    var f = findNode(App.collections, id);
+    if (!f || f.node.type !== 'request') return false;
+    Editor.guarded(function () { Editor.load(f.node.request, f.node.id); reveal(f.node.id); render(); });
+    return true;
+  }
   function kindOf(f) { return f.list === App.collections ? 'collection' : f.node.type; }
   function pruneExpanded() {
     Object.keys(App.expanded).forEach(function (id) { if (!findNode(App.collections, id)) delete App.expanded[id]; });
@@ -186,7 +193,7 @@ var Collections = (function () {
     row.addEventListener('click', function () {
       if (renaming) return;
       if (isCont) { setOpen(node.id, !App.expanded[node.id]); render(); return; }
-      Editor.guarded(function () { Editor.load(node.request, node.id); reveal(node.id); render(); });
+      openRequest(node.id);
     });
     row.addEventListener('dragstart', function (e) {
       dragId = node.id;
@@ -333,5 +340,5 @@ var Collections = (function () {
     render();
   }
 
-  return { init: init, render: render, changed: changed, openSaveDialog: openSaveDialog, setQuery: function (q) { query = q; render(); } };
+  return { init: init, render: render, changed: changed, open: openRequest, openSaveDialog: openSaveDialog, setQuery: function (q) { query = q; render(); } };
 })();

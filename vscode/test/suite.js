@@ -18,8 +18,12 @@ async function run() {
       api.__test.onProbe(resolve);
       setTimeout(() => reject(new Error('no report from the panel within 60 s')), 60000);
     });
-    await vscode.commands.executeCommand('jawab.open');
-    write({ ok: true, report: await report });
+    const tree = await api.__test.tree();
+    const request = tree[0] && tree[0].children[0] && tree[0].children[0].children[0]; // collection > folder > request, as seeded by the runner
+    if (!request) throw new Error('the Collections view did not list the seeded request: ' + JSON.stringify(tree));
+    await vscode.commands.executeCommand('jawab.collections.focus'); // the view itself opens without error
+    await vscode.commands.executeCommand('jawab.openRequest', request.id); // what a click on the tree item runs
+    write({ ok: true, tree, report: await report });
   } catch (e) {
     write({ ok: false, error: String((e && e.stack) || e) });
     throw e;
