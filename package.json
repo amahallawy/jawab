@@ -26,6 +26,7 @@
       "lib/**",
       "mcp/**",
       "assets/icons/**",
+      "test/fixtures/introspection.json",
       "package.json"
     ],
     "win": {
