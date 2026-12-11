@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('api', {
   openTextFile: () => ipcRenderer.invoke('open-text-file'),
   storeRead: (name) => ipcRenderer.invoke('store-read', name),
   storeWrite: (name, data) => ipcRenderer.invoke('store-write', { name, data }),
+  openFeedback: () => ipcRenderer.invoke('open-feedback'),
   onStoreChanged: (cb) => { ipcRenderer.on('store-changed', (_e, name) => { if (typeof name === 'string') cb(name); }); },
 });

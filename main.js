@@ -1,10 +1,10 @@
 'use strict';
 /* global Sidebar, Data -- window globals used by the smoke-test functions below, which run in the renderer */
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createStore } = require('./lib/store');
-const { createHost } = require('./lib/host');
+const { createHost, FEEDBACK_URL } = require('./lib/host');
 
 const SMOKE = process.argv.includes('--smoke');
 const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
@@ -43,7 +43,7 @@ function trustedSender(e) {
 // shared with the VS Code extension.
 const CHANNELS = {
   'send-request': 'sendRequest', 'cancel-request': 'cancelRequest', 'pick-file': 'pickFile', 'save-file': 'saveFile',
-  'open-text-file': 'openTextFile', 'store-read': 'storeRead', 'store-write': 'storeWrite',
+  'open-text-file': 'openTextFile', 'store-read': 'storeRead', 'store-write': 'storeWrite', 'open-feedback': 'openFeedback',
 };
 
 function registerIpc() {
@@ -58,6 +58,7 @@ function registerIpc() {
     onStoreChanged: (name) => {
       if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
     },
+    openExternal: (url) => (SMOKE ? Promise.resolve() : shell.openExternal(url)), // a smoke run must not open the browser
   });
   for (const [channel, method] of Object.entries(CHANNELS)) {
     ipcMain.handle(channel, (e, payload) => { trustedSender(e); return host.call(method, payload); });
@@ -70,6 +71,7 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools', accelerator: 'F12' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },
+    { label: 'Help', submenu: [{ label: 'Send Feedback', click: () => { shell.openExternal(FEEDBACK_URL); } }] },
   ]));
 }
 

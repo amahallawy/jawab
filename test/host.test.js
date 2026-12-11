@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { createHost, validateSpec, API } = require('../lib/host');
+const { createHost, validateSpec, API, FEEDBACK_URL } = require('../lib/host');
 const { createStore } = require('../lib/store');
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-host-'));
@@ -31,7 +31,7 @@ test('call() refuses anything that is not a bridge call', async () => {
   for (const name of ['dispose', 'startWatcher', 'constructor', '__proto__', 'toString', '']) {
     await assert.rejects(h.call(name), /Unknown bridge call/, name);
   }
-  assert.deepStrictEqual([...API].sort(), ['cancelRequest', 'openTextFile', 'pickFile', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite']);
+  assert.deepStrictEqual([...API].sort(), ['cancelRequest', 'openFeedback', 'openTextFile', 'pickFile', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite']);
   h.dispose();
 });
 
@@ -99,4 +99,18 @@ test('dialogs: pickFile, openTextFile and saveFile use the paths the caller supp
   assert.strictEqual(await cancelled.call('openTextFile'), null);
   assert.deepStrictEqual(await cancelled.call('saveFile', { data: 'x', encoding: 'utf8' }), { saved: false });
   cancelled.dispose();
+});
+
+test('openFeedback opens one fixed address, whatever the interface sends with the call', async () => {
+  const opened = [];
+  const h = hostIn(tmpDir(), { openExternal: async (url) => { opened.push(url); } });
+  for (const arg of [undefined, 'https://evil.example/phish', { url: 'file:///c:/windows/system32/calc.exe' }, ['javascript:alert(1)']]) {
+    assert.deepStrictEqual(await h.call('openFeedback', arg), { opened: true });
+  }
+  assert.deepStrictEqual(opened, [FEEDBACK_URL, FEEDBACK_URL, FEEDBACK_URL, FEEDBACK_URL]);
+  assert.strictEqual(FEEDBACK_URL, 'https://github.com/amahallawy/jawab/issues/new/choose');
+  h.dispose();
+  const none = hostIn(tmpDir());
+  assert.deepStrictEqual(await none.call('openFeedback'), { opened: false }, 'a host with no way to open a browser says so');
+  none.dispose();
 });

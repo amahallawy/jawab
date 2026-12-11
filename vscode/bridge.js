@@ -1,6 +1,6 @@
 /* global window, acquireVsCodeApi */
 /*
- * Runs inside the webview, before the app's own scripts. Defines window.api, the same eight calls the desktop app's
+ * Runs inside the webview, before the app's own scripts. Defines window.api, the same calls the desktop app's
  * preload.js exposes (plus onOpenRequest, which only this host uses), carried over webview messages to the extension (vscode/extension.js -> lib/host.js).
  */
 (function () {
@@ -43,6 +43,7 @@
     openTextFile: function () { return call('openTextFile'); },
     storeRead: function (name) { return call('storeRead', name); },
     storeWrite: function (name, data) { return call('storeWrite', { name: name, data: data }); },
+    openFeedback: function () { return call('openFeedback'); },
     onStoreChanged: function (cb) { storeListeners.push(cb); },
     onOpenRequest: function (cb) {
       openListener = cb;

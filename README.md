@@ -135,7 +135,7 @@ because the build has to run an unsigned helper. The reasoning is in
 ## Test
 
 ```bash
-npm test              # 231 unit and integration tests
+npm test              # 232 unit and integration tests
 npm run lint          # ESLint
 npm run audit:prod    # npm audit on the dependencies that ship in the app
 ```
@@ -145,6 +145,14 @@ Every pull request runs all three (`ci.yml`, `lint.yml`, `security.yml` in
 latest result on `main`.
 A pull request that changes packaging also builds the installer and
 smoke-tests the packaged app.
+
+## Feedback and privacy
+
+Jawab collects no usage data and sends nothing anywhere except the requests
+you send. To report a problem or suggest something, use the **Feedback**
+button in the top bar, or open an issue at
+<https://github.com/amahallawy/jawab/issues/new/choose>. Please leave tokens,
+passwords and internal addresses out of what you paste.
 
 ## License
 

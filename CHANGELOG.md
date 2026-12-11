@@ -6,6 +6,13 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A **Feedback** button in the top bar (desktop app and VS Code tab), **Help >
+  Send Feedback** in the desktop app's menu and a **Jawab: Send Feedback**
+  command in VS Code. Each opens Jawab's new-issue page on GitHub in your
+  browser. Jawab itself sends nothing: there is no telemetry.
+
 ### Changed
 
 - The project's source is now public at `github.com/amahallawy/jawab`; the
