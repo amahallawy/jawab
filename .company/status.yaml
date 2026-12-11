@@ -5,7 +5,7 @@ updated: 2026-12-11
 goal: "Publish the Jawab VS Code extension on the Visual Studio Marketplace"
 due: 2026-12-31
 progress: 10
-progress_note: "0.3.0 released, repo public (MIT). The extension is packaged as a .vsix and passes its in-VS Code test; not started: publisher account (owner), Marketplace metadata and a publish step in the release workflow. Feedback link is on main, unreleased"
+progress_note: "0.3.0 released, repo public (MIT). The extension is packaged as a .vsix and passes its in-VS Code test; not started: publisher account (owner), Marketplace metadata and a publish step in the release workflow. 0.3.1 (feedback link) in review"
 health: on-track
 blockers:
 next_release: "0.3.1"

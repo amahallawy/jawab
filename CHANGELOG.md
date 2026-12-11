@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-11
+
 ### Added
 
 - A **Feedback** button in the top bar (desktop app and VS Code tab), **Help >
