@@ -3,7 +3,7 @@
 Inherits workspace rules from `Company/CLAUDE.md`. This file defines the
 project-specific concretions.
 
-**Published to:** https://github.com/amahallawy/jawab (private; renamed from `api-tester` on 2026-12-10)
+**Published to:** https://github.com/amahallawy/jawab (public, MIT, since 2026-12-11)
 **Default branch:** main
 
 ## Merge policy — concrete markers
@@ -22,9 +22,21 @@ project-specific concretions.
 
 PR-first workflow is in use: every change goes through a PR from a
 `{type}/#{issue}-{description}` branch. `gh pr merge` requires both markers.
-The repo is private, so GitHub branch protection may not be available on the
-current plan; the Company `block-main-push.sh` hook still blocks
+`main` is protected on GitHub: changes only through pull requests, the Test,
+ESLint and npm audit checks must pass, no force-pushes, no deletion, and the
+rules apply to the owner too. No approving review is required (single
+maintainer). The Company `block-main-push.sh` hook also blocks
 Claude-initiated commits and pushes to `main`.
+
+### History before 2026-12-11
+
+The public repo was created from a cleaned copy of the history when the
+project went public (the owner's personal email was replaced by the GitHub
+no-reply address in every commit). The original repo is the private
+`amahallawy/jawab-archive`; issues and pull requests numbered 1 to 23 live
+there. Numbers in older commit messages ("Closes #8", "Merge pull request
+#9") refer to the archive, not to this repo's issues. Commit with the
+no-reply address (`git config user.email` in this checkout is already set).
 
 ## Status report
 
