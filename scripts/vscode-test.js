@@ -1,7 +1,8 @@
 /* global require, process, __dirname, console, setTimeout, clearTimeout */
 /*
  * Runs the extension inside a real VS Code and checks the panel end to end: the interface loads under the webview's
- * content security policy, sends a request to a local server through the bridge, and writes history to the data folder.
+ * content security policy, sends a request to a local server through the bridge, and writes history to the data folder;
+ * and the MCP server the extension offers to VS Code starts under VS Code's own runtime and lists its tools.
  * Uses the VS Code installed on this machine with a throwaway profile and a throwaway data folder, so neither your
  * editor settings nor your saved Jawab data are touched.
  *
@@ -51,9 +52,9 @@ async function main() {
   // --light: run under a light theme, to check the panel's colours follow it.
   const light = process.argv.includes('--light');
   fs.mkdirSync(path.join(tmp, 'profile', 'User'), { recursive: true });
-  fs.writeFileSync(path.join(tmp, 'profile', 'User', 'settings.json'), JSON.stringify({ 'workbench.colorTheme': light ? 'Default Light Modern' : 'Default Dark Modern', 'window.autoDetectColorScheme': false }));
+  fs.writeFileSync(path.join(tmp, 'profile', 'User', 'settings.json'), JSON.stringify({ 'workbench.colorTheme': light ? 'Default Light Modern' : 'Default Dark Modern', 'window.autoDetectColorScheme': false, 'jawab.mcp.enabled': true }));
 
-  const env = { ...process.env, JAWAB_TEST_PROBE: String(port), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir };
+  const env = { ...process.env, JAWAB_TEST_PROBE: String(port), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir, APITESTER_MCP_CONFIG: path.join(tmp, 'mcp-config.json') };
   delete env.ELECTRON_RUN_AS_NODE;
   const root = path.join(__dirname, '..');
   // --staged: test the files `npm run vsix` packaged (dist/vscode-ext) instead of the source folder. The probe is copied
@@ -81,6 +82,14 @@ async function main() {
   try { result = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { problems.push('VS Code exited (code ' + exit + ') without writing a result'); }
   if (result && !result.ok) problems.push(result.error);
   const r = result && result.report;
+  const m = result && result.mcp;
+  const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  if (result && result.ok) {
+    if (!m || !m.serverInfo || m.serverInfo.name !== 'api-tester' || m.serverInfo.version !== version) problems.push('the MCP server did not identify itself as api-tester ' + version + ': ' + JSON.stringify(m && m.serverInfo));
+    if (!m || !['send_request', 'list_collections'].every((t) => m.tools.includes(t))) problems.push('the MCP server did not list its tools: ' + JSON.stringify(m && m.tools));
+    if (m && (path.basename(m.spec.command).toLowerCase() !== path.basename(code).toLowerCase() || !m.spec.envKeys.includes('ELECTRON_RUN_AS_NODE'))) problems.push('the MCP server is not started with VS Code\'s own runtime: ' + JSON.stringify(m.spec));
+    if (!fs.existsSync(path.join(tmp, 'mcp-config.json'))) problems.push('the MCP server did not use the config path it was given');
+  }
   if (r) {
     const t = result.tree || [];
     if (!(t.length === 1 && t[0].label === 'Seeded' && t[0].children[0].label === 'Folder' && t[0].children[0].children[0].method === 'GET')) problems.push('the Collections view did not list the seeded collection: ' + JSON.stringify(t));
@@ -103,6 +112,7 @@ async function main() {
 
   if (problems.length) { console.log('VSCODE TEST FAIL\n  ' + problems.join('\n  ')); process.exit(1); }
   console.log('  theme: ' + (light ? 'light' : 'dark') + '; contrast ' + Object.entries(r.contrast || {}).filter(([, v]) => v !== null).map(([k, v]) => k + ' ' + v).join(', '));
+  console.log('  mcp: ' + m.serverInfo.name + ' ' + m.serverInfo.version + ' started with ' + path.basename(m.spec.command) + ', ' + m.tools.length + ' tools');
   console.log('  tree: lists the seeded collection > folder > request');
   console.log('  panel: started, themed, request opened from the tree, GET -> "' + r.status + '", 1 history entry written to the data folder, no errors');
   console.log('VSCODE TEST OK');

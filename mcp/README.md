@@ -108,28 +108,35 @@ Other settings: `APITESTER_DATA_DIR` (default `%APPDATA%\api-tester\data`) and `
 
 ## Register it
 
+**VS Code, with the Jawab extension:** nothing to write. Turn on the `jawab.mcp.enabled` setting and VS Code offers this
+server to its chat agent. The extension ships these same files and starts them with VS Code's own runtime, so no Node
+install is needed. The setting is off by default and cannot be set by a workspace. **Jawab: Open MCP Allow-List** opens
+the config file below. Everything in "Security model" applies unchanged.
+
+**Any other client:**
+
 **Claude Code** (syntax checked against `claude mcp add --help`; `--scope user` makes it available in every project):
 
 ```
-claude mcp add api-tester --scope user -- node "C:\Users\ISSI\Desktop\ApiTester\mcp\server.mjs"
+claude mcp add api-tester --scope user -- node "<repo>\mcp\server.mjs"
 ```
 
 **Claude Desktop** - `%APPDATA%\Claude\claude_desktop_config.json`, then restart:
 
 ```json
-{ "mcpServers": { "api-tester": { "command": "node", "args": ["C:\\Users\\ISSI\\Desktop\\ApiTester\\mcp\\server.mjs"] } } }
+{ "mcpServers": { "api-tester": { "command": "node", "args": ["<repo>\\mcp\\server.mjs"] } } }
 ```
 
 **VS Code** - `.vscode/mcp.json` (or the user-profile `mcp.json`):
 
 ```json
-{ "servers": { "api-tester": { "type": "stdio", "command": "node", "args": ["C:\\Users\\ISSI\\Desktop\\ApiTester\\mcp\\server.mjs"] } } }
+{ "servers": { "api-tester": { "type": "stdio", "command": "node", "args": ["<repo>\\mcp\\server.mjs"] } } }
 ```
 
 **Cursor** - `.cursor/mcp.json` in a project, or `~/.cursor/mcp.json` for all projects:
 
 ```json
-{ "mcpServers": { "api-tester": { "command": "node", "args": ["C:\\Users\\ISSI\\Desktop\\ApiTester\\mcp\\server.mjs"] } } }
+{ "mcpServers": { "api-tester": { "command": "node", "args": ["<repo>\\mcp\\server.mjs"] } } }
 ```
 
 ## Tools

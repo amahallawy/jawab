@@ -11,6 +11,11 @@ All notable changes to Jawab are recorded here. The format follows
 - VS Code extension: a Jawab icon in the activity bar with a Collections
   view. It lists collections, folders and requests, opens a request in the
   Jawab tab when clicked, and refreshes when the data changes.
+- VS Code extension: it can offer Jawab's MCP server to VS Code's chat agent
+  without a hand-written MCP config. Off by default; turn on the
+  `jawab.mcp.enabled` setting. The allow-list, secret masking and upload
+  rules are the same as for any other MCP client, and **Jawab: Open MCP
+  Allow-List** opens the file that holds the allow-list.
 
 ### Changed
 

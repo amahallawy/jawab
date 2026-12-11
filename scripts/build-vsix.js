@@ -3,7 +3,8 @@
  * Packages the VS Code extension as dist/jawab-<version>.vsix.
  *
  * The extension's code lives in vscode/, but it runs the app's own interface and engine (index.html, ui/, lib/), which
- * live at the repo root. This script stages both into dist/vscode-ext/ (the app under app/) and runs vsce there.
+ * live at the repo root, and it offers the MCP server (mcp/ plus its runtime dependencies). This script stages all of
+ * that into dist/vscode-ext/ (the app under app/) and runs vsce there.
  * The version always comes from the root package.json, so there is one version to bump.
  *
  *   npm run vsix
@@ -22,10 +23,21 @@ fs.rmSync(stage, { recursive: true, force: true }); // only ever dist/vscode-ext
 fs.mkdirSync(stage, { recursive: true });
 
 // The extension itself (never its tests).
-for (const f of ['extension.js', 'webview-html.js', 'bridge.js', 'tree-model.js', 'theme.css', 'media', 'README.md']) copy(path.join('vscode', f), f);
-// The app it hosts. mcp/config.js is here only for the data-folder path, shared with the desktop app and the MCP server.
+for (const f of ['extension.js', 'webview-html.js', 'bridge.js', 'tree-model.js', 'mcp-definition.js', 'theme.css', 'media', 'README.md']) copy(path.join('vscode', f), f);
+// The app it hosts, and the MCP server (mcp/ and lib/ exactly as tested, not bundled or rewritten).
 for (const f of ['index.html', 'styles.css', 'ui', 'lib']) copy(f, path.join('app', f));
-copy(path.join('mcp', 'config.js'), path.join('app', 'mcp', 'config.js'));
+for (const f of fs.readdirSync(path.join(root, 'mcp'))) if (/\.(js|mjs)$/.test(f)) copy(path.join('mcp', f), path.join('app', 'mcp', f));
+
+// The MCP server's runtime dependencies, installed from the lockfile into app/node_modules. No dev dependencies and no
+// install scripts. The lockfile copy is removed again and package.json is cut down to what the server reads (its version).
+copy('package.json', path.join('app', 'package.json'));
+copy('package-lock.json', path.join('app', 'package-lock.json'));
+const npmCli = process.env.npm_execpath;
+if (!npmCli) { console.error('Run this through "npm run vsix" so the staged install can use the same npm.'); process.exit(2); }
+execFileSync(process.execPath, [npmCli, 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: path.join(stage, 'app'), stdio: 'inherit' });
+fs.rmSync(path.join(stage, 'app', 'package-lock.json'));
+fs.rmSync(path.join(stage, 'app', 'node_modules', '.package-lock.json'), { force: true });
+fs.writeFileSync(path.join(stage, 'app', 'package.json'), JSON.stringify({ name: rootPkg.name, version: rootPkg.version, private: true }, null, 2) + '\n');
 copy(path.join('assets', 'icons', 'icon-64.png'), path.join('app', 'assets', 'icons', 'icon-64.png'));
 copy(path.join('assets', 'icons', 'icon-256.png'), 'icon.png');
 copy('CHANGELOG.md', 'CHANGELOG.md');
