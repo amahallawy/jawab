@@ -13,4 +13,12 @@ Click the **Jawab icon in the activity bar** to see your collections, and click 
 Your data is stored in `%APPDATA%\api-tester\data`, the same folder the Jawab desktop app uses, so both show the
 same collections, environments and history. Nothing is sent anywhere except the requests you send.
 
-This version does not register Jawab's MCP server with VS Code.
+## MCP server for chat agents (off by default)
+
+Jawab includes an MCP server. With the `jawab.mcp.enabled` setting on, VS Code offers it to its chat agent, which can
+then list and edit your collections and environments and send requests.
+
+- Secret values (tokens, passwords, secret variables) are masked before the agent sees them.
+- Requests only go to hosts in the allow-list, which starts as `localhost`, `127.0.0.1` and `::1`. Run
+  **Jawab: Open MCP Allow-List** to review or change it before you turn the setting on.
+- The setting is per user. A workspace cannot turn it on.

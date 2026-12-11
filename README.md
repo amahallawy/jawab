@@ -103,15 +103,21 @@ release (Extensions view, `...` menu, "Install from VSIX..."), then run
 - It takes its colours and fonts from your VS Code theme, light or dark.
 - It is plain JavaScript inside VS Code, so it also runs on a PC where
   Smart App Control blocks the unsigned installer.
-- It does not register the MCP server with VS Code yet.
+- It can offer **Jawab's MCP server to VS Code's chat agent**, with no MCP
+  config file to write. This is off by default: turn on the
+  `jawab.mcp.enabled` setting, and review the allow-list first with
+  **Jawab: Open MCP Allow-List**. The server and its rules are the same as
+  described in [`mcp/README.md`](mcp/README.md); a workspace cannot switch the
+  setting on.
 
 ```bash
 npm run vsix          # writes dist\jawab-<version>.vsix
-npm run test:vscode   # runs it in the VS Code on this PC (throwaway profile and data): tree, theme, open and send a request
+npm run test:vscode   # runs it in the VS Code on this PC (throwaway profile and data): tree, theme, open and send a request, MCP handshake
 ```
 
-The design is in [`AgDR-0004`](docs/agdr/AgDR-0004-vscode-extension.md) and
-[`AgDR-0005`](docs/agdr/AgDR-0005-vscode-sidebar-theme.md).
+The design is in [`AgDR-0004`](docs/agdr/AgDR-0004-vscode-extension.md),
+[`AgDR-0005`](docs/agdr/AgDR-0005-vscode-sidebar-theme.md) and
+[`AgDR-0006`](docs/agdr/AgDR-0006-vscode-mcp-registration.md).
 
 ## Build the installer
 
@@ -128,7 +134,7 @@ because the build has to run an unsigned helper. The reasoning is in
 ## Test
 
 ```bash
-npm test              # 227 unit and integration tests
+npm test              # 231 unit and integration tests
 npm run lint          # ESLint
 npm run audit:prod    # npm audit on the dependencies that ship in the app
 ```

@@ -3,6 +3,7 @@
  * Jawab for VS Code (AgDR-0004, AgDR-0005).
  *  - "Jawab: Open" shows the desktop app's own interface (index.html + ui/ + lib/) in an editor panel, themed from VS Code.
  *  - The Jawab view in the activity bar lists the saved collections; clicking a request opens it in that panel.
+ *  - With the jawab.mcp.enabled setting on, Jawab's MCP server is offered to VS Code's chat agent (AgDR-0006).
  * This file is the privileged end of the interface's bridge (lib/host.js does the work) and the tree's data provider.
  */
 'use strict';
@@ -12,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { buildWebviewHtml } = require('./webview-html');
 const { toTree, countRequests } = require('./tree-model');
+const { mcpServerSpec } = require('./mcp-definition');
 
 /** The folder holding index.html, lib/ and ui/: `app/` inside a packaged extension, the repo root when run from source. */
 function appRoot() {
@@ -168,7 +170,40 @@ function activate(context) {
     vscode.commands.registerCommand('jawab.refreshCollections', () => { provider.refresh(); }),
     { dispose: () => { if (panel) panel.dispose(); } },
   );
-  return { __test: { onProbe: (cb) => { probeListeners.push(cb); }, tree: () => { provider.roots = null; return provider.load(); } } };
+  // --- MCP server (off unless the user turned the setting on; the setting cannot be set by a workspace)
+  const mcpEnabled = () => vscode.workspace.getConfiguration('jawab').get('mcp.enabled') === true;
+  const mcpSpec = () => mcpServerSpec({ enabled: mcpEnabled(), execPath: process.execPath, root, env: process.env });
+  const mcpChanged = new vscode.EventEmitter();
+  context.subscriptions.push(mcpChanged);
+  if (vscode.lm && typeof vscode.lm.registerMcpServerDefinitionProvider === 'function') {
+    context.subscriptions.push(vscode.lm.registerMcpServerDefinitionProvider('jawab.mcp', {
+      onDidChangeMcpServerDefinitions: mcpChanged.event,
+      provideMcpServerDefinitions: () => {
+        const s = mcpSpec();
+        return s ? [new vscode.McpStdioServerDefinition(s.label, s.command, s.args, s.env, s.version)] : [];
+      },
+    }));
+  }
+  const openMcpConfig = async () => {
+    const { configPath } = resolvePaths(process.env);
+    const { loadConfig } = require(path.join(root, 'mcp', 'config.js'));
+    try { loadConfig(configPath); } catch { /* a file that exists but is invalid is still worth opening, to fix it */ }
+    if (!fs.existsSync(configPath)) { vscode.window.showErrorMessage('Jawab could not create its MCP settings file.'); return; }
+    await vscode.window.showTextDocument(vscode.Uri.file(configPath));
+  };
+  context.subscriptions.push(
+    vscode.commands.registerCommand('jawab.openMcpConfig', openMcpConfig),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration('jawab.mcp.enabled')) return;
+      mcpChanged.fire();
+      if (!mcpEnabled()) return;
+      if (!mcpSpec()) { vscode.window.showWarningMessage('Jawab\'s MCP server files are missing from this install, so it cannot be offered to chat agents.'); return; }
+      vscode.window.showInformationMessage('Jawab\'s MCP server is now available to chat agents in VS Code. It only sends requests to hosts in its allow-list.', 'Open allow-list')
+        .then((pick) => { if (pick) openMcpConfig(); });
+    }),
+  );
+
+  return { __test: { mcpSpec, onProbe: (cb) => { probeListeners.push(cb); }, tree: () => { provider.roots = null; return provider.load(); } } };
 }
 
 function deactivate() { /* the panel, its host and the watcher are disposed through context.subscriptions */ }

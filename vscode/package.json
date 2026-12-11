@@ -6,8 +6,12 @@
   "publisher": "amahallawy",
   "private": true,
   "engines": {
-    "vscode": "^1.100.0"
+    "vscode": "^1.101.0"
   },
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
   "categories": [
     "Other"
   ],
@@ -34,6 +38,10 @@
       {
         "command": "jawab.openRequest",
         "title": "Jawab: Open Request"
+      },
+      {
+        "command": "jawab.openMcpConfig",
+        "title": "Jawab: Open MCP Allow-List"
       }
     ],
     "viewsContainers": {
@@ -78,6 +86,23 @@
           "when": "false"
         }
       ]
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "jawab.mcp",
+        "label": "Jawab"
+      }
+    ],
+    "configuration": {
+      "title": "Jawab",
+      "properties": {
+        "jawab.mcp.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Offer Jawab's MCP server to chat agents in VS Code. An agent can then list and edit your Jawab collections and environments (secret values are masked) and send requests, but only to hosts in the allow-list. Run **Jawab: Open MCP Allow-List** to review that list first. This setting cannot be changed by a workspace."
+        }
+      }
     }
   }
 }
