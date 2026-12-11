@@ -124,6 +124,9 @@
     sendBtn.addEventListener('click', function () { onSend(); });
     document.getElementById('import-curl').addEventListener('click', onImportCurl);
     document.getElementById('copy-curl').addEventListener('click', onCopyCurl);
+    document.getElementById('feedback').addEventListener('click', function () {
+      window.api.openFeedback().then(function (r) { if (!r || !r.opened) toast('Could not open the browser'); }, function () { toast('Could not open the browser'); });
+    });
     document.addEventListener('keydown', function (e) {
       var mod = e.ctrlKey || e.metaKey, modalOpen = !!document.querySelector('.overlay');
       if (e.key === 'Enter' && mod && !modalOpen) { e.preventDefault(); onSend(); }

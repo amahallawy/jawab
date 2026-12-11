@@ -43,6 +43,10 @@
       {
         "command": "jawab.openMcpConfig",
         "title": "Jawab: Open MCP Allow-List"
+      },
+      {
+        "command": "jawab.sendFeedback",
+        "title": "Jawab: Send Feedback"
       }
     ],
     "viewsContainers": {

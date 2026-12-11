@@ -57,6 +57,7 @@ function openPanel(context, root, dataDir) {
       },
     },
     onStoreChanged: (name) => { if (panel) view.postMessage({ t: 'store-changed', name }); },
+    openExternal: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
   });
   host.startWatcher();
 
@@ -168,6 +169,10 @@ function activate(context) {
     vscode.commands.registerCommand('jawab.open', () => { openPanel(context, root, dataDir); }),
     vscode.commands.registerCommand('jawab.openRequest', (id) => { openRequest(context, root, dataDir, id); }),
     vscode.commands.registerCommand('jawab.refreshCollections', () => { provider.refresh(); }),
+    vscode.commands.registerCommand('jawab.sendFeedback', () => {
+      const { FEEDBACK_URL } = require(path.join(root, 'lib', 'host.js'));
+      return vscode.env.openExternal(vscode.Uri.parse(FEEDBACK_URL));
+    }),
     { dispose: () => { if (panel) panel.dispose(); } },
   );
   // --- MCP server (off unless the user turned the setting on; the setting cannot be set by a workspace)
