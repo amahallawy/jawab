@@ -24,9 +24,9 @@ collections, environments and history:
 
 Status: early release, Windows only (desktop app) or any platform VS Code runs on (extension). See [`CHANGELOG.md`](CHANGELOG.md).
 
-The repo is `amahallawy/jawab` (it was `api-tester`; GitHub redirects the old
-address). Some internal names still say `api-tester` on purpose: the npm
-package, the data folder and the MCP server id.
+Jawab started as a prototype called `api-tester`. Some internal names still
+say so on purpose, because changing them would move saved data or break
+existing setups: the npm package, the data folder and the MCP server id.
 
 ## Install
 
@@ -142,8 +142,7 @@ npm run audit:prod    # npm audit on the dependencies that ship in the app
 
 Every pull request runs all three (`ci.yml`, `lint.yml`, `security.yml` in
 `.github/workflows/`); the audit also runs weekly. The badges above show the
-latest result on `main`; the repo is private, so they render only for people
-signed in to GitHub with access to it.
+latest result on `main`.
 A pull request that changes packaging also builds the installer and
 smoke-tests the packaged app.
 

@@ -6,6 +6,11 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The project's source is now public at `github.com/amahallawy/jawab`; the
+  README no longer describes it as private.
+
 ## [0.3.0] — 2026-12-11
 
 ### Added
