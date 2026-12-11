@@ -4,6 +4,7 @@
   "description": "Send HTTP and GraphQL requests from VS Code: collections in the sidebar, environments, variables, history and cURL.",
   "version": "0.0.0",
   "publisher": "amahallawy",
+  "license": "MIT",
   "private": true,
   "engines": {
     "vscode": "^1.101.0"

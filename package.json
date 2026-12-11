@@ -1,7 +1,9 @@
 {
   "name": "api-tester",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Jawab: a small Postman-style API tester prototype",
+  "license": "MIT",
+  "author": "Ahmed Mahallawy",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -31,7 +33,8 @@
       "mcp/**",
       "assets/icons/**",
       "test/fixtures/introspection.json",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "win": {
       "icon": "assets/icons/icon.ico",

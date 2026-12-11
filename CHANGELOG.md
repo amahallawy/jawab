@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-11
+
 ### Added
 
 - VS Code extension: a Jawab icon in the activity bar with a Collections
@@ -22,6 +24,10 @@ All notable changes to Jawab are recorded here. The format follows
 - VS Code extension: the Jawab tab takes its colours and fonts from the
   active VS Code theme, light or dark, instead of always using the app's
   dark colours.
+- Jawab is now open source under the MIT licence. The licence text ships in
+  the installer and in the extension.
+- The extension needs VS Code 1.101 or newer, and its download grew from
+  about 125 KB to about 5 MB because it now carries the MCP server.
 
 ## [0.2.0] — 2026-12-11
 

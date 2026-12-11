@@ -5,7 +5,7 @@ updated: 2026-12-11
 goal: "Ship v0.1.0 as an installable Windows build with the MCP server"
 due: 2026-12-31
 progress: 100
-progress_note: "0.1.0 released with the Windows installer (unsigned: blocked on PCs with Smart App Control). 0.2.0 in review (#16): adds the VS Code extension, lint and audit checks"
+progress_note: "0.1.0 and 0.2.0 released (installer is unsigned: blocked on PCs with Smart App Control). 0.3.0 in review (#22): VS Code sidebar, theme, MCP option, MIT licence; repo to go public after it"
 health: on-track
 blockers:
-next_release: "0.2.0"
+next_release: "0.3.0"
