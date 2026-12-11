@@ -2,10 +2,10 @@
 # Keep it current (at least every 14 days). See /project-status in the Company workspace.
 schema: 1
 updated: 2026-12-11
-goal: "Ship v0.1.0 as an installable Windows build with the MCP server"
+goal: "Publish the Jawab VS Code extension on the Visual Studio Marketplace"
 due: 2026-12-31
-progress: 100
-progress_note: "0.1.0 and 0.2.0 released (installer is unsigned: blocked on PCs with Smart App Control). 0.3.0 in review (#22): VS Code sidebar, theme, MCP option, MIT licence; repo to go public after it"
+progress: 10
+progress_note: "0.3.0 released, repo public (MIT). The extension is packaged as a .vsix and passes its in-VS Code test; not started: publisher account (owner), Marketplace metadata and a publish step in the release workflow. Feedback link is on main, unreleased"
 health: on-track
 blockers:
-next_release: "0.3.0"
+next_release: "0.3.1"
