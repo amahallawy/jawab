@@ -4,7 +4,8 @@
 [![Lint](https://github.com/amahallawy/jawab/actions/workflows/lint.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/lint.yml)
 [![Security](https://github.com/amahallawy/jawab/actions/workflows/security.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/security.yml)
 [![Release](https://github.com/amahallawy/jawab/actions/workflows/release.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/release.yml)
-[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-2B3A78.svg)](CHANGELOG.md)
+[![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-2B3A78.svg)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
 [![VS Code extension](https://img.shields.io/badge/VS%20Code-extension-007ACC.svg)](#vs-code-extension)
 [![MCP server included](https://img.shields.io/badge/MCP-server%20included-F0607C.svg)](mcp/README.md)
@@ -145,3 +146,7 @@ latest result on `main`; the repo is private, so they render only for people
 signed in to GitHub with access to it.
 A pull request that changes packaging also builds the installer and
 smoke-tests the packaged app.
+
+## License
+
+[MIT](LICENSE) © 2026 Ahmed Mahallawy.

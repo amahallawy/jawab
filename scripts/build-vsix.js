@@ -41,6 +41,7 @@ fs.writeFileSync(path.join(stage, 'app', 'package.json'), JSON.stringify({ name:
 copy(path.join('assets', 'icons', 'icon-64.png'), path.join('app', 'assets', 'icons', 'icon-64.png'));
 copy(path.join('assets', 'icons', 'icon-256.png'), 'icon.png');
 copy('CHANGELOG.md', 'CHANGELOG.md');
+copy('LICENSE', 'LICENSE');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'vscode', 'package.json'), 'utf8'));
 manifest.version = rootPkg.version;
@@ -51,5 +52,5 @@ fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify(manifest, null
 
 const out = path.join(root, 'dist', 'jawab-' + rootPkg.version + '.vsix');
 const vsce = path.join(root, 'node_modules', '@vscode', 'vsce', 'vsce');
-execFileSync(process.execPath, [vsce, 'package', '--no-dependencies', '--skip-license', '--out', out], { cwd: stage, stdio: 'inherit' });
+execFileSync(process.execPath, [vsce, 'package', '--no-dependencies', '--out', out], { cwd: stage, stdio: 'inherit' });
 console.log('Wrote ' + path.relative(root, out));
