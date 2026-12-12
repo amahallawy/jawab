@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-13
+
 ### Added
 
 - **In-app updates for the desktop app.** The installed app looks for a newer

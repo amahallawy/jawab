@@ -5,7 +5,7 @@ updated: 2026-12-13
 goal: "Publish the Jawab VS Code extension on the Visual Studio Marketplace"
 due: 2026-12-31
 progress: 100
-progress_note: "Done on 2026-12-12: 0.4.0 is live on the Marketplace as amahallawy.jawab, published by the release workflow with trusted publishing. Every version tag now publishes there. 0.4.1 (install folder named jawab) is in review. Next goal not set yet"
+progress_note: "Done on 2026-12-12: 0.4.0 is live on the Marketplace as amahallawy.jawab, published by the release workflow with trusted publishing. Every version tag now publishes there. 0.4.1 (install folder named jawab) was released on 2026-12-13. 0.5.0 (in-app updates for the desktop app, version shown in the top bar) is in review. Next goal not set yet"
 health: on-track
 blockers:
-next_release: "0.4.1"
+next_release: "0.5.0"
