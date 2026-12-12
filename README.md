@@ -26,7 +26,7 @@ Status: early release, Windows only (desktop app) or any platform VS Code runs o
 
 Jawab started as a prototype called `api-tester`. Some internal names still
 say so on purpose, because changing them would move saved data or break
-existing setups: the npm package, the data folder and the MCP server id.
+existing setups: the data folder and the MCP server id.
 
 ## Install
 
