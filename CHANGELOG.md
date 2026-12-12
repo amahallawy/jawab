@@ -6,6 +6,15 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A fresh install of the desktop app now goes into
+  `%LOCALAPPDATA%\Programs\jawab` instead of `Programs\api-tester`: the
+  installer names the folder after the npm package, which is now called
+  `jawab`. An update over an existing install stays in its current folder; to
+  move it, uninstall Jawab first and install again. Saved data is unaffected
+  and stays in `%APPDATA%\api-tester\data`.
+
 ## [0.4.0] — 2026-12-12
 
 ### Added
