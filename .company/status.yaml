@@ -1,11 +1,11 @@
 # Company status report: read by the Company dashboard and checked before every PR.
 # Keep it current (at least every 14 days). See /project-status in the Company workspace.
 schema: 1
-updated: 2026-12-11
+updated: 2026-12-12
 goal: "Publish the Jawab VS Code extension on the Visual Studio Marketplace"
 due: 2026-12-31
 progress: 10
-progress_note: "0.3.0 released, repo public (MIT). The extension is packaged as a .vsix and passes its in-VS Code test; not started: publisher account (owner), Marketplace metadata and a publish step in the release workflow. 0.3.1 (feedback link) in review"
+progress_note: "0.3.1 released (feedback link), repo public (MIT). The extension is packaged as a .vsix and passes its in-VS Code test; not started: publisher account (owner), Marketplace metadata and a publish step in the release workflow"
 health: on-track
 blockers:
-next_release: "0.3.1"
+next_release: none
