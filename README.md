@@ -4,7 +4,7 @@
 [![Lint](https://github.com/amahallawy/jawab/actions/workflows/lint.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/lint.yml)
 [![Security](https://github.com/amahallawy/jawab/actions/workflows/security.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/security.yml)
 [![Release](https://github.com/amahallawy/jawab/actions/workflows/release.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/release.yml)
-[![Version 0.3.1](https://img.shields.io/badge/version-0.3.1-2B3A78.svg)](CHANGELOG.md)
+[![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-2B3A78.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
 [![VS Code extension](https://img.shields.io/badge/VS%20Code-extension-007ACC.svg)](#vs-code-extension)

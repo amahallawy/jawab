@@ -6,13 +6,15 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-12
+
 ### Added
 
 - The VS Code extension is ready for the Visual Studio Marketplace: its listing
   has categories, keywords, a banner colour, a screenshot and links for issues.
-  The release workflow can publish each release's `.vsix` there with GitHub's
-  trusted publishing (no stored token). It stays off until the publisher
-  account exists; see `docs/marketplace.md`.
+  The release workflow publishes each release's `.vsix` there with GitHub's
+  trusted publishing (no stored token), starting with this version; see
+  `docs/marketplace.md`.
 
 ## [0.3.1] — 2026-12-11
 
