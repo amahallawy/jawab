@@ -10,5 +10,10 @@ contextBridge.exposeInMainWorld('api', {
   storeRead: (name) => ipcRenderer.invoke('store-read', name),
   storeWrite: (name, data) => ipcRenderer.invoke('store-write', { name, data }),
   openFeedback: () => ipcRenderer.invoke('open-feedback'),
+  appInfo: () => ipcRenderer.invoke('app-info'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateDownload: () => ipcRenderer.invoke('update-download'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  onUpdateState: (cb) => { ipcRenderer.on('update-state', (_e, state) => { if (state && typeof state === 'object') cb(state); }); },
   onStoreChanged: (cb) => { ipcRenderer.on('store-changed', (_e, name) => { if (typeof name === 'string') cb(name); }); },
 });

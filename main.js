@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createStore } = require('./lib/store');
 const { createHost, FEEDBACK_URL } = require('./lib/host');
+const { createUpdates, fileSettings } = require('./lib/updates');
 
 const SMOKE = process.argv.includes('--smoke');
 const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
@@ -12,6 +13,8 @@ const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '
 let mainWindow = null;
 let host = null; // the bridge the interface talks to (lib/host.js): requests, data files, dialogs
 let dataDir = null;
+let updates = null; // the version and the in-app update (lib/updates.js)
+let smokeInstalled = false; // a smoke run's stand-in for "the installer was started"
 
 // Saved data stays in %APPDATA%\api-tester whatever the product name is (the installed app is called Jawab); the MCP server computes the same path (mcp/config.js).
 app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
@@ -32,6 +35,55 @@ function cleanSmokeDir() {
   } catch { /* leave it */ }
 }
 
+/* ------------------------------------------------------------ updates */
+
+/**
+ * The real updater: electron-updater reading this repo's GitHub releases (the feed is written into the packaged app as
+ * app-update.yml when the installer is built). Only the installed Windows app has one; running from source has none.
+ * The installer is unsigned, so the download is checked against the hash in the release's latest.yml, not against a
+ * code signature (AgDR-0008).
+ */
+function realUpdater() {
+  if (!app.isPackaged || process.platform !== 'win32') return null;
+  let au;
+  try { au = require('electron-updater').autoUpdater; } catch (e) { console.error('In-app updates are unavailable:', e.message); return null; }
+  au.autoDownload = false;        // only after the user clicks Update
+  au.autoInstallOnAppQuit = true; // a downloaded update the user did not restart for installs when the app closes
+  au.allowPrerelease = false;
+  au.allowDowngrade = false;
+  au.on('error', () => { /* reported through the promises below; an unhandled 'error' event would throw */ });
+  return {
+    // The library's own answer comes first (it also knows about staged roll-outs and a minimum Windows version); lib/updates.js then compares versions again.
+    check: async () => { const r = await au.checkForUpdates(); return r && r.isUpdateAvailable && r.updateInfo ? { version: r.updateInfo.version } : null; },
+    download: async (onPercent) => {
+      const onProgress = (p) => onPercent(p && p.percent);
+      au.on('download-progress', onProgress);
+      try { await au.downloadUpdate(); } finally { au.removeListener('download-progress', onProgress); }
+    },
+    install: () => au.quitAndInstall(true, true), // no installer window; start Jawab again afterwards
+  };
+}
+
+/** A smoke run never contacts the network: it gets an updater that always finds 99.0.0 and "installs" by setting a flag. */
+function smokeUpdater() {
+  return {
+    check: async () => ({ version: '99.0.0' }),
+    download: async (onPercent) => { onPercent(40); await new Promise((r) => setTimeout(r, 150)); onPercent(100); },
+    install: () => { smokeInstalled = true; },
+  };
+}
+
+function createAppUpdates() {
+  return createUpdates({
+    version: app.getVersion(),
+    updater: SMOKE ? smokeUpdater() : realUpdater(),
+    settings: SMOKE ? { get: () => false, set: () => {} } : fileSettings(path.join(app.getPath('userData'), 'app-settings.json')),
+    onState: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('update-state', state);
+    },
+  });
+}
+
 /* ------------------------------------------------------------ IPC */
 
 function trustedSender(e) {
@@ -44,6 +96,7 @@ function trustedSender(e) {
 const CHANNELS = {
   'send-request': 'sendRequest', 'cancel-request': 'cancelRequest', 'pick-file': 'pickFile', 'save-file': 'saveFile',
   'open-text-file': 'openTextFile', 'store-read': 'storeRead', 'store-write': 'storeWrite', 'open-feedback': 'openFeedback',
+  'app-info': 'appInfo', 'update-check': 'updateCheck', 'update-download': 'updateDownload', 'update-install': 'updateInstall',
 };
 
 function registerIpc() {
@@ -59,6 +112,7 @@ function registerIpc() {
       if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
     },
     openExternal: (url) => (SMOKE ? Promise.resolve() : shell.openExternal(url)), // a smoke run must not open the browser
+    updates,
   });
   for (const [channel, method] of Object.entries(CHANNELS)) {
     ipcMain.handle(channel, (e, payload) => { trustedSender(e); return host.call(method, payload); });
@@ -68,10 +122,19 @@ function registerIpc() {
 /* ------------------------------------------------------------ window */
 
 function buildMenu() {
+  const info = updates.state();
+  const help = [{ label: 'Jawab ' + info.version, enabled: false }];
+  if (info.canUpdate) {
+    help.push(
+      { label: 'Check for Updates', click: () => { updates.check(true); } }, // the answer shows in the window
+      { label: 'Check for Updates Automatically', type: 'checkbox', checked: info.auto, click: (item) => { updates.setAuto(item.checked); } },
+    );
+  }
+  help.push({ type: 'separator' }, { label: 'Send Feedback', click: () => { shell.openExternal(FEEDBACK_URL); } });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools', accelerator: 'F12' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },
-    { label: 'Help', submenu: [{ label: 'Send Feedback', click: () => { shell.openExternal(FEEDBACK_URL); } }] },
+    { label: 'Help', submenu: help },
   ]));
 }
 
@@ -88,6 +151,8 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault());
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  // Look for a newer release once the interface has had time to start (it asks for the current state when it does).
+  mainWindow.webContents.once('did-finish-load', () => { setTimeout(() => { updates.startupCheck(); }, 3000); });
   if (SMOKE) runSmoke(mainWindow);
   return mainWindow;
 }
@@ -165,6 +230,9 @@ function runSmoke(win) {
       const external = await smokeExternal(wc, createStore(dataDir)); // a second store instance = another process writing the files
       if (external.problems.length) external.problems.forEach((p) => errors.push('external: ' + p));
       else console.log('  External-change checks: ' + external.notes.join('; '));
+      const upd = await smokeUpdates(wc);
+      if (upd.problems.length) upd.problems.forEach((p) => errors.push('updates: ' + p));
+      else console.log('  Update checks: ' + upd.notes.join('; '));
       // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
       try {
         const dataDir = path.join(app.getPath('userData'), 'data');
@@ -749,7 +817,48 @@ async function smokeExternal(wc, ext) {
   return { problems, notes };
 }
 
+/** Smoke: the version text, then an update offered, postponed, offered again, downloaded and "installed" (smokeUpdater, no network). */
+async function smokeUpdates(wc) {
+  const problems = [], notes = [];
+  const js = (code) => wc.executeJavaScript(code);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const waitFor = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js(expr)) return true; await sleep(50); } return false; };
+  const barText = `(document.getElementById('update-bar').hidden ? '' : document.getElementById('update-bar').textContent)`;
+  const click = (label) => js(`(() => { const b = [...document.querySelectorAll('#update-bar button')].find((x) => x.textContent === ${JSON.stringify(label)}); if (b) b.click(); return !!b; })()`);
+  try {
+    const shown = await js(`document.getElementById('app-version').textContent`);
+    if (shown !== 'v' + app.getVersion()) problems.push('version text is "' + shown + '", expected v' + app.getVersion());
+    else notes.push('top bar shows ' + shown);
+    if (await js(barText)) problems.push('update bar shown before any check: ' + (await js(barText)));
+
+    await js(`window.api.updateCheck().then(() => true)`);
+    if (!(await waitFor(`${barText}.includes('Version 99.0.0 is available')`, 3000))) problems.push('no "available" bar after a check: "' + (await js(barText)) + '"');
+    if (!(await click('Later')) || !(await waitFor(`${barText} === ''`, 2000))) problems.push('Later did not hide the bar');
+    await js(`window.api.updateCheck().then(() => true)`);
+    if (!(await waitFor(`${barText}.includes('Version 99.0.0 is available')`, 3000))) problems.push('a check the user asked for did not bring the bar back after Later');
+    else notes.push('update offered, Later hides it, a manual check offers it again');
+
+    if (!(await click('Update'))) problems.push('no Update button');
+    if (!(await waitFor(`${barText}.includes('Version 99.0.0 is downloaded')`, 5000))) problems.push('download did not reach "downloaded": "' + (await js(barText)) + '"');
+    if (smokeInstalled) problems.push('the update was installed without Restart now being clicked');
+    const clicked = await click('Restart now');
+    for (let i = 0; i < 40 && !smokeInstalled; i++) await sleep(50);
+    if (!clicked || !smokeInstalled) problems.push('Restart now did not start the install');
+    else notes.push('Update downloads, Restart now installs');
+
+    if (app.isPackaged) { // the packaged app must carry the real updater and its feed
+      try { require.resolve('electron-updater'); } catch { problems.push('electron-updater is missing from the packaged app'); }
+      if (!fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) problems.push('app-update.yml is missing from the packaged app');
+      else notes.push('packaged: electron-updater and app-update.yml present');
+    }
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
 app.whenReady().then(() => {
+  updates = createAppUpdates();
   buildMenu();
   dataDir = path.join(app.getPath('userData'), 'data');
   registerIpc();

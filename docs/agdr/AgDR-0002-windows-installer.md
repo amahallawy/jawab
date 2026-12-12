@@ -60,6 +60,7 @@ data lives in `%APPDATA%\api-tester` and must stay there.
 - Packaging pull requests cost Windows runner minutes (counted double on a
   private repo); the path filter keeps that to pull requests that need it.
 - No auto-update. A new version is installed by running the new setup file.
+  (Superseded on 2026-12-13 by AgDR-0008: the installed app can update itself.)
 
 ## Amendment, 2026-12-13: the npm package is named `jawab` (issue #17)
 

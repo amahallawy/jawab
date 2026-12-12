@@ -42,6 +42,9 @@
       out.light = document.body.classList.contains('vscode-light');
       out.contrast = {};
       ['#topbar .brand', '.env-label', '#import-curl', '#send-btn', '#url-input', '#method-select', '.tree-row .tree-name', '.tree-method'].forEach(function (sel) { out.contrast[sel] = contrastOf(sel); });
+      out.contrast['#app-version'] = contrastOf('#app-version');
+      out.version = text('app-version');
+      out.updateBarHidden = document.getElementById('update-bar').hidden; // VS Code updates the extension: the app's own update bar never shows here
       document.getElementById('send-btn').click();
       await waitFor(function () { return /\d{3}/.test(text('resp-status') || ''); }, 15000);
       out.status = text('resp-status');

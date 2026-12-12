@@ -11,6 +11,7 @@
   <header id="topbar">
     <button id="sb-toggle" class="icon-btn" title="Toggle sidebar (Ctrl+B)">&#9776;</button>
     <div class="brand">Jawab</div>
+    <span id="app-version" title="The version of Jawab you are running"></span>
     <div class="spacer"></div>
     <label class="env-label" for="env-select">Environment</label>
     <select id="env-select" title="Active environment (Globals always apply)"></select>
@@ -20,6 +21,7 @@
     <button id="copy-curl" class="btn">Copy as cURL</button>
     <button id="feedback" class="btn" title="Report a problem or suggest something. Opens Jawab's issue page on GitHub in your browser.">Feedback</button>
   </header>
+  <div id="update-bar" role="status" aria-live="polite" hidden></div>
 
   <div id="workbench">
     <aside id="sidebar">
@@ -81,6 +83,7 @@
   <script src="ui/collections.js"></script>
   <script src="ui/history-panel.js"></script>
   <script src="ui/sidebar.js"></script>
+  <script src="ui/updates.js"></script>
   <script src="ui/app.js"></script>
 </body>
 </html>

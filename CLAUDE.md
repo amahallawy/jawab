@@ -64,6 +64,12 @@ source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
   token or secret. The owner's one-time steps are in `docs/marketplace.md`.
 - A PR that touches `package.json`, `package-lock.json` or `release.yml`
   also runs the "Installer" job; treat it as part of Marker 1 for that PR.
+- The installed desktop app updates itself from GitHub releases (AgDR-0008).
+  Each release must carry `latest.yml` and the installer's `.blockmap`; never
+  delete or replace a published release's files. Updates are unsigned by the
+  owner's decision: do not change `win.verifyUpdateCodeSignature`, add
+  silent downloads or installs, or move the update feed without the owner's
+  say-so.
 
 ## Project-specific conventions
 
@@ -86,7 +92,7 @@ source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
   (`data/` and `mcp-config.json` are gitignored).
 - **MCP security model** (host allow-list, secret masking, file-upload
   directories) is documented in `mcp/README.md`. Any change to `mcp/guard.js`,
-  `lib/mask.js`, `lib/allowlist.js`, `lib/host.js` or
+  `lib/mask.js`, `lib/allowlist.js`, `lib/host.js`, `lib/updates.js` or
   `vscode/mcp-definition.js` triggers the security-auditor persona. The
   VS Code extension offers the MCP server only behind `jawab.mcp.enabled`
   (default off, application scope): do not change that default or scope

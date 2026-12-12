@@ -34,7 +34,8 @@ copy('package.json', path.join('app', 'package.json'));
 copy('package-lock.json', path.join('app', 'package-lock.json'));
 const npmCli = process.env.npm_execpath;
 if (!npmCli) { console.error('Run this through "npm run vsix" so the staged install can use the same npm.'); process.exit(2); }
-execFileSync(process.execPath, [npmCli, 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: path.join(stage, 'app'), stdio: 'inherit' });
+// Optional dependencies are the desktop app's alone (electron-updater: VS Code updates the extension itself), so they stay out.
+execFileSync(process.execPath, [npmCli, 'ci', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: path.join(stage, 'app'), stdio: 'inherit' });
 fs.rmSync(path.join(stage, 'app', 'package-lock.json'));
 fs.rmSync(path.join(stage, 'app', 'node_modules', '.package-lock.json'), { force: true });
 fs.writeFileSync(path.join(stage, 'app', 'package.json'), JSON.stringify({ name: rootPkg.name, version: rootPkg.version, private: true }, null, 2) + '\n');
