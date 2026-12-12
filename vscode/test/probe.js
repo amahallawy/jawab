@@ -32,7 +32,7 @@
       if (!out.ready) throw new Error('the interface did not finish starting');
       out.styled = window.getComputedStyle(document.getElementById('topbar')).display !== 'block'; // styles.css applied (the bar is a flex row)
       // The suite opens a saved request through the Collections view's command; wait for it to land in the editor.
-      out.opened = await waitFor(function () { return (document.getElementById('url-input').value || '').indexOf('/saved?from=tree') >= 0; }, 15000);
+      out.opened = await waitFor(function () { return (document.getElementById('url-input').value || '').indexOf('/users?page=1') >= 0; }, 15000);
       if (!out.opened) throw new Error('the saved request did not open in the editor: ' + document.getElementById('url-input').value);
       var probeEl = document.createElement('div');
       probeEl.style.background = 'var(--vscode-editor-background)';

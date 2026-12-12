@@ -64,6 +64,9 @@ async function run() {
     await vscode.commands.executeCommand('jawab.collections.focus'); // the view itself opens without error
     await vscode.commands.executeCommand('jawab.openRequest', request.id); // what a click on the tree item runs
     write({ ok: true, tree, mcp, report: await report });
+    // The runner's --screenshot option: keep the window up long enough for it to take the picture.
+    const hold = Number(process.env.JAWAB_TEST_HOLD) || 0;
+    if (hold) await new Promise((r) => setTimeout(r, hold));
   } catch (e) {
     write({ ok: false, error: String((e && e.stack) || e) });
     throw e;

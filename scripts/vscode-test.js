@@ -1,4 +1,4 @@
-/* global require, process, __dirname, console, setTimeout, clearTimeout */
+/* global require, process, __dirname, console, setTimeout, clearTimeout, setInterval, clearInterval */
 /*
  * Runs the extension inside a real VS Code and checks the panel end to end: the interface loads under the webview's
  * content security policy, sends a request to a local server through the bridge, and writes history to the data folder;
@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 
 function findCode() {
   const candidates = [
@@ -27,6 +27,30 @@ function findCode() {
     '/usr/share/code/code',
   ].filter(Boolean);
   return candidates.find((p) => fs.existsSync(p));
+}
+
+/**
+ * Wait for the suite's result file (the request has come back and the panel shows it), then save a picture of the
+ * test window to `dest`. Resolves to an error message, or to null when the picture was saved.
+ */
+function takeScreenshot(resultFile, dest) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const poll = setInterval(() => {
+      if (!fs.existsSync(resultFile)) {
+        if (Date.now() - started > 120000) { clearInterval(poll); resolve('no result within 120 s'); }
+        return;
+      }
+      clearInterval(poll);
+      const env = { ...process.env };
+      delete env.ELECTRON_RUN_AS_NODE;
+      // Let the panel finish painting, then ask Electron's window capture for the Extension Development Host window.
+      setTimeout(() => {
+        execFile(require('electron'), [path.join(__dirname, 'capture-window.js'), 'Extension Development Host', path.resolve(dest)], { env, timeout: 30000 },
+          (err, stdout, stderr) => resolve(err ? String(stderr || err.message).trim() : null));
+      }, 2500);
+    }, 250);
+  });
 }
 
 async function main() {
@@ -43,18 +67,23 @@ async function main() {
   const port = server.address().port;
 
   // A saved request for the Collections view to list and open.
-  fs.writeFileSync(path.join(dataDir, 'collections.json'), JSON.stringify({ collections: [{ id: 'c_seed', name: 'Seeded', items: [
-    { type: 'folder', id: 'f_seed', name: 'Folder', items: [
-      { type: 'request', id: 'r_seed', name: 'Saved request', request: { method: 'GET', url: 'http://127.0.0.1:' + port + '/saved?from=tree', params: [], headers: [], body: { mode: 'none' } } },
+  fs.writeFileSync(path.join(dataDir, 'collections.json'), JSON.stringify({ collections: [{ id: 'c_seed', name: 'Demo API', items: [
+    { type: 'folder', id: 'f_seed', name: 'Users', items: [
+      { type: 'request', id: 'r_seed', name: 'List users', request: { method: 'GET', url: 'http://127.0.0.1:' + port + '/users?page=1', params: [], headers: [], body: { mode: 'none' } } },
     ] },
   ] }] }));
 
   // --light: run under a light theme, to check the panel's colours follow it.
   const light = process.argv.includes('--light');
   fs.mkdirSync(path.join(tmp, 'profile', 'User'), { recursive: true });
-  fs.writeFileSync(path.join(tmp, 'profile', 'User', 'settings.json'), JSON.stringify({ 'workbench.colorTheme': light ? 'Default Light Modern' : 'Default Dark Modern', 'window.autoDetectColorScheme': false, 'jawab.mcp.enabled': true }));
+  fs.writeFileSync(path.join(tmp, 'profile', 'User', 'settings.json'), JSON.stringify({ 'workbench.colorTheme': light ? 'Default Light Modern' : 'Default Dark Modern', 'window.autoDetectColorScheme': false, 'jawab.mcp.enabled': true,
+    // Keep VS Code's own Chat side bar closed, so the Jawab tab has the window's width.
+    'workbench.secondarySideBar.defaultVisibility': 'hidden', 'chat.commandCenter.enabled': false }));
 
+  // --screenshot=<file>: save a picture of the VS Code window once the request has come back (the listing's screenshot).
+  const screenshot = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
   const env = { ...process.env, JAWAB_TEST_PROBE: String(port), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir, APITESTER_MCP_CONFIG: path.join(tmp, 'mcp-config.json') };
+  if (screenshot) env.JAWAB_TEST_HOLD = '12000';
   delete env.ELECTRON_RUN_AS_NODE;
   const root = path.join(__dirname, '..');
   // --staged: test the files `npm run vsix` packaged (dist/vscode-ext) instead of the source folder. The probe is copied
@@ -73,11 +102,14 @@ async function main() {
     '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-updates', '--new-window',
   ], { env, stdio: 'ignore' });
   const killer = setTimeout(() => { child.kill(); }, 150000);
+  const shot = screenshot ? takeScreenshot(outFile, screenshot) : null;
   const exit = await new Promise((r) => child.on('exit', r));
   clearTimeout(killer);
   server.close();
 
   const problems = [];
+  const shotError = shot && await shot;
+  if (shotError) problems.push('the screenshot was not taken: ' + shotError);
   let result = null;
   try { result = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { problems.push('VS Code exited (code ' + exit + ') without writing a result'); }
   if (result && !result.ok) problems.push(result.error);
@@ -92,7 +124,7 @@ async function main() {
   }
   if (r) {
     const t = result.tree || [];
-    if (!(t.length === 1 && t[0].label === 'Seeded' && t[0].children[0].label === 'Folder' && t[0].children[0].children[0].method === 'GET')) problems.push('the Collections view did not list the seeded collection: ' + JSON.stringify(t));
+    if (!(t.length === 1 && t[0].label === 'Demo API' && t[0].children[0].label === 'Users' && t[0].children[0].children[0].method === 'GET')) problems.push('the Collections view did not list the seeded collection: ' + JSON.stringify(t));
     if (!r.ready) problems.push('the interface did not start');
     if (!r.opened) problems.push('the request picked in the Collections view did not open in the panel');
     if (!r.themed) problems.push('the panel did not take its background from the VS Code theme');
@@ -106,7 +138,7 @@ async function main() {
     if (hits < 1) problems.push('the local server saw no request');
     let saved = '';
     try { saved = fs.readFileSync(path.join(dataDir, 'history.json'), 'utf8'); } catch { /* reported below */ }
-    if (!saved.includes('from=tree')) problems.push('history.json in the data folder does not hold the request');
+    if (!saved.includes('page=1')) problems.push('history.json in the data folder does not hold the request');
   }
   try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* VS Code may still hold files; the folder is in the temp directory */ }
 
