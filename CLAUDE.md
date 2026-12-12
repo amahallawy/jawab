@@ -58,6 +58,10 @@ source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
   the static version badge in README), merge, then
   `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag builds the installer
   and publishes the GitHub release.
+- The same tag also publishes the `.vsix` to the Visual Studio Marketplace,
+  but only once the repository variable `MARKETPLACE_PUBLISH` is `true`
+  (AgDR-0007). It uses GitHub trusted publishing: never add a publishing
+  token or secret. The owner's one-time steps are in `docs/marketplace.md`.
 - A PR that touches `package.json`, `package-lock.json` or `release.yml`
   also runs the "Installer" job; treat it as part of Marker 1 for that PR.
 

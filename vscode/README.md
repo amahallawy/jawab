@@ -2,6 +2,8 @@
 
 Jawab (جواب, Arabic for "answer") sends HTTP and GraphQL requests from inside VS Code.
 
+![Jawab in VS Code: collections in the sidebar, a request and its response in an editor tab](https://raw.githubusercontent.com/amahallawy/jawab/main/docs/images/vscode.png)
+
 Click the **Jawab icon in the activity bar** to see your collections, and click a request to open it. Or run
 **Jawab: Open** from the Command Palette (`Ctrl+Shift+P`). Jawab opens in an editor tab and follows your VS Code theme.
 
@@ -22,3 +24,11 @@ then list and edit your collections and environments and send requests.
 - Requests only go to hosts in the allow-list, which starts as `localhost`, `127.0.0.1` and `::1`. Run
   **Jawab: Open MCP Allow-List** to review or change it before you turn the setting on.
 - The setting is per user. A workspace cannot turn it on.
+
+## Feedback
+
+Run **Jawab: Send Feedback**, or open an issue at <https://github.com/amahallawy/jawab/issues>. Jawab collects no usage
+data.
+
+Jawab is open source (MIT). There is also a Windows desktop app that shares the same data:
+<https://github.com/amahallawy/jawab>.

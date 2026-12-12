@@ -14,15 +14,31 @@
     "workspace"
   ],
   "categories": [
+    "Testing",
     "Other"
   ],
   "keywords": [
     "api",
+    "api client",
     "http",
+    "http client",
     "rest",
+    "rest client",
     "graphql",
-    "curl"
+    "curl",
+    "request",
+    "collections",
+    "mcp"
   ],
+  "galleryBanner": {
+    "color": "#2b3a78",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/amahallawy/jawab#readme",
+  "bugs": {
+    "url": "https://github.com/amahallawy/jawab/issues"
+  },
+  "qna": "https://github.com/amahallawy/jawab/issues",
   "main": "./extension.js",
   "contributes": {
     "commands": [

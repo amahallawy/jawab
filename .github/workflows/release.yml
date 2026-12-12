@@ -1,7 +1,8 @@
 name: Release
 
 # Builds the Windows installer and the VS Code extension (.vsix). On a version tag (vX.Y.Z) it also publishes a GitHub
-# release with both attached.
+# release with both attached and, once the repository variable MARKETPLACE_PUBLISH is "true", sends the same .vsix to
+# the Visual Studio Marketplace (AgDR-0007, docs/marketplace.md).
 # On a pull request that touches packaging it only builds, so a broken installer build is caught before the tag (AgDR-0002).
 on:
   push:
@@ -122,3 +123,32 @@ jobs:
             --title "Jawab $version" \
             --notes-file notes.md \
             --verify-tag
+
+  marketplace:
+    name: Publish to the Marketplace
+    # Off until the owner has created the publisher and its Trusted Publishing policy, then set the repository
+    # variable MARKETPLACE_PUBLISH to "true" (docs/marketplace.md). Runs after the GitHub release, never on a pull request.
+    if: github.event_name == 'push' && vars.MARKETPLACE_PUBLISH == 'true'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # the OIDC token the Marketplace exchanges for a 15-minute publishing credential; no stored secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      # The lockfile's own vsce, with no install scripts run: the tool that holds the credential is the pinned one.
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jawab-setup
+          path: dist
+      # The same file the GitHub release carries. The Marketplace refuses a version it already has, so a re-run cannot publish twice.
+      - name: Publish the .vsix
+        run: node node_modules/@vscode/vsce/vsce publish --oidc --packagePath "dist/jawab-${GITHUB_REF_NAME#v}.vsix"
