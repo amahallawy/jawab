@@ -7,7 +7,7 @@
 [![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-2B3A78.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
-[![VS Code extension](https://img.shields.io/badge/VS%20Code-extension-007ACC.svg)](#vs-code-extension)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC.svg)](https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab)
 [![MCP server included](https://img.shields.io/badge/MCP-server%20included-F0607C.svg)](mcp/README.md)
 
 <img src="assets/brand/jawab-logo.png" alt="Jawab logo" width="360">
@@ -91,9 +91,14 @@ The allow-list, secret masking and the rest of the security model are in
 
 ## VS Code extension
 
-Jawab also runs inside VS Code. Install `jawab-<version>.vsix` from the
-release (Extensions view, `...` menu, "Install from VSIX..."), then run
-**Jawab: Open** from the Command Palette.
+Jawab also runs inside VS Code. Install it from the
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab) (search
+for "Jawab" in the Extensions view, publisher Ahmed Mahallawy), then run
+**Jawab: Open** from the Command Palette. Each release also carries the same
+extension as `jawab-<version>.vsix` (Extensions view, `...` menu, "Install
+from VSIX...").
+
+![Jawab in VS Code: collections in the sidebar, a request and its response in an editor tab](docs/images/vscode.png)
 
 - The **Jawab icon in the activity bar** opens a Collections view. Click a
   request there and it opens in the Jawab tab; the view updates when the

@@ -4,8 +4,8 @@ schema: 1
 updated: 2026-12-12
 goal: "Publish the Jawab VS Code extension on the Visual Studio Marketplace"
 due: 2026-12-31
-progress: 80
-progress_note: "Publisher amahallawy and its Trusted Publishing policy exist and the publish step is switched on. Left: release 0.4.0 (in review), whose tag makes the first Marketplace publish; that step has not run yet"
+progress: 100
+progress_note: "Done on 2026-12-12: 0.4.0 is live on the Marketplace as amahallawy.jawab, published by the release workflow with trusted publishing. Every version tag now publishes there. Next goal not set yet"
 health: on-track
 blockers:
-next_release: "0.4.0"
+next_release: none

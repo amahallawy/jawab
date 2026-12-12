@@ -1,9 +1,15 @@
 # Publishing the extension to the Visual Studio Marketplace
 
-The release workflow can send each release's `.vsix` to the Marketplace. It is
-switched off until the three one-time steps below are done. They need the
-owner's Microsoft account, so nobody else (and no agent) can do them. The
-reasoning is in [AgDR-0007](agdr/AgDR-0007-marketplace-publishing.md).
+**Status: set up on 2026-12-12.** The publisher `amahallawy`, its Trusted
+Publishing policy and the `MARKETPLACE_PUBLISH` variable exist, and 0.4.0 was
+the first version published. The listing is
+<https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab>.
+The steps below are kept for reference, in case any of it has to be redone.
+
+The release workflow sends each release's `.vsix` to the Marketplace once the
+three one-time steps below are done. They need the owner's Microsoft account,
+so nobody else (and no agent) can do them. The reasoning is in
+[AgDR-0007](agdr/AgDR-0007-marketplace-publishing.md).
 
 No token or password goes into this repository at any point. Microsoft retired
 the access tokens older guides describe on 2026-12-01; the workflow uses
