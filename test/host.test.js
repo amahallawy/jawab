@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHost, validateSpec, API, FEEDBACK_URL } = require('../lib/host');
 const { createStore } = require('../lib/store');
+const { createUpdates } = require('../lib/updates');
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-host-'));
 const spec = (over) => Object.assign({ method: 'GET', url: 'http://127.0.0.1:1/x', headers: [], body: { mode: 'none' }, timeoutMs: 5000, followRedirects: true }, over);
@@ -31,7 +32,7 @@ test('call() refuses anything that is not a bridge call', async () => {
   for (const name of ['dispose', 'startWatcher', 'constructor', '__proto__', 'toString', '']) {
     await assert.rejects(h.call(name), /Unknown bridge call/, name);
   }
-  assert.deepStrictEqual([...API].sort(), ['cancelRequest', 'openFeedback', 'openTextFile', 'pickFile', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite']);
+  assert.deepStrictEqual([...API].sort(), ['appInfo', 'cancelRequest', 'openFeedback', 'openTextFile', 'pickFile', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite', 'updateCheck', 'updateDownload', 'updateInstall']);
   h.dispose();
 });
 
@@ -113,4 +114,45 @@ test('openFeedback opens one fixed address, whatever the interface sends with th
   const none = hostIn(tmpDir());
   assert.deepStrictEqual(await none.call('openFeedback'), { opened: false }, 'a host with no way to open a browser says so');
   none.dispose();
+});
+
+test('appInfo: a host that cannot update itself reports its version, and the update calls do nothing', async () => {
+  const h = hostIn(tmpDir(), { version: '0.4.1' });
+  const idle = { version: '0.4.1', canUpdate: false, auto: false, status: 'idle', latest: null, percent: 0, error: null, manual: false };
+  assert.deepStrictEqual(await h.call('appInfo'), idle);
+  assert.deepStrictEqual(await h.call('updateCheck'), idle);
+  assert.deepStrictEqual(await h.call('updateDownload'), idle);
+  assert.deepStrictEqual(await h.call('updateInstall'), { installing: false });
+  h.dispose();
+  const unknown = hostIn(tmpDir());
+  assert.strictEqual((await unknown.call('appInfo')).version, '', 'no version given: nothing to show');
+  unknown.dispose();
+});
+
+test('the update calls drive lib/updates.js and take nothing from the interface', async () => {
+  const calls = [];
+  const updater = {
+    check: async (...args) => { calls.push(['check', args]); return { version: '9.9.9' }; },
+    download: async (onPercent, ...rest) => { calls.push(['download', rest]); onPercent(50); },
+    install: (...args) => { calls.push(['install', args]); },
+  };
+  const states = [];
+  const updates = createUpdates({ version: '0.4.1', updater, onState: (s) => states.push(s.status) });
+  const h = hostIn(tmpDir(), { updates });
+  const hostile = { url: 'https://evil.example/update.exe', version: '99.0.0', feed: 'file:///c:/x' };
+
+  assert.strictEqual((await h.call('appInfo', hostile)).canUpdate, true);
+  const found = await h.call('updateCheck', hostile);
+  assert.deepStrictEqual([found.status, found.latest, found.manual], ['available', '9.9.9', true], 'the version comes from the updater, not from the interface');
+  assert.strictEqual((await h.call('updateInstall', hostile)).installing, false, 'nothing is installed before it was downloaded');
+
+  const started = await h.call('updateDownload', hostile);
+  assert.strictEqual(started.status, 'downloading', 'the call answers at once');
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual((await h.call('appInfo')).status, 'ready');
+  assert.deepStrictEqual(await h.call('updateInstall', hostile), { installing: true });
+
+  assert.deepStrictEqual(calls, [['check', []], ['download', []], ['install', []]], 'nothing the interface sent reached the updater');
+  assert.deepStrictEqual(states, ['checking', 'available', 'downloading', 'downloading', 'ready']);
+  h.dispose();
 });

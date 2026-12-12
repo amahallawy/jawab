@@ -121,6 +121,7 @@
     Editor.init();
     Sidebar.init();
     initSplitter();
+    window.UpdateUI.init();
     sendBtn.addEventListener('click', function () { onSend(); });
     document.getElementById('import-curl').addEventListener('click', onImportCurl);
     document.getElementById('copy-curl').addEventListener('click', onCopyCurl);

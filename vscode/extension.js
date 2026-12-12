@@ -28,6 +28,10 @@ let pendingOpen = null; // a request id asked for before the panel was ready
 const probeListeners = []; // tests only
 
 function firstPath(uris) { return uris && uris.length ? uris[0].fsPath : null; }
+/** The app's version, from the package.json shipped beside the app's files; shown in the interface's top bar. */
+function appVersion(root) {
+  try { return String(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || ''); } catch { return ''; }
+}
 
 function openPanel(context, root, dataDir) {
   if (panel) { panel.reveal(); return panel; }
@@ -58,6 +62,7 @@ function openPanel(context, root, dataDir) {
     },
     onStoreChanged: (name) => { if (panel) view.postMessage({ t: 'store-changed', name }); },
     openExternal: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
+    version: appVersion(root),
   });
   host.startWatcher();
 

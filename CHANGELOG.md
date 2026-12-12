@@ -6,6 +6,28 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **In-app updates for the desktop app.** The installed app looks for a newer
+  release on GitHub shortly after it starts and shows "Version X is available"
+  under the top bar. **Update** downloads it and **Restart now** installs it;
+  nothing is downloaded or installed before you click. **Help > Check for
+  Updates** looks on demand, and **Help > Check for Updates Automatically**
+  switches the startup check off. The download is checked against the hash
+  published with the release, not against a code signature (the installer is
+  still unsigned). Versions up to 0.4.1 have no updater, so install this
+  release by hand one last time. See AgDR-0008.
+- The version you are running is shown beside the Jawab name in the top bar,
+  in the desktop app and the VS Code tab, and in the desktop app's Help menu.
+
+### Changed
+
+- Privacy: the installed desktop app now contacts GitHub to ask whether a
+  newer release exists. It sends nothing about you or your requests. Running
+  from source and the VS Code extension make no such check.
+- Each GitHub release also carries `latest.yml` and the installer's
+  `.blockmap`, which the updater reads. Do not delete them from a release.
+
 ## [0.4.1] — 2026-12-13
 
 ### Fixed

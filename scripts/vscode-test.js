@@ -132,6 +132,8 @@ async function main() {
     const low = Object.entries(r.contrast || {}).filter(([, v]) => v !== null && v < 3);
     if (low.length) problems.push('low contrast under this theme: ' + low.map(([k, v]) => k + ' ' + v + ':1').join(', '));
     if (!r.styled) problems.push('styles.css was not applied');
+    if (r.version !== 'v' + version) problems.push('the top bar shows "' + r.version + '", expected v' + version);
+    if (r.updateBarHidden !== true) problems.push('the desktop app\'s update bar is showing in the panel');
     if (!/200/.test(r.status || '')) problems.push('the request did not come back 200: ' + r.status);
     if (r.history !== 1) problems.push('expected 1 history entry in the interface, got ' + r.history);
     if (r.errors && r.errors.length) problems.push('errors in the panel: ' + r.errors.join(' | '));

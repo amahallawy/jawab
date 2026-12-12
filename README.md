@@ -33,7 +33,7 @@ existing setups: the data folder and the MCP server id.
 1. Open the [latest release](https://github.com/amahallawy/jawab/releases/latest)
    and download `Jawab-Setup-<version>.exe`.
 2. Run it. It installs for the current user only, without admin rights, into
-   `%LOCALAPPDATA%\Programs\Jawab`, and adds Start menu and desktop shortcuts.
+   `%LOCALAPPDATA%\Programs\jawab`, and adds Start menu and desktop shortcuts.
 3. Remove it from Windows Settings, Apps, Installed apps.
 
 The installer is not code-signed yet:
@@ -44,7 +44,25 @@ The installer is not code-signed yet:
   completely, so the installer will not run there. Run Jawab from source on
   that PC instead (see below).
 
-There is no auto-update. To upgrade, install the newer setup file over the old one.
+### Updates
+
+The version you are running is shown beside the Jawab name in the top bar.
+
+The installed app looks for a newer release on GitHub shortly after it starts.
+When there is one, a bar under the top bar says so:
+
+- **Update** downloads it. Nothing is downloaded before you click.
+- **Restart now** installs it and opens Jawab again. If you choose **Later**,
+  it installs when you next close the app.
+- **Help > Check for Updates** looks on demand. **Help > Check for Updates
+  Automatically** switches the check at startup off or on. (Press Alt to show
+  the menu bar.)
+
+The download is checked against the hash published with the release. It is not
+checked against a code signature, because the installer is not signed yet.
+
+Versions up to 0.4.1 cannot update themselves: install the newer setup file
+over the old one once. Running from source never checks for updates.
 
 ## Features
 
@@ -153,8 +171,11 @@ smoke-tests the packaged app.
 
 ## Feedback and privacy
 
-Jawab collects no usage data and sends nothing anywhere except the requests
-you send. To report a problem or suggest something, use the **Feedback**
+Jawab collects no usage data. It contacts only the addresses in the requests
+you send, with one exception: the installed desktop app asks GitHub whether a
+newer release exists (see [Updates](#updates)). That check sends nothing about
+you or your requests (GitHub sees your IP address, as any website does), and **Help > Check for Updates Automatically** switches
+it off. The VS Code extension makes no such check. To report a problem or suggest something, use the **Feedback**
 button in the top bar, or open an issue at
 <https://github.com/amahallawy/jawab/issues/new/choose>. Please leave tokens,
 passwords and internal addresses out of what you paste.

@@ -14,6 +14,8 @@ on:
       - main.js
       - preload.js
       - index.html
+      - lib/updates.js
+      - ui/updates.js
       - vscode/**
       - scripts/build-vsix.js
       - .github/workflows/release.yml
@@ -85,6 +87,18 @@ jobs:
           Get-Content mcp.log, mcp.err -ErrorAction SilentlyContinue
           if (-not $exited) { throw 'The runtime check did not exit within 60 s' }
           if (-not (Select-String -Path mcp.log -Pattern 'MCP_FILES_OK' -Quiet)) { throw 'The packaged runtime could not load the MCP server files' }
+      # In-app updates (AgDR-0008): the installed app reads latest.yml from the newest GitHub release to learn the
+      # version, the installer's file name and its sha512. A release without it cannot be found by older installs.
+      - name: Check the update manifest
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          test -f "dist/Jawab-Setup-$version.exe.blockmap" || { echo "The installer's block map is missing" >&2; exit 1; }
+          test -f dist/win-unpacked/resources/app-update.yml || { echo "app-update.yml is missing from the packaged app" >&2; exit 1; }
+          grep -q "^version: $version" dist/latest.yml || { echo "dist/latest.yml does not name version $version" >&2; exit 1; }
+          grep -q "path: Jawab-Setup-$version.exe" dist/latest.yml || { echo "dist/latest.yml does not name the installer" >&2; exit 1; }
+          grep -q "sha512: " dist/latest.yml || { echo "dist/latest.yml has no sha512" >&2; exit 1; }
+          cat dist/latest.yml dist/win-unpacked/resources/app-update.yml
       - name: Package the VS Code extension
         run: npm run vsix
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -92,6 +106,8 @@ jobs:
           name: jawab-setup
           path: |
             dist/Jawab-Setup-*.exe
+            dist/Jawab-Setup-*.exe.blockmap
+            dist/latest.yml
             dist/jawab-*.vsix
           if-no-files-found: error
           retention-days: 14
@@ -103,7 +119,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # create the release and upload the installer
+      contents: write # create the release and upload the installer, its update manifest and the .vsix
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,7 +134,7 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '/^## \[/{p=(index($0, "## [" v "]")==1); next} p' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/Jawab-Setup-*.exe dist/jawab-*.vsix \
+          gh release create "$GITHUB_REF_NAME" dist/Jawab-Setup-*.exe dist/Jawab-Setup-*.exe.blockmap dist/latest.yml dist/jawab-*.vsix \
             --repo "$GITHUB_REPOSITORY" \
             --title "Jawab $version" \
             --notes-file notes.md \

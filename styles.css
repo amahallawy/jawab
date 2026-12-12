@@ -31,6 +31,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px s
 
 #topbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
 .brand { font-weight: 700; letter-spacing: .3px; margin-right: 8px; }
+#app-version { color: var(--muted); font-size: 12px; margin-left: -8px; }
+#update-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bg-3); border-bottom: 1px solid var(--border); }
+#update-bar .btn { padding: 2px 10px; }
+#update-bar.error .update-text { color: var(--warn); }
 .env-label { color: var(--muted); }
 #env-select { min-width: 170px; }
 .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
