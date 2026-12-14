@@ -135,9 +135,11 @@ test('a port the network layer refuses gives a clear BAD_PORT error, and nothing
   }
   const tls = await executeRequest(spec({ url: 'https://localhost:6000/' }));
   assert.deepStrictEqual([tls.code, /^Port 6000 /.test(tls.error)], ['BAD_PORT', true]);
-  // an ordinary closed port is still a connection error, as before
-  const closed = await executeRequest(spec({ url: 'http://127.0.0.1:1/' }));
-  assert.notStrictEqual(closed.code, 'ECONNRESET');
+  assert.strictEqual((await executeRequest(spec({ url: 'http://127.0.0.1:1/' }))).code, 'BAD_PORT'); // port 1 is on the list too
+  // a port that is merely closed is still a connection error, counted as an attempt, as before
+  const gone = http.createServer(); await new Promise((r) => gone.listen(0, '127.0.0.1', r)); const deadPort = gone.address().port; await new Promise((r) => gone.close(r));
+  const closed = await executeRequest(spec({ url: 'http://127.0.0.1:' + deadPort + '/' }));
+  assert.deepStrictEqual([closed.code, closed.sent], ['ECONNREFUSED', true]);
 });
 
 test('a redirect to a refused port: BAD_PORT names the port of the hop, and the request before it counts as sent', async () => {

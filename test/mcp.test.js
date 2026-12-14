@@ -217,6 +217,18 @@ test('a port the HTTP client refuses: the agent gets the reason, and nothing is 
   assert.match(msg, /Port 6000 cannot be used/);
   assert.ok(!/fetch failed|Request failed/.test(msg), msg);
   assert.strictEqual((await S.ok('list_history', {})).entries.length, before, 'nothing was sent, so nothing is in the history');
+  // a redirect to a refused port: the first request did go out, so it is recorded, and the agent is told the redirect was not followed
+  const hop = http.createServer((req, res) => { res.statusCode = 302; res.setHeader('location', 'http://127.0.0.1:6000/x?token=abc'); res.end(); });
+  await new Promise((r) => hop.listen(0, '127.0.0.1', r));
+  try {
+    const viaRedirect = await S.fail('send_request', { url: `http://127.0.0.1:${hop.address().port}/start` });
+    assert.match(viaRedirect, /Port 6000 cannot be used \(the server redirected there\)/);
+    assert.match(viaRedirect, /redirect was not followed/i);
+    assert.ok(!viaRedirect.includes('token=abc'), 'only the port is named, never the redirect URL');
+    const entries = (await S.ok('list_history', {})).entries;
+    assert.strictEqual(entries.length, before + 1, 'the request that was answered with the redirect is in the history');
+    assert.strictEqual(S.disk('history').entries[0].errorCode, 'BAD_PORT');
+  } finally { hop.close(); }
 });
 
 test('allow-list: a redirect from an allowed host to a non-allowed host is refused; a redirect inside the list is followed', async () => {
