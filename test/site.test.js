@@ -182,9 +182,9 @@ test('the comparison says when it was checked and names its sources', () => {
   for (const k of ['en', 'ar']) {
     const section = /<section id="compare">([\s\S]*?)<\/section>/.exec(html[k])[1];
     assert.match(section, /14 (December|ديسمبر) 2026/, k);
-    for (const host of ['postman.com', 'usebruno.com']) assert.ok(section.includes(host), k + ': no source on ' + host);
+    assert.ok(section.includes('postman.com'), k + ': no source on postman.com');
     assert.strictEqual((section.match(/<tr>/g) || []).length, 14, k + ': header row plus 13 rows');
-    assert.strictEqual((section.match(/<t[dh]\b/g) || []).length, 14 * 4, k + ': every row has four cells');
+    assert.strictEqual((section.match(/<t[dh]\b/g) || []).length, 14 * 3, k + ': every row has three cells');
   }
 });
 

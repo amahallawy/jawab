@@ -539,10 +539,6 @@ tbody th {
   font-weight: 500;
 }
 
-.grid.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .sources {
   color: var(--muted);
   font-size: 0.88rem;
@@ -612,7 +608,6 @@ footer ul {
   .cards,
   .split,
   .grid,
-  .grid.three,
   .cols {
     grid-template-columns: minmax(0, 1fr);
   }

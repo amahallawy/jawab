@@ -75,9 +75,9 @@ Design: `docs/superpowers/specs/2026-12-14-landing-page-design.md`.
 The owner asked for a comparison with Postman and one alternative, and for
 the page to be easier for search engines and AI assistants to read.
 
-- **A comparison table: Jawab, Postman, Bruno.** Bruno is the second product
-  because it is the best-known open-source, offline alternative. Every cell
-  about Postman or Bruno comes from that product's own pages, read on
+- **A comparison table: Jawab and Postman.** A first version also compared
+  Bruno; the owner removed it the same day, so the page compares Jawab with
+  Postman only. Every cell about Postman comes from Postman's own pages, read on
   2026-12-14; the section carries that date and links to the sources. A claim
   those pages do not support is written as "Not documented" or left out. The
   table includes the rows where Jawab is weaker (no Postman import, no test
