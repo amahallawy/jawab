@@ -235,10 +235,20 @@ var ReqUI = (function () {
   function renderSettings() {
     var p = panels.Settings; clear(p);
     var s = App.req.settings;
+    var limit = MAX_TIMEOUT_MS.toLocaleString('en-US');
+    var note = h('div', { class: 'form-error', id: 'timeout-note' });
     p.appendChild(field('Request timeout (ms, 0 = none)', h('input', {
-      type: 'number', id: 'timeout-ms', min: 0, step: 1000, value: s.timeoutMs,
-      oninput: function (e) { var v = parseInt(e.target.value, 10); s.timeoutMs = isFinite(v) && v >= 0 ? v : 0; App.touch(); }
+      type: 'number', id: 'timeout-ms', min: 0, max: MAX_TIMEOUT_MS, step: 1000, value: s.timeoutMs,
+      // An unusable entry never changes the stored timeout: clearing the field used to mean "no timeout".
+      oninput: function (e) {
+        var r = readTimeout(e.target.value);
+        if (r.ok) { s.timeoutMs = r.ms; App.touch(); }
+        note.textContent = !r.ok ? 'Enter milliseconds from 0 to ' + limit + ' (0 = no timeout). Still using ' + s.timeoutMs + ' ms.'
+          : r.clamped ? 'The longest timeout is ' + limit + ' ms (1 hour). Using that.' : '';
+      },
+      onchange: function (e) { e.target.value = s.timeoutMs; } // on leaving the field, show what is in use
     })));
+    p.appendChild(note);
     p.appendChild(h('label', { class: 'radio' },
       h('input', { type: 'checkbox', id: 'follow-redirects', checked: s.followRedirects, onchange: function (e) { s.followRedirects = e.target.checked; App.touch(); } }),
       h('span', { text: 'Follow redirects' })));

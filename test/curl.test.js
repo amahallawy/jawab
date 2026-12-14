@@ -323,3 +323,18 @@ test('a bare word with a scheme is a URL even right after an option the parser d
   const k = parseCurl('curl --ftp-pasv --tls-earlydata a.test/1 b.test/2');
   assert.strictEqual(k.url, 'a.test/1'); assert.deepStrictEqual(k.warnings, []);
 });
+
+/* Issue 37: -m / --max-time stays inside what the app can send. */
+test('--max-time above one hour is limited, with a note; tiny values do not become "no timeout"', () => {
+  const big = parseCurl('curl -m 99999999 https://x.test/a');
+  assert.strictEqual(big.settings.timeoutMs, 3600000);
+  assert.deepStrictEqual(big.warnings, ['--max-time 99999999 is above the limit; set to 3600 s (1 hour)']);
+  assert.strictEqual(normalizeRequest(big).settings.timeoutMs, 3600000);
+  const ok = parseCurl('curl --max-time 2.5 https://x.test/a');
+  assert.strictEqual(ok.settings.timeoutMs, 2500); assert.deepStrictEqual(ok.warnings, []);
+  assert.strictEqual(parseCurl('curl -m 3600 https://x.test/a').settings.timeoutMs, 3600000);
+  assert.deepStrictEqual(parseCurl('curl -m 3600 https://x.test/a').warnings, []);
+  assert.strictEqual(parseCurl('curl -m 0.0001 https://x.test/a').settings.timeoutMs, 1);
+  assert.strictEqual(parseCurl('curl -m 0 https://x.test/a').settings, undefined); // curl: 0 means no limit given
+  assert.strictEqual(parseCurl('curl -m 1e999 https://x.test/a').settings, undefined);
+});
