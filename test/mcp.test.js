@@ -209,6 +209,12 @@ test('allow-list: a redirect from an allowed host to a non-allowed host is refus
   assert.strictEqual(ok.finalUrl, `${base}/echo?via=redirect`);
   assert.deepStrictEqual(ok.redirects, [{ status: 302, from: `${base}/redirect-in`, to: `${base}/echo?via=redirect` }]);
   const manual = await S.ok('send_request', { url: `${base}/redirect-in`, followRedirects: false });
+  // a body on GET is not sent: the agent is told, instead of believing it was (issue #32)
+  const getBody = await S.ok('send_request', { url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } });
+  assert.ok((getBody.warnings || []).some((w) => /body was not sent/i.test(w)), JSON.stringify(getBody.warnings));
+  assert.ok(!getBody.request.headers.some(([k]) => /^content-type$/i.test(k)), 'no Content-Type for a body that is not sent');
+  const postBody = await S.ok('send_request', { method: 'POST', url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } });
+  assert.ok(!(postBody.warnings || []).some((w) => /body was not sent/i.test(w)));
   assert.strictEqual(manual.status, 302);
 });
 

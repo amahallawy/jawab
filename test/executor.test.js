@@ -130,6 +130,22 @@ test('GET ignores a body instead of throwing', async () => {
   assert.strictEqual(r.status, 200);
 });
 
+test('a GET built from a model with a body reaches the server with no body and no Content-Type (issue #32)', async () => {
+  const R = require('../lib/request');
+  const seen = [];
+  const s2 = http.createServer((req, res) => { let n = 0; req.on('data', (c) => { n += c.length; }); req.on('end', () => { seen.push([req.method, n, req.headers['content-type'] || null]); res.end('ok'); }); });
+  await new Promise((r) => s2.listen(0, '127.0.0.1', r));
+  try {
+    const url = 'http://127.0.0.1:' + s2.address().port + '/';
+    for (const method of ['GET', 'POST']) {
+      const model = R.normalizeRequest({ method, url, body: { mode: 'raw', rawType: 'json', raw: '{"q":1}' } });
+      const r = await executeRequest(R.buildSpec(R.resolveModel(model, {})));
+      assert.strictEqual(r.status, 200, r.error);
+    }
+    assert.deepStrictEqual(seen, [['GET', 0, null], ['POST', 7, 'application/json']]);
+  } finally { s2.close(); }
+});
+
 test('F6 maxResponseBytes: the body is streamed up to the cap, then the stream is cancelled (truncated + bytes read)', async () => {
   const r = await executeRequest(spec({ url: base + '/stream' }), { maxResponseBytes: 100000 });
   assert.strictEqual(r.ok, true); assert.strictEqual(r.truncated, true);

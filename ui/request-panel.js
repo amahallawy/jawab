@@ -94,6 +94,9 @@ var ReqUI = (function () {
   function renderBodyDetail() {
     clear(bodyDetail);
     var b = App.req.body;
+    if (bodyNotSent(App.req)) {
+      bodyDetail.appendChild(h('div', { class: 'form-error body-not-sent', text: 'GET and HEAD requests are sent without a body. Choose another method, such as POST, to send this one.' }));
+    }
     if (b.mode === 'none') {
       bodyDetail.appendChild(h('div', { class: 'empty-note', text: 'This request has no body.' }));
     } else if (b.mode === 'raw') {
@@ -269,8 +272,10 @@ var ReqUI = (function () {
     methodSel = document.getElementById('method-select');
     METHODS.forEach(function (m) { methodSel.appendChild(h('option', { value: m, text: m, class: 'm-' + m })); });
     methodSel.addEventListener('change', function () {
+      var hadNote = bodyNotSent(App.req);
       App.req.method = methodSel.value;
       methodSel.className = 'method m-' + methodSel.value;
+      if (bodyDetail && hadNote !== bodyNotSent(App.req)) renderBodyDetail(); // the "sent without a body" note comes and goes with the method
       App.touch();
     });
     urlInput.addEventListener('input', onUrlInput);
