@@ -105,3 +105,130 @@ test('importDoc: a collection file with malformed rows imports as a clean reques
   assert.ok(req.headers.concat(req.params, req.extract, req.body.formdata, req.body.urlencoded).every((row) => row && typeof row === 'object'));
   assert.strictEqual(req.auth.type, 'none');
 });
+
+/* ---- formatters on hostile or very large input (issue #30) ---- */
+
+const { MAX_FORMATTED_CHARS } = require('../lib/format');
+/** Run fn, fail when it takes longer than ms. The bodies below took seconds to minutes (or threw) before the fix. */
+function within(ms, fn) {
+  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
+  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
+  return out;
+}
+
+test('formatJson: deep nesting is returned unformatted instead of freezing or throwing', () => {
+  for (const depth of [6000, 20000, 200000]) {
+    const src = '['.repeat(depth) + ']'.repeat(depth);
+    const r = within(1500, () => formatJson(src));
+    assert.deepStrictEqual([r.ok, r.text === src], [false, true], 'depth ' + depth);
+    assert.match(r.error, /too large to format/i);
+  }
+  const open = '['.repeat(200000); // never closed
+  assert.strictEqual(within(1500, () => formatJson(open)).ok, false);
+  const wide = '['.repeat(300) + '1,'.repeat(200000) + '1' + ']'.repeat(300); // every line 600 spaces deep
+  assert.strictEqual(within(1500, () => formatJson(wide)).ok, false);
+});
+
+test('formatJson: ordinary documents still format, large ones included', () => {
+  const nested = '{"a":'.repeat(60) + '1' + '}'.repeat(60);
+  const r = formatJson(nested);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.text.split('\n').length, 121);
+  assert.ok(r.text.includes('\n' + '  '.repeat(60) + '"a": 1\n'));
+  const big = JSON.stringify(Array.from({ length: 20000 }, (_, i) => ({ id: i, name: 'item ' + i, tags: ['a', 'b'], nested: { ok: true, v: null } })));
+  assert.ok(big.length > 1000000);
+  const rb = within(3000, () => formatJson(big));
+  assert.strictEqual(rb.ok, true);
+  assert.ok(rb.text.length < MAX_FORMATTED_CHARS);
+  assert.deepStrictEqual(JSON.parse(rb.text), JSON.parse(big));
+});
+
+test('formatXml: unclosed comments, CDATA and "<" runs take linear time', () => {
+  for (const [name, src] of [
+    ['comments', '<!--'.repeat(60000)], ['cdata', '<![CDATA['.repeat(60000)], ['lt', '<'.repeat(300000)],
+    ['comments in a doc', '<r>' + '<!--'.repeat(60000) + '</r>'], ['lt then one gt', '<'.repeat(150000) + '>'],
+    ['closers only', '-->'.repeat(60000) + ']]>'.repeat(60000)], ['empty tags', '<>'.repeat(100000)],
+  ]) {
+    const out = within(1500, () => formatXml(src));
+    assert.strictEqual(typeof out, 'string', name);
+  }
+});
+
+test('formatXml: long whitespace runs in text and in <pre> take linear time', () => {
+  const run = ' '.repeat(200000);
+  assert.strictEqual(within(1500, () => formatXml('<a>x' + run + 'y</a>')), '<a>x' + run + 'y</a>');
+  assert.strictEqual(within(1500, () => formatXml('<pre>\nx' + run + '\ny' + run + '\n</pre>')), '<pre>\nx' + run + '\ny\n</pre>'); // kept verbatim, end trimmed
+  assert.strictEqual(within(1500, () => formatXml('<a>x' + run + '\n' + run + 'y</a>')), '<a>\n  x y\n</a>');
+});
+
+test('formatXml: deep nesting is returned as it came instead of throwing', () => {
+  for (const n of [50000, 400000]) {
+    const src = '<a>'.repeat(n);
+    assert.strictEqual(within(1500, () => formatXml(src)), src, 'depth ' + n);
+  }
+  const ok = '<a>'.repeat(40) + 'x' + '</a>'.repeat(40);
+  assert.strictEqual(formatXml(ok).split('\n').length, 79); // 39 opening lines, the innermost <a>x</a> on one, 39 closing
+});
+
+test('formatXml: output for ordinary documents is unchanged, and a stray "<" is no longer dropped', () => {
+  const same = [
+    ['<?xml version="1.0"?><!DOCTYPE x><r><!-- c --><a id="1">t</a><b><![CDATA[x < y]]></b><e/></r>', '<?xml version="1.0"?>\n<!DOCTYPE x>\n<r>\n  <!-- c -->\n  <a id="1">t</a>\n  <b>\n    <![CDATA[x < y]]>\n  </b>\n  <e/>\n</r>'],
+    ['plain text only', 'plain text only'],
+    ['<a><b></b></a>', '<a>\n  <b>\n  </b>\n</a>'],
+    ['<a>\n\n  text  \n</a>', '<a>text</a>'],
+    ['<r><!-- unclosed <a>x</a></r>', '<r>\n  <!-- unclosed <a>\n  x\n</a>\n</r>'],
+    ['<r><![CDATA[ never closed <a>y</a></r>', '<r>\n  <![CDATA[ never closed <a>\n  y\n</a>\n</r>'],
+    ['<a>x\n\n\n  y   z\n</a><b>  </b>', '<a>\n  x y   z\n</a>\n<b>\n</b>'],
+    ['<ul><li>1</li><li>2<i>x</i></li></ul>\n', '<ul>\n  <li>1</li>\n  <li>\n    2\n    <i>x</i>\n  </li>\n</ul>'],
+    ['<textarea>\n\n raw   \n</textarea><script>\n\nvar a;\n</script>', '<textarea>raw</textarea>\n<script>var a;</script>'],
+    ['a < b and c > d', 'a\n< b and c >\n  d'],
+  ];
+  for (const [src, want] of same) assert.strictEqual(formatXml(src), want, src);
+  assert.strictEqual(formatXml('<a><b>x</b'), '<a>\n  <b>\n    x\n    </b'); // was: "/b" with the "<" gone
+  assert.strictEqual(formatXml('x <'), 'x\n<');
+  assert.strictEqual(formatXml('<>x</>'), '<>x\n</>'); // was: ">x\n</>" with the "<" gone
+});
+
+test('formatXml: "<>" is text, not a tag: nothing after it is indented deeper', () => {
+  assert.strictEqual(formatXml('<><'), '<>\n<');
+  assert.strictEqual(formatXml('<><a>'), '<>\n<a>');
+  assert.strictEqual(formatXml('<r><><b>1</b></r>'), '<r>\n  <>\n  <b>1</b>\n</r>');
+  assert.strictEqual(formatXml('<a><>x</a>'), '<a><>x</a>'); // text that starts with a stray "<" still sits on one line with its tags
+  assert.strictEqual(formatXml('<a><>y></a>'), '<a><>y></a>');
+});
+
+test('formatJson: many "{" with no "}}" anywhere take linear time', () => {
+  for (const src of ['{'.repeat(1000000), '[' + '{{'.repeat(300000), '{{'.repeat(200000) + '"a"']) {
+    const r = within(1500, () => formatJson(src));
+    assert.strictEqual(r.ok, false);
+  }
+  assert.strictEqual(formatJson('[{{a}},{{b}}]').text, '[\n  {{a}},\n  {{b}}\n]'); // variables still pass through
+  assert.strictEqual(formatJson('{"a":{{x}},"b":{"c":{}}}').ok, true);
+});
+
+test('tokenizeJson: strings that never close take linear time and stay plain text', () => {
+  const join = (toks) => toks.map((t) => t.v).join('');
+  for (const src of ['{{"' + '\\"'.repeat(200000) + '}}', '[{{"' + '\\"'.repeat(200000) + '}},1]', '"'.repeat(1) + '\\"'.repeat(300000), '"' + '\\"'.repeat(200000) + '\\\n' + '"x"']) {
+    const toks = within(1500, () => tokenizeJson(src));
+    assert.strictEqual(join(toks), src); // nothing lost or reordered
+  }
+  // a string cut by a backslash before a line break does not close; the next one still does
+  const cut = tokenizeJson('"a\\\n" "b": 1');
+  assert.deepStrictEqual(cut.filter((t) => t.t !== 'text').map((t) => [t.t, t.v]), [['string', '" "'], ['punct', ':'], ['number', '1']]); // the quote before b opens nothing and stays text
+  // ordinary text is tokenised as before
+  assert.deepStrictEqual(tokenizeJson('{"k": "v\\"q", "n": -1.5e3, "t": true, "z": null}').map((t) => t.t + ':' + t.v), [
+    'punct:{', 'key:"k"', 'punct::', 'text: ', 'string:"v\\"q"', 'punct:,', 'text: ', 'key:"n"', 'punct::', 'text: ', 'number:-1.5e3', 'punct:,', 'text: ',
+    'key:"t"', 'punct::', 'text: ', 'bool:true', 'punct:,', 'text: ', 'key:"z"', 'punct::', 'text: ', 'null:null', 'punct:}',
+  ]);
+});
+
+test('the output limit grows with the input: a long ordinary body still formats, the result says when it did not', () => {
+  const big = JSON.stringify(Array.from({ length: 45000 }, (_, i) => ({ id: i, name: 'item number ' + i, tags: ['alpha', 'beta', 'gamma'], nested: { ok: true, v: null, list: [1, 2, 3] } })));
+  const r = within(6000, () => formatJson(big));
+  assert.strictEqual(r.ok, true);
+  assert.ok(r.text.length > MAX_FORMATTED_CHARS, 'this body formats to more than the fixed limit: ' + r.text.length);
+  const deep = formatJson('['.repeat(6000) + ']'.repeat(6000));
+  assert.deepStrictEqual([deep.ok, deep.tooLarge], [false, true]);
+  assert.strictEqual(formatJson('{"a":').tooLarge, undefined); // invalid JSON is not "too large"
+  assert.strictEqual(formatJson('[1]', 2).text, '[\n21\n]'); // an indent that is not a string is used as text, as before
+});
