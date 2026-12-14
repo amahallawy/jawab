@@ -8,6 +8,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **History keeps saving when it holds a lot of non-ASCII text.** The
+  history is trimmed to 15 MB, but that was counted in characters, while
+  the file limit of 20 MB is in bytes. Arabic, Chinese or emoji text takes
+  two to four bytes a character, so about 300 large requests in such text
+  passed the first check and failed the second: every save failed with
+  "Document too large" and no new history was written. Both limits are
+  now counted in bytes, so the oldest entries are dropped and saving
+  carries on. (#42)
 - **A data file that another program is still saving is no longer treated
   as corrupt.** When a tool or an editor wrote `collections.json`,
   `environments.json` or `history.json` and Jawab read it half-way, the
