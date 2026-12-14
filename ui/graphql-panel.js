@@ -89,7 +89,7 @@ var GqlUI = (function () {
   function drill(name) { ui.path.push(name); ui.search = ''; if (els.search) els.search.value = ''; renderCrumbs(); renderList(); }
 
   function typeNode(s, str, named) {
-    var t = named && s.types[named], i = str.indexOf(named);
+    var t = schemaType(s, named), i = str.indexOf(named);
     if (!t || t.kind === 'SCALAR' || i < 0) return h('span', { class: 'gql-type', text: str });
     return h('span', { class: 'gql-type' }, str.slice(0, i),
       h('button', { class: 'gql-tlink', text: named, title: 'Open ' + named, onclick: function () { drill(named); } }), str.slice(i + named.length));
@@ -136,7 +136,7 @@ var GqlUI = (function () {
       if (!shown) els.list.appendChild(h('div', { class: 'empty-note', text: q ? 'No matching root fields.' : 'This schema has no root fields.' }));
       return;
     }
-    var name = ui.path[ui.path.length - 1], t = s.types[name];
+    var name = ui.path[ui.path.length - 1], t = schemaType(s, name);
     if (!t) { els.list.appendChild(h('div', { class: 'empty-note', text: 'Type ' + name + ' is not in this schema.' })); return; }
     els.list.appendChild(h('div', { class: 'gql-head', text: t.name + ' · ' + t.kind.toLowerCase().replace('_', ' ') }));
     if (t.description) els.list.appendChild(h('div', { class: 'gql-desc muted', text: t.description }));
@@ -175,7 +175,7 @@ var GqlUI = (function () {
     els.explorer.appendChild(els.crumbs);
     els.explorer.appendChild(els.list);
     var s = schema();
-    ui.path = ui.path.filter(function (n) { return !!s.types[n]; });
+    ui.path = ui.path.filter(function (n) { return !!schemaType(s, n); });
     renderCrumbs(); renderList();
   }
 

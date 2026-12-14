@@ -109,7 +109,7 @@ var App = {
     if (ws.schemas && typeof ws.schemas === 'object' && !Array.isArray(ws.schemas)) {
       Object.keys(ws.schemas).forEach(function (k) {
         var e = ws.schemas[k];
-        if (e && typeof e.fetchedAt === 'number' && e.schema && typeof e.schema.queryType === 'string' && e.schema.types && typeof e.schema.types === 'object') sch[k] = e;
+        if (e && typeof e.fetchedAt === 'number' && isUsableSchema(e.schema)) sch[k] = e; // anything else is dropped: the explorer would fail on it at every start
       });
     }
     App.schemas = pruneSchemas(sch, SCHEMA_CAP, SCHEMA_MAX_BYTES);
