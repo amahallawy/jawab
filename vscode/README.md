@@ -30,5 +30,7 @@ then list and edit your collections and environments and send requests.
 Run **Jawab: Send Feedback**, or open an issue at <https://github.com/amahallawy/jawab/issues>. Jawab collects no usage
 data.
 
+Website: <https://amahallawy.github.io/jawab/> (Arabic: <https://amahallawy.github.io/jawab/ar/>).
+
 Jawab is open source (MIT). There is also a Windows desktop app that shares the same data:
 <https://github.com/amahallawy/jawab>.

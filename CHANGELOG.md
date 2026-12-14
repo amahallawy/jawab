@@ -16,6 +16,11 @@ All notable changes to Jawab are recorded here. The format follows
   `site/` and is not part of the
   installer or the extension (AgDR-0009). (#55)
 
+### Changed
+
+- The README, the extension's Marketplace page and its "Homepage" link now
+  point to the landing page, <https://amahallawy.github.io/jawab/>. (#60)
+
 ### Fixed
 
 - **A small response can no longer freeze the window in the Pretty view.** JSON

@@ -12,6 +12,8 @@
 
 <img src="assets/brand/jawab-logo.png" alt="Jawab logo" width="360">
 
+**Website:** <https://amahallawy.github.io/jawab/> · **بالعربي:** <https://amahallawy.github.io/jawab/ar/>
+
 Jawab is Arabic for "answer". It is a small Postman-style tool for sending
 HTTP and GraphQL requests, and it comes in three forms that share one set of
 collections, environments and history:
