@@ -70,6 +70,38 @@ Design: `docs/superpowers/specs/2026-12-14-landing-page-design.md`.
   download and the version a plain number, or the button keeps its link to
   the releases page.
 
+## Amendment, 2026-12-14: comparison, questions and search
+
+The owner asked for a comparison with Postman and one alternative, and for
+the page to be easier for search engines and AI assistants to read.
+
+- **A comparison table: Jawab, Postman, Bruno.** Bruno is the second product
+  because it is the best-known open-source, offline alternative. Every cell
+  about Postman or Bruno comes from that product's own pages, read on
+  2026-12-14; the section carries that date and links to the sources. A claim
+  those pages do not support is written as "Not documented" or left out. The
+  table includes the rows where Jawab is weaker (no Postman import, no test
+  scripts, no team sharing, Windows only). Names appear as text, no logos, with
+  a line saying Jawab is not affiliated.
+- **The table goes stale.** Prices and plans change. The section says so and
+  asks readers to report mistakes; a release that touches the page should
+  re-check it. The test fails if the date or the sources are removed, not if
+  the facts age.
+- **Questions and answers**, in both languages, written as plain text so the
+  same words can be declared as structured data.
+- **Structured data** (one JSON-LD block per page: the software, the film, the
+  questions). The test fails if the declared questions differ from the ones
+  shown, or if it names a file the site does not have.
+- **`sitemap.xml` and `llms.txt`** in `site/`. There is no `robots.txt`: a site
+  under `github.io/jawab/` cannot have its own, so the sitemap has to be
+  submitted to a search console by hand.
+- **Screenshots are WebP**, about a third of the PNG size.
+
+Not done here: icons. The owner chose Flaticon icons with the credit its free
+licence requires. Flaticon's terms forbid obtaining its content with automated
+tools, so the owner downloads them; they are added in a later commit with the
+credit lines and a note that they are not under this repository's MIT licence.
+
 ## Consequences
 
 - **The owner switches Pages on once**, with "GitHub Actions" as the source.

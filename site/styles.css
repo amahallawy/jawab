@@ -434,6 +434,89 @@ video {
   font-weight: 600;
 }
 
+/* Comparison */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.table-wrap {
+  margin-block: 2rem 1.5rem;
+  overflow-x: auto;
+  border: 1px solid rgb(43 58 120 / 12%);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+:lang(ar) table {
+  line-height: 1.8;
+}
+
+th,
+td {
+  padding: 0.8rem 1rem;
+  border-block-end: 1px solid rgb(43 58 120 / 10%);
+  text-align: start;
+  vertical-align: top;
+}
+
+tbody tr:last-child :is(th, td) {
+  border-block-end: 0;
+}
+
+thead th {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+tbody th {
+  width: 22%;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* The Jawab column is the one the page is about. */
+:is(th, td):nth-child(2) {
+  background: rgb(108 99 208 / 8%);
+  font-weight: 500;
+}
+
+.grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sources {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+/* Questions */
+.faq {
+  max-width: 48rem;
+  margin-block-start: 1.5rem;
+}
+
+.faq h3 {
+  margin-block-start: 1.8rem;
+}
+
+.faq p {
+  margin-block-start: 0.4rem;
+  color: var(--muted);
+}
+
 /* Install */
 .cols {
   display: grid;
@@ -483,6 +566,7 @@ footer ul {
   .cards,
   .split,
   .grid,
+  .grid.three,
   .cols {
     grid-template-columns: minmax(0, 1fr);
   }

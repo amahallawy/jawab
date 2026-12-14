@@ -8,7 +8,7 @@ const { pickSetupAsset } = require('../site/site.js');
 const SITE = path.join(__dirname, '..', 'site');
 const PAGES = { en: path.join(SITE, 'index.html'), ar: path.join(SITE, 'ar', 'index.html') };
 const html = Object.fromEntries(Object.entries(PAGES).map(([k, f]) => [k, fs.readFileSync(f, 'utf8')]));
-const SECTIONS = ['top', 'film', 'ways', 'features', 'safety', 'install', 'footer'];
+const SECTIONS = ['top', 'film', 'ways', 'features', 'compare', 'safety', 'install', 'faq', 'footer'];
 const RELEASES = 'https://github.com/amahallawy/jawab/releases/latest';
 const MARKETPLACE = 'https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab';
 
@@ -53,7 +53,7 @@ test('every local href, src and poster points at a file that exists', () => {
 });
 
 test('no file on the site carries the old name', () => {
-  for (const f of walk(SITE).filter((f) => /\.(html|css|js|svg|txt)$/.test(f))) {
+  for (const f of walk(SITE).filter((f) => /\.(html|css|js|svg|txt|xml)$/.test(f))) {
     assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /api[ -]?tester/i, path.relative(SITE, f));
   }
 });
@@ -118,6 +118,72 @@ test('every image has alt text', () => {
       else assert.ok((attr(t, 'alt') || '').trim().length > 0, k + ': ' + t);
     }
   }
+});
+
+/** The page's structured data (the one JSON-LD block), as a list of things by type. */
+const structured = (src) => {
+  const blocks = [...src.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.strictEqual(blocks.length, 1);
+  return JSON.parse(blocks[0][1])['@graph'];
+};
+const PAGE_URL = { en: 'https://amahallawy.github.io/jawab/', ar: 'https://amahallawy.github.io/jawab/ar/' };
+
+test('structured data describes the software, the film and the questions', () => {
+  for (const k of ['en', 'ar']) {
+    const graph = structured(html[k]);
+    assert.deepStrictEqual(graph.map((g) => g['@type']), ['SoftwareApplication', 'VideoObject', 'FAQPage'], k);
+    const app = graph[0];
+    assert.strictEqual(app.url, PAGE_URL[k]);
+    assert.strictEqual(app.offers.price, '0');
+    assert.strictEqual(app.operatingSystem, 'Windows');
+    // Every address in it that points at this site must be a file the site has.
+    for (const url of JSON.stringify(graph).match(/https:\/\/amahallawy\.github\.io\/jawab\/[^"]*/g)) {
+      const rel = url.slice(PAGE_URL.en.length).split('#')[0];
+      const target = path.join(SITE, rel === '' || rel.endsWith('/') ? rel + 'index.html' : rel);
+      assert.ok(fs.existsSync(target), k + ': ' + url + ' is missing');
+    }
+  }
+});
+
+test('the questions in the structured data are the ones on the page, word for word', () => {
+  for (const k of ['en', 'ar']) {
+    const section = /<section id="faq">([\s\S]*?)<\/section>/.exec(html[k])[1];
+    const shown = [...section.matchAll(/<h3>([^<]+)<\/h3>\s*<p>([^<]+)<\/p>/g)].map((m) => [m[1], m[2]]);
+    assert.ok(shown.length >= 5, k);
+    assert.strictEqual((section.match(/<h3>/g) || []).length, shown.length, k + ': an answer holds markup, so it cannot be compared');
+    const declared = structured(html[k])[2].mainEntity.map((q) => [q.name, q.acceptedAnswer.text]);
+    assert.deepStrictEqual(declared, shown, k);
+  }
+});
+
+test('the comparison says when it was checked and names its sources', () => {
+  for (const k of ['en', 'ar']) {
+    const section = /<section id="compare">([\s\S]*?)<\/section>/.exec(html[k])[1];
+    assert.match(section, /14 (December|ديسمبر) 2026/, k);
+    for (const host of ['postman.com', 'usebruno.com']) assert.ok(section.includes(host), k + ': no source on ' + host);
+    assert.strictEqual((section.match(/<tr>/g) || []).length, 14, k + ': header row plus 13 rows');
+    assert.strictEqual((section.match(/<t[dh]\b/g) || []).length, 14 * 4, k + ': every row has four cells');
+  }
+});
+
+test('titles and descriptions fit what search results show', () => {
+  for (const k of ['en', 'ar']) {
+    const title = /<title>([^<]+)<\/title>/.exec(html[k])[1];
+    const description = attr(tags(html[k], 'meta').find((t) => attr(t, 'name') === 'description'), 'content');
+    assert.ok(title.length >= 30 && title.length <= 70, k + ': title is ' + title.length + ' characters');
+    assert.ok(description.length >= 100 && description.length <= 160, k + ': description is ' + description.length + ' characters');
+    assert.ok(tags(html[k], 'link').some((t) => attr(t, 'rel') === 'canonical' && attr(t, 'href') === PAGE_URL[k]), k);
+    assert.ok(tags(html[k], 'link').some((t) => attr(t, 'hreflang') === 'x-default' && attr(t, 'href') === PAGE_URL.en), k);
+    assert.strictEqual(tags(html[k], 'h1').length, 1, k + ': one h1');
+  }
+});
+
+test('the sitemap and llms.txt list both pages', () => {
+  const sitemap = fs.readFileSync(path.join(SITE, 'sitemap.xml'), 'utf8');
+  assert.deepStrictEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), [PAGE_URL.en, PAGE_URL.ar]);
+  const llms = fs.readFileSync(path.join(SITE, 'llms.txt'), 'utf8');
+  assert.match(llms, /^# Jawab\n/);
+  for (const url of Object.values(PAGE_URL)) assert.ok(llms.includes('(' + url + ')'), url);
 });
 
 const asset = (name, url) => ({ name, browser_download_url: url });

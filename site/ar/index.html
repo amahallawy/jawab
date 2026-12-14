@@ -9,6 +9,7 @@
   <link rel="canonical" href="https://amahallawy.github.io/jawab/ar/">
   <link rel="alternate" hreflang="en" href="https://amahallawy.github.io/jawab/">
   <link rel="alternate" hreflang="ar" href="https://amahallawy.github.io/jawab/ar/">
+  <link rel="alternate" hreflang="x-default" href="https://amahallawy.github.io/jawab/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="جواب: ابعت request وشوف الرد على طول">
   <meta property="og:description" content="أداة مجانية ومفتوحة المصدر لتجربة الـ API، على ويندوز و VS Code ومع الـ AI.">
@@ -20,6 +21,71 @@
   <link rel="icon" href="../brand/favicon.png" type="image/png">
   <link rel="stylesheet" href="../styles.css">
   <script src="../site.js" defer></script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://amahallawy.github.io/jawab/#software",
+      "name": "جواب",
+      "alternateName": "Jawab",
+      "description": "جواب أداة مجانية ومفتوحة المصدر تبعت بيها HTTP و GraphQL requests. موجود كبرنامج على ويندوز، وإضافة لـ VS Code، و MCP server للـ AI، والتلاتة بيشتغلوا على نفس الـ collections والـ environments والـ history.",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "API client",
+      "operatingSystem": "Windows",
+      "url": "https://amahallawy.github.io/jawab/ar/",
+      "downloadUrl": "https://github.com/amahallawy/jawab/releases/latest",
+      "installUrl": "https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab",
+      "codeRepository": "https://github.com/amahallawy/jawab",
+      "license": "https://github.com/amahallawy/jawab/blob/main/LICENSE",
+      "isAccessibleForFree": true,
+      "inLanguage": ["en", "ar"],
+      "image": "https://amahallawy.github.io/jawab/media/social.png",
+      "screenshot": "https://amahallawy.github.io/jawab/media/desktop.webp",
+      "featureList": [
+        "HTTP و GraphQL requests",
+        "Collections و environments ومتغيّرات بتتنقل من request للي بعده",
+        "Auth: Basic و Bearer و API key و OAuth2",
+        "استيراد وتصدير cURL",
+        "إضافة VS Code",
+        "MCP server للـ AI بقايمة سماح للمواقع وإخفاء للأسرار"
+      ],
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "Ahmed Mahallawy", "url": "https://github.com/amahallawy" },
+      "sameAs": [
+        "https://github.com/amahallawy/jawab",
+        "https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab"
+      ]
+    },
+    {
+      "@type": "VideoObject",
+      "name": "فيديو إعلان جواب",
+      "description": "32 ثانية تعرّفك جواب بيعمل إيه: تبعت request وتشوف الرد، تبدّل الـ environment، GraphQL، نفس الشغل في البرنامج وفي VS Code، والـ AI شغّال عن طريق الـ MCP server.",
+      "thumbnailUrl": "https://amahallawy.github.io/jawab/media/poster.jpg",
+      "contentUrl": "https://amahallawy.github.io/jawab/media/jawab-announcement.mp4",
+      "uploadDate": "2026-12-14",
+      "duration": "PT32S",
+      "inLanguage": "ar"
+    },
+    {
+      "@type": "FAQPage",
+      "inLanguage": "ar",
+      "mainEntity": [
+        { "@type": "Question", "name": "يعني إيه جواب؟", "acceptedAnswer": { "@type": "Answer", "text": "جواب أداة مجانية ومفتوحة المصدر تبعت بيها HTTP و GraphQL requests. موجود كبرنامج على ويندوز، وإضافة لـ VS Code، و MCP server للـ AI، والتلاتة بيشتغلوا على نفس الـ collections والـ environments والـ history. والاسم معناه الرد على السؤال." } },
+        { "@type": "Question", "name": "جواب مجاني؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. جواب مجاني ومفتوح المصدر برخصة MIT. مفيش خطة مدفوعة ومفيش حساب." } },
+        { "@type": "Question", "name": "محتاج حساب؟ وبياناتي بتتحفظ فين؟", "acceptedAnswer": { "@type": "Answer", "text": "مش محتاج حساب. الـ collections والـ environments والـ history ملفات على جهازك. جواب مبيبعتش حاجة لأي مكان غير الـ requests اللي إنت بتبعتها؛ والبرنامج المتثبّت بيسأل GitHub لو فيه إصدار جديد، وتقدر تقفل ده." } },
+        { "@type": "Question", "name": "أقدر أستورد الـ collections بتاعتي من Postman؟", "acceptedAnswer": { "@type": "Answer", "text": "لسه. جواب بيستورد ويصدّر أوامر cURL، فتقدر تنقل الـ requests واحد واحد. استيراد Postman collection كاملة مش مدعوم دلوقتي." } },
+        { "@type": "Question", "name": "جواب بيشتغل على macOS أو Linux؟", "acceptedAnswer": { "@type": "Answer", "text": "البرنامج لويندوز بس. إضافة VS Code بتشتغل في أي مكان VS Code بيشتغل فيه." } },
+        { "@type": "Question", "name": "جواب بيشتغل مع Claude Code و Cursor وباقي أدوات الـ AI؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. جواب فيه MCP server بيشتغل مع Claude Code و Claude Desktop و Cursor و VS Code. الـ AI يقدر يبعت requests، ويشغّل الـ requests المحفوظة، ويرتّب الـ collections." } },
+        { "@type": "Question", "name": "أمان إني أسيب الـ AI يستخدم جواب؟", "acceptedAnswer": { "@type": "Answer", "text": "جواب بيحدّد اللي الـ AI يقدر يعمله. مبيبعتش غير للمواقع اللي في قايمة السماح بتاعتك، والقايمة بتبدأ بجهازك إنت بس. الـ tokens والباسوردات والمتغيّرات السرّية المحفوظة بتتخفى قبل ما يشوفها، ومفيش ملف بيترفع من جهازك غير لو الفولدر بتاعه مسموح. ونموذج الأمان الكامل موجود في مستندات الـ MCP بتاعة المشروع." } },
+        { "@type": "Question", "name": "جواب بيفرق إيه عن Postman؟", "acceptedAnswer": { "@type": "Answer", "text": "جواب أصغر بكتير. مش محتاج حساب، وبياناتك على جهازك، ومفيش خطة مدفوعة، بس مفيهوش team workspaces ولا mock servers ولا test scripts. Postman هو المنصة الأكبر للفرق." } },
+        { "@type": "Question", "name": "ليه ويندوز بيحذّرني من ملف التثبيت؟", "acceptedAnswer": { "@type": "Answer", "text": "ملف التثبيت لسه مش موقّع رقميًا، فـ Windows SmartScreen بيطلّع تحذير أول مرة. اختار “More info” وبعدين “Run anyway”. ولو Smart App Control شغّال على جهازك، ويندوز بيمنع البرامج غير الموقّعة، فاستخدم إضافة VS Code." } }
+      ]
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <div class="stage" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -55,13 +121,13 @@
       <p class="lead">البرنامج، وإضافة VS Code، والـ MCP server بيشتغلوا على نفس الـ collections والـ environments والـ history.</p>
       <div class="cards">
         <article class="card">
-          <div class="window"><img src="../media/desktop.png" alt="برنامج جواب: الـ collections على الشمال، و GET request والرد بتاعه 200 OK على اليمين" width="2560" height="1600" loading="lazy"></div>
+          <div class="window"><img src="../media/desktop.webp" alt="برنامج جواب: الـ collections على الشمال، و GET request والرد بتاعه 200 OK على اليمين" width="2560" height="1600" loading="lazy"></div>
           <h3>برنامج على ويندوز</h3>
           <p>برنامج تبني فيه الـ requests، تحفظها في collections، وتقرا الرد. بيتثبّت لحسابك إنت بس، من غير صلاحيات admin.</p>
           <a class="more" href="#install">نزّل البرنامج</a>
         </article>
         <article class="card">
-          <div class="window"><img src="../media/vscode.png" alt="جواب جوا VS Code: الـ collections في الشريط الجانبي، والـ request والرد في تاب" width="2407" height="1532" loading="lazy"></div>
+          <div class="window"><img src="../media/vscode.webp" alt="جواب جوا VS Code: الـ collections في الشريط الجانبي، والـ request والرد في تاب" width="2407" height="1532" loading="lazy"></div>
           <h3>إضافة VS Code</h3>
           <p>الـ collections في الشريط الجانبي، وكل request في تاب لوحده، وماشية مع الـ theme بتاعك. بتشتغل في أي مكان VS Code بيشتغل فيه.</p>
           <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">افتحها في الـ Marketplace</a>
@@ -90,7 +156,41 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
           <li>GraphQL، وبيجيب الـ schema كمان</li>
         </ul>
       </div>
-      <div class="window"><img src="../media/graphql.png" alt="GraphQL query في جواب والرد بتاعه JSON" width="2560" height="1600" loading="lazy"></div>
+      <div class="window"><img src="../media/graphql.webp" alt="GraphQL query في جواب والرد بتاعه JSON" width="2560" height="1600" loading="lazy"></div>
+    </section>
+
+    <section id="compare">
+      <h2 id="compare-title">جواب و Postman و Bruno</h2>
+      <p class="lead">جواب أصغر واحد في التلاتة. مناسب ليك لو عايز أداة API مجانية من غير حساب، وبياناتك على جهازك، والـ AI مبيوصلش غير للمواقع اللي إنت سامح بيها.</p>
+      <div class="table-wrap" role="region" aria-labelledby="compare-title" tabindex="0">
+        <table>
+          <caption class="sr">مقارنة جواب بـ Postman و Bruno، اتراجعت يوم 14 ديسمبر 2026</caption>
+          <thead>
+            <tr><td></td><th scope="col">جواب</th><th scope="col">Postman</th><th scope="col">Bruno</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">الحساب</th><td>مش محتاج</td><td>لازم حساب عشان الـ collections والـ environments. من غير تسجيل دخول تقدر تبعت requests وتشوف الـ history بس.</td><td>مش محتاج</td></tr>
+            <tr><th scope="row">بياناتك فين</th><td>ملفات على جهازك</td><td>في Postman workspace لو مسجّل دخول. وعلى جهازك بس في النسخة اللي من غير تسجيل.</td><td>ملفات في فولدر على جهازك</td></tr>
+            <tr><th scope="row">السعر</th><td>مجاني. مفيش خطة مدفوعة.</td><td>مجاني لمستخدم واحد. الخطط المدفوعة من 9 دولار في الشهر، بالدفع السنوي.</td><td>نسخة مفتوحة المصدر مجانية. النسخ المدفوعة من 6 دولار للمستخدم في الشهر، بالدفع السنوي.</td></tr>
+            <tr><th scope="row">مفتوح المصدر</th><td>أيوه، MIT</td><td>لأ</td><td>أيوه، MIT. وفيه مزايا مدفوعة.</td></tr>
+            <tr><th scope="row">برنامج سطح المكتب</th><td>ويندوز</td><td>ويندوز و macOS و Linux</td><td>ويندوز و macOS و Linux</td></tr>
+            <tr><th scope="row">إضافة VS Code</th><td>أيوه</td><td>أيوه</td><td>أيوه</td></tr>
+            <tr><th scope="row">MCP server للـ AI</th><td>أيوه، جوا البرنامج</td><td>أيوه</td><td>أيوه، باكدج لوحده</td></tr>
+            <tr><th scope="row">الـ AI مبيوصلش غير للمواقع المسموحة</th><td>أيوه، بقايمة سماح</td><td>مش مذكور في مستنداتهم</td><td>مش مذكور في مستنداتهم</td></tr>
+            <tr><th scope="row">الأسرار مخفية عن الـ AI</th><td>أيوه، بتتخفى</td><td>عندهم Local Vault و Secret Scanner</td><td>أيوه، بتتخفى</td></tr>
+            <tr><th scope="row">GraphQL</th><td>أيوه</td><td>أيوه</td><td>أيوه</td></tr>
+            <tr><th scope="row">Test scripts</th><td>لأ</td><td>أيوه</td><td>أيوه</td></tr>
+            <tr><th scope="row">استيراد Postman collections</th><td>لسه. استيراد cURL بس.</td><td>الصيغة بتاعته</td><td>أيوه</td></tr>
+            <tr><th scope="row">مشاركة مع فريق</th><td>لأ</td><td>أيوه، في الخطط المدفوعة</td><td>عن طريق Git. وفيه مزايا Git مدفوعة.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="grid three">
+        <li><strong>اختار جواب لو</strong> شغّال على ويندوز أو جوا VS Code، وعايز حاجة صغيرة ومجانية، وعايز الـ AI مبيوصلش غير للمواقع اللي إنت سامح بيها.</li>
+        <li><strong>اختار Postman لو</strong> محتاج team workspaces و mock servers و test scripts في منصة واحدة.</li>
+        <li><strong>اختار Bruno لو</strong> عايز الـ collections ملفات في Git، و scripting، وبرنامج على macOS أو Linux.</li>
+      </ul>
+      <p class="sources">اتراجعت يوم 14 ديسمبر 2026 من صفحات كل منتج: Postman <a href="https://www.postman.com/pricing/">الأسعار</a>، <a href="https://learning.postman.com/docs/billing/about-plans">الخطط</a>، <a href="https://learning.postman.com/docs/getting-started/basics/using-api-client/">النسخة اللي من غير تسجيل</a> و<a href="https://www.postman.com/product/mcp-server/">MCP server</a>؛ Bruno <a href="https://www.usebruno.com/pricing">الأسعار</a>، <a href="https://github.com/usebruno/bruno">الريبو</a> و<a href="https://docs.usebruno.com/ai/mcp/overview">MCP server</a>. المنتجات بتتغيّر، فراجع صفحاتهم لتفاصيل النهارده. Postman و Bruno علامات تجارية لأصحابها، وجواب ملوش علاقة بأي واحد فيهم. لقيت غلطة؟ <a href="https://github.com/amahallawy/jawab/issues">قولّنا</a>.</p>
     </section>
 
     <section id="safety">
@@ -126,6 +226,30 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
           </ol>
           <p class="note">وكل إصدار معاه الإضافة كملف <code dir="ltr">.vsix</code> لو حابب تثبّتها بإيدك.</p>
         </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2>أسئلة وأجوبة</h2>
+      <div class="faq">
+        <h3>يعني إيه جواب؟</h3>
+        <p>جواب أداة مجانية ومفتوحة المصدر تبعت بيها HTTP و GraphQL requests. موجود كبرنامج على ويندوز، وإضافة لـ VS Code، و MCP server للـ AI، والتلاتة بيشتغلوا على نفس الـ collections والـ environments والـ history. والاسم معناه الرد على السؤال.</p>
+        <h3>جواب مجاني؟</h3>
+        <p>أيوه. جواب مجاني ومفتوح المصدر برخصة MIT. مفيش خطة مدفوعة ومفيش حساب.</p>
+        <h3>محتاج حساب؟ وبياناتي بتتحفظ فين؟</h3>
+        <p>مش محتاج حساب. الـ collections والـ environments والـ history ملفات على جهازك. جواب مبيبعتش حاجة لأي مكان غير الـ requests اللي إنت بتبعتها؛ والبرنامج المتثبّت بيسأل GitHub لو فيه إصدار جديد، وتقدر تقفل ده.</p>
+        <h3>أقدر أستورد الـ collections بتاعتي من Postman؟</h3>
+        <p>لسه. جواب بيستورد ويصدّر أوامر cURL، فتقدر تنقل الـ requests واحد واحد. استيراد Postman collection كاملة مش مدعوم دلوقتي.</p>
+        <h3>جواب بيشتغل على macOS أو Linux؟</h3>
+        <p>البرنامج لويندوز بس. إضافة VS Code بتشتغل في أي مكان VS Code بيشتغل فيه.</p>
+        <h3>جواب بيشتغل مع Claude Code و Cursor وباقي أدوات الـ AI؟</h3>
+        <p>أيوه. جواب فيه MCP server بيشتغل مع Claude Code و Claude Desktop و Cursor و VS Code. الـ AI يقدر يبعت requests، ويشغّل الـ requests المحفوظة، ويرتّب الـ collections.</p>
+        <h3>أمان إني أسيب الـ AI يستخدم جواب؟</h3>
+        <p>جواب بيحدّد اللي الـ AI يقدر يعمله. مبيبعتش غير للمواقع اللي في قايمة السماح بتاعتك، والقايمة بتبدأ بجهازك إنت بس. الـ tokens والباسوردات والمتغيّرات السرّية المحفوظة بتتخفى قبل ما يشوفها، ومفيش ملف بيترفع من جهازك غير لو الفولدر بتاعه مسموح. ونموذج الأمان الكامل موجود في مستندات الـ MCP بتاعة المشروع.</p>
+        <h3>جواب بيفرق إيه عن Postman؟</h3>
+        <p>جواب أصغر بكتير. مش محتاج حساب، وبياناتك على جهازك، ومفيش خطة مدفوعة، بس مفيهوش team workspaces ولا mock servers ولا test scripts. Postman هو المنصة الأكبر للفرق.</p>
+        <h3>ليه ويندوز بيحذّرني من ملف التثبيت؟</h3>
+        <p>ملف التثبيت لسه مش موقّع رقميًا، فـ Windows SmartScreen بيطلّع تحذير أول مرة. اختار “More info” وبعدين “Run anyway”. ولو Smart App Control شغّال على جهازك، ويندوز بيمنع البرامج غير الموقّعة، فاستخدم إضافة VS Code.</p>
       </div>
     </section>
   </main>
