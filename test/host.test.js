@@ -17,7 +17,7 @@ function hostIn(dir, over) { return createHost(Object.assign({ dataDir: dir, dia
 
 test('validateSpec keeps only the known fields and refuses bad input', () => {
   const clean = validateSpec(spec({ extra: 'dropped' }));
-  assert.deepStrictEqual(Object.keys(clean).sort(), ['body', 'followRedirects', 'headers', 'method', 'timeoutMs', 'url']);
+  assert.deepStrictEqual(Object.keys(clean).sort(), ['authHeaders', 'body', 'followRedirects', 'headers', 'method', 'timeoutMs', 'url']);
   assert.throws(() => validateSpec(spec({ method: 'TRACE' })), /method not allowed/);
   assert.throws(() => validateSpec(spec({ url: 'file:///c:/secret.txt' })), /only http and https/);
   assert.throws(() => validateSpec(spec({ url: 'not a url' })), /URL is not valid/);

@@ -72,7 +72,8 @@ hosts, and no local file leaves the machine.
   the last characters a secret could occupy are withheld too (`truncatedNote`).
 - **Requests the agent sends.** `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`,
   `Keep-Alive` and `Proxy-*` headers are refused; a header value with a line break is refused (the value is never echoed).
-  On a cross-origin redirect every secret-named header is dropped, not only `Authorization` / `Cookie`.
+  On a cross-origin redirect every secret-named header is dropped, not only `Authorization` / `Cookie`, and so is the header the
+  request's auth setting adds (an API-key header, whatever its name).
 - **File uploads.** A form-data `file` field is allowed only inside `allowFileUploadDirs`; every refusal (missing, outside,
   relative, directory) is the same generic message, with detail on stderr only. The file is read from one handle opened after
   the check, and its identity is re-checked.
