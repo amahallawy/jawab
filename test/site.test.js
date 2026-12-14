@@ -182,7 +182,7 @@ test('the sitemap and llms.txt list both pages', () => {
   const sitemap = fs.readFileSync(path.join(SITE, 'sitemap.xml'), 'utf8');
   assert.deepStrictEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), [PAGE_URL.en, PAGE_URL.ar]);
   const llms = fs.readFileSync(path.join(SITE, 'llms.txt'), 'utf8');
-  assert.match(llms, /^# Jawab\n/);
+  assert.match(llms, /^# Jawab\r?\n/); // a Windows checkout may hold CRLF
   for (const url of Object.values(PAGE_URL)) assert.ok(llms.includes('(' + url + ')'), url);
 });
 
