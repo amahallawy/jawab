@@ -139,3 +139,22 @@ test('a stale lock from a crashed writer is broken; a fresh lock is waited for',
   await s.write('history', { entries: [] }, { expectedRev: rev2 });
   assert.ok(Date.now() - t0 >= 100, 'waited for the other writer');
 });
+
+/* Issue 40: a data file an editor saved as "UTF-8 with BOM" is still a data file. */
+test('a data file that starts with a byte order mark is read, not renamed as corrupt', async () => {
+  const dir = tmp(), s = createStore(dir);
+  const file = path.join(dir, 'collections.json');
+  const text = '﻿' + JSON.stringify({ collections: [{ name: 'Kept' }] });
+  fs.writeFileSync(file, text, 'utf8');
+  const r = await s.readWithRev('collections');
+  assert.deepStrictEqual(r.data, { collections: [{ name: 'Kept' }] });
+  assert.strictEqual(r.rev, revOfText(text)); // the rev is of the file as it is on disk, so a guarded write still matches
+  assert.deepStrictEqual(fs.readdirSync(dir).filter((n) => n.includes('corrupt')), []);
+  await s.write('collections', { collections: [] }, { expectedRev: r.rev });
+  assert.deepStrictEqual(await s.read('collections'), { collections: [] });
+  assert.notStrictEqual(fs.readFileSync(file, 'utf8').charCodeAt(0), 0xfeff); // written back without the mark
+  // Still corrupt: a mark followed by something that is not a JSON object.
+  fs.writeFileSync(file, '﻿﻿{}', 'utf8');
+  assert.deepStrictEqual(await s.readWithRev('collections'), { data: null, rev: null });
+  assert.strictEqual(fs.readdirSync(dir).filter((n) => n.includes('corrupt')).length, 1);
+});

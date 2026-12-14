@@ -150,3 +150,13 @@ test('fileSettings: on unless the file says off, and it keeps other keys', () =>
   fs.writeFileSync(file, '[1,2]');
   assert.strictEqual(s.get(), true, 'a file that is not an object means on');
 });
+
+/* Issue 40: the update switch file saved as "UTF-8 with BOM" is still read. */
+test('fileSettings: a byte order mark does not turn "off" back on', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-upd-bom-')), 'settings.json');
+  fs.writeFileSync(file, '﻿{"checkForUpdates": false, "other": 1}', 'utf8');
+  const s = fileSettings(file);
+  assert.strictEqual(s.get(), false);
+  s.set(true);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { checkForUpdates: true, other: 1 }); // other keys kept
+});

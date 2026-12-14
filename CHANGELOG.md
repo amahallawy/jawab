@@ -8,6 +8,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Files saved as "UTF-8 with BOM" are read normally.** Some editors put
+  an invisible byte order mark at the start of a file. With it, importing
+  a collection failed with "is not valid JSON". A data file
+  (`collections.json`, `environments.json`, `history.json`) edited that way
+  was renamed to `.corrupt-...` on the next start, and the app carried on
+  as if it were empty. The "check for updates automatically" setting read
+  as on when it was off, and the MCP server refused to start on its config
+  file. The mark is now ignored in all four places. (#40)
 - **Copy as cURL now exports form fields whose names need encoding
   correctly.** For an x-www-form-urlencoded body, a field named `k=1` with
   the value `z` was exported in a way that cURL sends as the field `k` with
