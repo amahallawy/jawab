@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-14
+
 ### Security
 
 - **Redirects to another site no longer carry your credential headers in the
