@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>جواب: أداة صغيرة تكلّم بيها أي API، على ويندوز و VS Code ومع الـ AI</title>
+  <meta name="description" content="جواب أداة مجانية ومفتوحة المصدر لتجربة الـ API، HTTP و GraphQL. برنامج على ويندوز، أو جوا VS Code، أو مع الـ AI عن طريق MCP، وشغلك هو هو في التلاتة.">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://amahallawy.github.io/jawab/ar/">
+  <link rel="alternate" hreflang="en" href="https://amahallawy.github.io/jawab/">
+  <link rel="alternate" hreflang="ar" href="https://amahallawy.github.io/jawab/ar/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="جواب: ابعت request وشوف الرد على طول">
+  <meta property="og:description" content="أداة مجانية ومفتوحة المصدر لتجربة الـ API، على ويندوز و VS Code ومع الـ AI.">
+  <meta property="og:url" content="https://amahallawy.github.io/jawab/ar/">
+  <meta property="og:image" content="https://amahallawy.github.io/jawab/media/social.png">
+  <meta property="og:locale" content="ar">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../brand/favicon.png" type="image/png">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../site.js" defer></script>
+</head>
+<body>
+  <div class="stage" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header id="top">
+    <nav aria-label="الموقع">
+      <a class="brand" href="./"><img src="../brand/jawab-logo.svg" alt="جواب" width="906" height="324"></a>
+      <a class="nav-link" href="../" lang="en" hreflang="en">English</a>
+      <a class="nav-link" href="https://github.com/amahallawy/jawab">GitHub</a>
+    </nav>
+    <div class="hero">
+      <h1>ابعت request وشوف الرد على طول</h1>
+      <p class="lead">جواب أداة صغيرة ومجانية تكلّم بيها أي API، HTTP أو GraphQL. تفتحها برنامج على ويندوز، أو جوا VS Code، أو تسيب الـ AI يشتغل عليها، وشغلك هو هو في التلاتة.</p>
+      <p class="actions">
+        <a id="download" class="btn primary" href="https://github.com/amahallawy/jawab/releases/latest">نزّل نسخة ويندوز <span id="download-version"></span></a>
+        <a class="btn" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">ثبّت في VS Code</a>
+      </p>
+      <p class="fine">مجاني ومفتوح المصدر (MIT). من غير حساب، ومبيجمعش أي بيانات استخدام.</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="film" aria-label="الفيديو">
+      <video controls preload="none" playsinline poster="../media/poster.jpg" width="1920" height="1080">
+        <source src="../media/jawab-announcement.mp4" type="video/mp4">
+      </video>
+      <p class="caption">32 ثانية تعرّفك جواب بيعمل إيه. الفيديو فيه موسيقى.</p>
+    </section>
+
+    <section id="ways">
+      <h2>تلات طرق، وشغلك هو هو</h2>
+      <p class="lead">البرنامج، وإضافة VS Code، والـ MCP server بيشتغلوا على نفس الـ collections والـ environments والـ history.</p>
+      <div class="cards">
+        <article class="card">
+          <div class="window"><img src="../media/desktop.png" alt="برنامج جواب: الـ collections على الشمال، و GET request والرد بتاعه 200 OK على اليمين" width="2560" height="1600" loading="lazy"></div>
+          <h3>برنامج على ويندوز</h3>
+          <p>برنامج تبني فيه الـ requests، تحفظها في collections، وتقرا الرد. بيتثبّت لحسابك إنت بس، من غير صلاحيات admin.</p>
+          <a class="more" href="#install">نزّل البرنامج</a>
+        </article>
+        <article class="card">
+          <div class="window"><img src="../media/vscode.png" alt="جواب جوا VS Code: الـ collections في الشريط الجانبي، والـ request والرد في تاب" width="2407" height="1532" loading="lazy"></div>
+          <h3>إضافة VS Code</h3>
+          <p>الـ collections في الشريط الجانبي، وكل request في تاب لوحده، وماشية مع الـ theme بتاعك. بتشتغل في أي مكان VS Code بيشتغل فيه.</p>
+          <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">افتحها في الـ Marketplace</a>
+        </article>
+        <article class="card">
+          <div class="window"><pre dir="ltr"><code dir="ltr"># Claude Code
+claude mcp add jawab -- node mcp/server.mjs
+
+# VS Code settings
+"jawab.mcp.enabled": true</code></pre></div>
+          <h3>MCP server للـ AI</h3>
+          <p>والحلو بقى: سيب الـ AI يشتغل عليه لوحده. Claude Code أو Claude Desktop أو Cursor أو VS Code يبعتوا requests، ويشغّلوا المحفوظ، ويرتّبوا الـ collections. وكله على جهازك.</p>
+          <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md">ظبّط الـ MCP server</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="features" class="split">
+      <div>
+        <h2>بيعمل إيه</h2>
+        <ul class="ticks">
+          <li>Requests بـ headers و query parameters و auth (Basic و Bearer و API key و OAuth2) و body</li>
+          <li>Collections و environments، ومتغيّرات <code dir="ltr">{{variable}}</code> بتتنقل من request للي بعده</li>
+          <li>بيطلّع قيم من الرد ويحطها في متغيّرات، ومعاه history و cookies</li>
+          <li>استيراد وتصدير cURL</li>
+          <li>GraphQL، وبيجيب الـ schema كمان</li>
+        </ul>
+      </div>
+      <div class="window"><img src="../media/graphql.png" alt="GraphQL query في جواب والرد بتاعه JSON" width="2560" height="1600" loading="lazy"></div>
+    </section>
+
+    <section id="safety">
+      <h2>أمان وإنت مشغّل الـ AI</h2>
+      <p class="lead">الـ AI ممكن ينخدع باللي السيرفر بيرد بيه، فالـ MCP server بيديله أقل حاجة ممكنة.</p>
+      <ul class="grid">
+        <li><strong>للمواقع اللي إنت سامح بيها وبس.</strong> مبيبعتش غير للمواقع اللي في القايمة بتاعتك. والقايمة بتبدأ بـ <code dir="ltr">localhost</code> بس.</li>
+        <li><strong>أسرارك مبتوصلش للـ AI.</strong> الـ tokens والباسوردات والمتغيّرات السرّية بتتغطّى قبل ما يشوفها.</li>
+        <li><strong>ملفاتك في مكانها.</strong> مفيش ملف بيترفع من جهازك غير لو في فولدر إنت سامح بيه.</li>
+        <li><strong>مقفول لحد ما تفتحه.</strong> في VS Code الـ server مبيتعرضش على الـ AI غير لما تشغّله بنفسك.</li>
+      </ul>
+      <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md#security-model">اقرا نموذج الأمان كامل (بالإنجليزي)</a>
+    </section>
+
+    <section id="install">
+      <h2>التثبيت</h2>
+      <div class="cols">
+        <div class="panel">
+          <h3>برنامج ويندوز</h3>
+          <ol>
+            <li>نزّل <code dir="ltr">Jawab-Setup</code> من <a href="https://github.com/amahallawy/jawab/releases/latest">آخر إصدار</a>.</li>
+            <li>شغّله. بيتثبّت لحسابك إنت بس، من غير صلاحيات admin.</li>
+            <li>البرنامج بيقولك لما ينزل إصدار جديد، ومبينزّلش حاجة غير لما تدوس Update.</li>
+          </ol>
+          <p class="note">ملف التثبيت لسه مش موقّع رقميًا. Windows SmartScreen هيطلّع تحذير أول مرة: اختار “More info” وبعدين “Run anyway”. ولو Smart App Control شغّال على جهازك، ويندوز بيمنع البرامج غير الموقّعة خالص، فاستخدم إضافة VS Code.</p>
+        </div>
+        <div class="panel">
+          <h3>إضافة VS Code</h3>
+          <ol>
+            <li>افتح الـ Extensions ودوّر على <a href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Jawab</a>.</li>
+            <li>ثبّتها (الناشر: Ahmed Mahallawy).</li>
+            <li>شغّل <code dir="ltr">Jawab: Open</code> من الـ Command Palette، أو دوس على أيقونة جواب في الشريط الجانبي.</li>
+          </ol>
+          <p class="note">وكل إصدار معاه الإضافة كملف <code dir="ltr">.vsix</code> لو حابب تثبّتها بإيدك.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="footer">
+    <img src="../brand/icon.svg" alt="" width="40" height="40">
+    <p>جواب مجاني ومفتوح المصدر.</p>
+    <ul>
+      <li><a href="https://github.com/amahallawy/jawab#readme">README</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/blob/main/CHANGELOG.md">سجل التغييرات</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/blob/main/LICENSE">رخصة MIT</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/issues">بلّغ عن مشكلة</a></li>
+    </ul>
+  </footer>
+</body>
+</html>

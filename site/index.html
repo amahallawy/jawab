@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jawab: a small API client for Windows, VS Code and AI agents</title>
+  <meta name="description" content="Jawab is a free, open-source API client for HTTP and GraphQL. Use it as a Windows app, inside VS Code, or through its MCP server with your AI agent, all on the same collections.">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://amahallawy.github.io/jawab/">
+  <link rel="alternate" hreflang="ar" href="https://amahallawy.github.io/jawab/ar/">
+  <link rel="alternate" hreflang="en" href="https://amahallawy.github.io/jawab/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Jawab: send a request, get your answer">
+  <meta property="og:description" content="A free, open-source API client for Windows, VS Code and AI agents.">
+  <meta property="og:url" content="https://amahallawy.github.io/jawab/">
+  <meta property="og:image" content="https://amahallawy.github.io/jawab/media/social.png">
+  <meta property="og:locale" content="en">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="brand/favicon.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <div class="stage" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header id="top">
+    <nav aria-label="Site">
+      <a class="brand" href="./"><img src="brand/jawab-logo.svg" alt="Jawab" width="906" height="324"></a>
+      <a class="nav-link" href="ar/" lang="ar" hreflang="ar">العربية</a>
+      <a class="nav-link" href="https://github.com/amahallawy/jawab">GitHub</a>
+    </nav>
+    <div class="hero">
+      <h1>Send a request. Get your answer.</h1>
+      <p class="lead">Jawab (Arabic for “answer”) is a small, free API client for HTTP and GraphQL. Use it as a Windows app, inside VS Code, or hand it to your AI agent, all on the same collections.</p>
+      <p class="actions">
+        <a id="download" class="btn primary" href="https://github.com/amahallawy/jawab/releases/latest">Download for Windows <span id="download-version"></span></a>
+        <a class="btn" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Install in VS Code</a>
+      </p>
+      <p class="fine">Free and open source (MIT). No account. No usage data collected.</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="film" aria-label="Film">
+      <video controls preload="none" playsinline poster="media/poster.jpg" width="1920" height="1080">
+        <source src="media/jawab-announcement.mp4" type="video/mp4">
+      </video>
+      <p class="caption">32 seconds on what Jawab does. The film has music, and its text is in Arabic.</p>
+    </section>
+
+    <section id="ways">
+      <h2>Three ways in, one set of data</h2>
+      <p class="lead">The desktop app, the VS Code extension and the MCP server share the same collections, environments and history.</p>
+      <div class="cards">
+        <article class="card">
+          <div class="window"><img src="media/desktop.png" alt="The Jawab desktop app: collections on the left, a GET request and its 200 OK JSON response on the right" width="2560" height="1600" loading="lazy"></div>
+          <h3>Desktop app</h3>
+          <p>A Windows app for building requests, saving them in collections and reading the responses. It installs for your user only, without admin rights.</p>
+          <a class="more" href="#install">Get the installer</a>
+        </article>
+        <article class="card">
+          <div class="window"><img src="media/vscode.png" alt="Jawab inside VS Code: collections in the sidebar, a request and its response in an editor tab" width="2407" height="1532" loading="lazy"></div>
+          <h3>VS Code extension</h3>
+          <p>Your collections in the sidebar and each request in an editor tab, following your VS Code theme. It runs wherever VS Code runs.</p>
+          <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Open in the Marketplace</a>
+        </article>
+        <article class="card">
+          <div class="window"><pre dir="ltr"><code dir="ltr"># Claude Code
+claude mcp add jawab -- node mcp/server.mjs
+
+# VS Code settings
+"jawab.mcp.enabled": true</code></pre></div>
+          <h3>MCP server for AI agents</h3>
+          <p>Let Claude Code, Claude Desktop, Cursor or VS Code chat send requests, run saved requests and manage collections. It runs on your machine.</p>
+          <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md">Set up the MCP server</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="features" class="split">
+      <div>
+        <h2>What it does</h2>
+        <ul class="ticks">
+          <li>Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies</li>
+          <li>Collections, environments and <code dir="ltr">{{variable}}</code> chaining from one request to the next</li>
+          <li>Values extracted from a response into variables, plus history and cookies</li>
+          <li>cURL import and export</li>
+          <li>GraphQL, with schema fetch</li>
+        </ul>
+      </div>
+      <div class="window"><img src="media/graphql.png" alt="A GraphQL query in Jawab with its JSON response" width="2560" height="1600" loading="lazy"></div>
+    </section>
+
+    <section id="safety">
+      <h2>Built to be safe with AI agents</h2>
+      <p class="lead">An agent can be misled by what a server sends back, so the MCP server gives it as little as it can.</p>
+      <ul class="grid">
+        <li><strong>Only the hosts you allow.</strong> Requests go to hosts on your allow-list and nowhere else. The list starts with <code dir="ltr">localhost</code> only.</li>
+        <li><strong>Your secrets stay yours.</strong> Tokens, passwords and secret variables are masked before the agent sees them.</li>
+        <li><strong>Your files stay put.</strong> No local file is uploaded unless it is in a folder you allowed.</li>
+        <li><strong>Off until you say so.</strong> In VS Code the server is offered to the chat agent only after you switch it on.</li>
+      </ul>
+      <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md#security-model">Read the full security model</a>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <div class="cols">
+        <div class="panel">
+          <h3>Windows desktop app</h3>
+          <ol>
+            <li>Download <code dir="ltr">Jawab-Setup</code> from the <a href="https://github.com/amahallawy/jawab/releases/latest">latest release</a>.</li>
+            <li>Run it. It installs for the current user, without admin rights.</li>
+            <li>The app tells you when a newer version is out and downloads it only when you click Update.</li>
+          </ol>
+          <p class="note">The installer is not code-signed yet. Windows SmartScreen shows a warning on first run: choose “More info”, then “Run anyway”. On a PC where Smart App Control is on, Windows blocks unsigned apps completely, so use the VS Code extension there.</p>
+        </div>
+        <div class="panel">
+          <h3>VS Code extension</h3>
+          <ol>
+            <li>Open the Extensions view and search for <a href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Jawab</a>.</li>
+            <li>Install it (publisher: Ahmed Mahallawy).</li>
+            <li>Run <code dir="ltr">Jawab: Open</code> from the Command Palette, or click the Jawab icon in the activity bar.</li>
+          </ol>
+          <p class="note">Each release also carries the extension as a <code dir="ltr">.vsix</code> file, for installing by hand.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="footer">
+    <img src="brand/icon.svg" alt="" width="40" height="40">
+    <p>Jawab is free and open source.</p>
+    <ul>
+      <li><a href="https://github.com/amahallawy/jawab#readme">README</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/blob/main/CHANGELOG.md">Changelog</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/blob/main/LICENSE">MIT licence</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/issues">Report a problem</a></li>
+    </ul>
+  </footer>
+</body>
+</html>
