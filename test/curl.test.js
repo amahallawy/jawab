@@ -315,3 +315,11 @@ test('every bare word follows an unknown option: one with a scheme is the URL', 
   assert.deepStrictEqual(m.warnings, ['Ignored "1000" after the unknown option --new-a']);
   assert.throws(() => parseCurl('curl --tlsv1.3'), /No URL found/);
 });
+test('a bare word with a scheme is a URL even right after an option the parser does not know', () => {
+  const m = parseCurl('curl --some-new-flag https://a.test/1 https://b.test/2');
+  assert.strictEqual(m.url, 'https://a.test/1'); assert.deepStrictEqual(m.warnings, []);
+  assert.strictEqual(parseCurl('curl --some-new-flag https://a.test/1 b.test/2').url, 'https://a.test/1');
+  // Flags that are known take no part in this.
+  const k = parseCurl('curl --ftp-pasv --tls-earlydata a.test/1 b.test/2');
+  assert.strictEqual(k.url, 'a.test/1'); assert.deepStrictEqual(k.warnings, []);
+});
