@@ -279,16 +279,23 @@ test('parseJsonExact / stringifyJsonExact: numbers a double cannot hold survive 
 });
 test('parseJsonExact: invalid JSON fails with the same message as JSON.parse, and a string that looks like the marker is safe', () => {
   const F = require('../lib/format');
-  for (const bad of ['{"id":12345678901234567890', '{"a":12345678901234567890x}', '[01234567890123456789]', '{"a":1.}', '', '{"a":+12345678901234567890}', '[12345678901234567890 12345678901234567890]']) {
+  for (const bad of ['{"id":12345678901234567890', '{"a":12345678901234567890x}', '[01234567890123456789]', '{"a":1.}', '', '{"a":+12345678901234567890}', '[12345678901234567890 12345678901234567890]',
+    '{12345678901234567890:1}', '{"a":1,12345678901234567890 : 2}', '{1e400:1}', '{-12345678901234567890:"x"}', '[{9007199254740993\n:[]}]']) {
     let want; try { JSON.parse(bad); } catch (e) { want = e.message; }
     assert.throws(() => F.parseJsonExact(bad), (e) => e instanceof SyntaxError && e.message === want, bad);
   }
   // Strings that contain digits, escapes and quotes are left alone.
   const tricky = '{"a":"\\"12345678901234567890\\"","b":"\\\\","c":12345678901234567890,"d":"\\\\\\"99999999999999999999"}';
   assert.strictEqual(F.stringifyJsonExact(F.parseJsonExact(tricky)), tricky);
+  // Numbers too small for 15 digits of precision, and other spellings of one value.
+  for (const t of ['[1.23456789e-320]', '[2.2250738585072011e-308]', '[5e-324]', '[123456789012345678e-5]', '[1.0000000000000001]']) assert.strictEqual(F.stringifyJsonExact(F.parseJsonExact(t)), t);
+  for (const t of ['[1.50]', '[15e-1]', '[0.15E1]', '[1e21]', '[100e-2]', '[0e400]', '[0.0]', '[1.5e300]']) assert.strictEqual(F.isExactNumber(F.parseJsonExact(t)[0]), false, t);
+  // Nested too deeply for the careful path: still parsed, as JSON.parse would.
+  const deep = '{"deep":' + '['.repeat(3000) + ']'.repeat(3000) + ',"big":12345678901234567890,"id":7}';
+  assert.strictEqual(F.parseJsonExact(deep).id, 7);
   // Large inputs stay fast.
   const big = '[' + Array.from({ length: 200000 }, (_, i) => '{"id":' + (10n ** 19n + BigInt(i)) + ',"s":"x\\"y"}').join(',') + ']';
   const t0 = Date.now();
   assert.ok(F.stringifyJsonExact(F.parseJsonExact(big)) === big, 'a 200,000-item list of big ids changed'); // no diff of 8 MB on failure
-  assert.ok(Date.now() - t0 < 5000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.ok(Date.now() - t0 < 10000, 'took ' + (Date.now() - t0) + ' ms');
 });

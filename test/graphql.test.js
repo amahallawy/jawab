@@ -264,6 +264,8 @@ test('buildGraphqlPayload sends big integers and long decimals in variables as w
   assert.strictEqual(G.buildGraphqlPayload({ query: 'q', variables: '12345678901234567890' }).ok, false);
   assert.strictEqual(G.buildGraphqlPayload({ query: 'q', variables: '[12345678901234567890]' }).ok, false);
   assert.match(G.buildGraphqlPayload({ query: 'q', variables: '{"id":12345678901234567890' }).error, /^Variables are not valid JSON: /);
+  assert.match(G.buildGraphqlPayload({ query: 'q', variables: '{12345678901234567890: 1}' }).error, /^Variables are not valid JSON: /); // a number is not a key
+  assert.strictEqual(G.parseGraphqlRequestBody('{"query":"q","variables":{12345678901234567890:1}}'), null);
   assert.strictEqual(G.buildGraphqlPayload({ query: 'q', variables: '{"id":7}' }).text, '{"query":"q","variables":{"id":7}}');
 });
 test('cURL import of a GraphQL body keeps big numbers in the variables', () => {
