@@ -359,12 +359,19 @@ video {
  * background, used as a mask so the icon takes the logo's colours.
  */
 .icon {
-  display: block;
-  width: 2.4rem;
-  height: 2.4rem;
-  background: linear-gradient(135deg, var(--violet), var(--indigo));
-  -webkit-mask: var(--glyph) center / contain no-repeat;
-  mask: var(--glyph) center / contain no-repeat;
+  display: none;
+}
+
+/* Without mask support the icon would be a plain coloured square, so it is shown only where masks work. */
+@supports ((mask: url("")) or (-webkit-mask: url(""))) {
+  .icon {
+    display: block;
+    width: 2.4rem;
+    height: 2.4rem;
+    background: linear-gradient(135deg, var(--violet), var(--indigo));
+    -webkit-mask: var(--glyph) center / contain no-repeat;
+    mask: var(--glyph) center / contain no-repeat;
+  }
 }
 
 .icon-monitor { --glyph: url("icons/monitor.png"); }
@@ -574,8 +581,8 @@ tbody th {
 }
 
 .note {
-  padding-inline-start: 0.9rem;
-  border-inline-start: 3px solid var(--coral);
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid rgb(43 58 120 / 12%);
   color: var(--muted);
   font-size: 0.92rem;
 }
