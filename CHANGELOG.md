@@ -8,14 +8,27 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **A data file that another program is still saving is no longer treated
+  as corrupt.** When a tool or an editor wrote `collections.json`,
+  `environments.json` or `history.json` and Jawab read it half-way, the
+  file was renamed to `.corrupt-...`, the app showed an empty list, and
+  the next save replaced the real file with that empty list. Jawab now
+  reads such a file again until its writer has finished. A file is moved
+  aside only when nothing has touched it for a second and it still cannot
+  be read, and only when the app starts. After that, a file that cannot be
+  read is left where it is: the app says so, keeps what it had, and does
+  not save over it. The Collections view in VS Code never moves the file.
+  The MCP server waits in the same way, and still moves aside a file that
+  has settled and cannot be read. (#41)
 - **Files saved as "UTF-8 with BOM" are read normally.** Some editors put
   an invisible byte order mark at the start of a file. With it, importing
   a collection failed with "is not valid JSON". A data file
-  (`collections.json`, `environments.json`, `history.json`) edited that way
-  was renamed to `.corrupt-...` on the next start, and the app carried on
-  as if it were empty. The "check for updates automatically" setting read
-  as on when it was off, and the MCP server refused to start on its config
-  file. The mark is now ignored in all four places. (#40)
+  (`collections.json`, `environments.json`, `history.json`,
+  `workspace.json`) edited that way was renamed to `.corrupt-...` on the
+  next start, and the app carried on as if it were empty. The "check for
+  updates automatically" setting read as on when it was off, and the MCP
+  server refused every tool call because of its config file. The mark is
+  now ignored in all four places. (#40)
 - **Copy as cURL now exports form fields whose names need encoding
   correctly.** For an x-www-form-urlencoded body, a field named `k=1` with
   the value `z` was exported in a way that cURL sends as the field `k` with

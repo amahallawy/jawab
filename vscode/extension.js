@@ -153,7 +153,7 @@ function activate(context) {
   const dataDir = resolvePaths(process.env).dataDir;
   const store = createStore(dataDir);
 
-  const provider = new CollectionsProvider(() => store.read('collections'));
+  const provider = new CollectionsProvider(() => store.read('collections', { quarantine: false })); // a view only reads: it never moves the file aside
   context.subscriptions.push(vscode.window.registerTreeDataProvider('jawab.collections', provider));
 
   // Refresh the tree when collections.json changes, whoever wrote it (the panel, the desktop app, the MCP server).
