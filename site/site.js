@@ -48,7 +48,7 @@ const TYPING_MS_PER_CHARACTER = 16;
 
 /**
  * Types the text of a code sample once. The text never leaves the page: it is split into a typed part and a
- * hidden rest, so the layout, a copy and a screen reader all get the whole sample from the start.
+ * see-through rest (site/styles.css), so the layout, a copy and a screen reader all get the whole sample.
  * @param {Element} code a <code> element that holds only text
  */
 function typeOut(code) {

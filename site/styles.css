@@ -664,9 +664,12 @@ footer ul {
   transition: opacity 0.3s ease calc(var(--delay, 0s) + 0.2s), transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--delay, 0s) + 0.2s);
 }
 
-/* The command in the MCP window types itself once: the text is all there, the part not yet typed is hidden. */
+/*
+ * The command in the MCP window types itself once. The text is all there from the start; the part not yet
+ * typed is only made see-through, so the layout, a copy and a screen reader get the whole sample.
+ */
 .untyped {
-  visibility: hidden;
+  color: transparent;
 }
 
 .typing .typed::after {
@@ -674,7 +677,8 @@ footer ul {
   display: inline-block;
   width: 0.55em;
   height: 1.1em;
-  margin-inline-start: 1px;
+  /* The negative margin takes the caret out of the line's width, so the text after it never moves. */
+  margin-inline: 1px calc(-0.55em - 1px);
   background: var(--code);
   vertical-align: text-bottom;
   animation: blink 0.8s steps(1) infinite;
@@ -709,6 +713,28 @@ footer ul {
   }
 }
 
+/* On paper nothing scrolls into view, so every block is shown and nothing is mid-animation. */
+@media print {
+  .hero > *,
+  #film video {
+    animation: none;
+  }
+
+  .reveal,
+  .reveal .icon {
+    opacity: 1;
+    transform: none;
+  }
+
+  .untyped {
+    color: inherit;
+  }
+
+  .typing .typed::after {
+    content: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -728,7 +754,7 @@ footer ul {
   }
 
   .untyped {
-    visibility: visible;
+    color: inherit;
   }
 
   .typing .typed::after {

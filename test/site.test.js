@@ -122,11 +122,24 @@ test('every image has alt text', () => {
 
 test('motion is off for visitors who ask for reduced motion, and nothing is hidden without the script', () => {
   const css = fs.readFileSync(path.join(SITE, 'styles.css'), 'utf8');
-  const reduced = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*)\}\s*$/.exec(css);
-  assert.ok(reduced, 'the reduced-motion block is the last thing in the stylesheet, so it wins');
-  for (const needle of ['.hero > *', '#film video', '.reveal', '.untyped', 'animation: none', 'visibility: visible']) {
-    assert.ok(reduced[1].includes(needle), needle);
+  /** The body of an @media block, and whatever follows its closing brace. */
+  const block = (query) => {
+    const start = css.indexOf('@media ' + query + ' {');
+    assert.ok(start >= 0, query);
+    const open = css.indexOf('{', start);
+    let depth = 1, i = open + 1;
+    for (; depth > 0 && i < css.length; i++) depth += css[i] === '{' ? 1 : css[i] === '}' ? -1 : 0;
+    assert.strictEqual(depth, 0, query + ' is not closed');
+    return { body: css.slice(open + 1, i - 1), after: css.slice(i) };
+  };
+  const reduced = block('(prefers-reduced-motion: reduce)');
+  assert.strictEqual(reduced.after.trim(), '', 'the reduced-motion block is the last thing in the stylesheet, so it wins');
+  for (const needle of ['.hero > *', '#film video', '.reveal', '.untyped', 'animation: none', 'color: inherit']) {
+    assert.ok(reduced.body.includes(needle), 'reduced motion: ' + needle);
   }
+  // Paper never scrolls a block into view, so print must show them all.
+  const print = block('print');
+  for (const needle of ['.reveal', 'opacity: 1', '.untyped', 'animation: none']) assert.ok(print.body.includes(needle), 'print: ' + needle);
   const js = fs.readFileSync(path.join(SITE, 'site.js'), 'utf8');
   assert.match(js, /prefers-reduced-motion: reduce/);
   // The hidden states exist only as classes the script adds: the pages themselves never carry them.
