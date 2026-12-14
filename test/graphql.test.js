@@ -253,3 +253,24 @@ test('isUsableSchema: what the app may keep from a stored workspace', () => {
     { queryType: 'Q', mutationType: 'constructor', types: { Q: type() } },
   ]) assert.strictEqual(G.isUsableSchema(bad), false, JSON.stringify(bad));
 });
+
+/* Issue 38: GraphQL variables keep numbers a double cannot hold. */
+test('buildGraphqlPayload sends big integers and long decimals in variables as written', () => {
+  const G = require('../lib/graphql');
+  const p = G.buildGraphqlPayload({ query: 'query($id: ID!){ n(id:$id){ id } }', variables: '{\n  "id": 12345678901234567890,\n  "ids": [9007199254740993, 2],\n  "amount": 0.12345678901234567890\n}' });
+  assert.strictEqual(p.ok, true);
+  assert.strictEqual(p.text, '{"query":"query($id: ID!){ n(id:$id){ id } }","variables":{"id":12345678901234567890,"ids":[9007199254740993,2],"amount":0.12345678901234567890}}');
+  // The usual rules still hold.
+  assert.strictEqual(G.buildGraphqlPayload({ query: 'q', variables: '12345678901234567890' }).ok, false);
+  assert.strictEqual(G.buildGraphqlPayload({ query: 'q', variables: '[12345678901234567890]' }).ok, false);
+  assert.match(G.buildGraphqlPayload({ query: 'q', variables: '{"id":12345678901234567890' }).error, /^Variables are not valid JSON: /);
+  assert.match(G.buildGraphqlPayload({ query: 'q', variables: '{12345678901234567890: 1}' }).error, /^Variables are not valid JSON: /); // a number is not a key
+  assert.strictEqual(G.parseGraphqlRequestBody('{"query":"q","variables":{12345678901234567890:1}}'), null);
+  assert.strictEqual(G.buildGraphqlPayload({ query: 'q', variables: '{"id":7}' }).text, '{"query":"q","variables":{"id":7}}');
+});
+test('cURL import of a GraphQL body keeps big numbers in the variables', () => {
+  const G = require('../lib/graphql');
+  const g = G.parseGraphqlRequestBody('{"query":"q","variables":{"id":12345678901234567890}}');
+  assert.strictEqual(g.variables, '{\n  "id": 12345678901234567890\n}');
+  assert.strictEqual(G.buildGraphqlPayload(g).text, '{"query":"q","variables":{"id":12345678901234567890}}');
+});

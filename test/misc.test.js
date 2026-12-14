@@ -255,3 +255,47 @@ test('normalizeRequest repairs a stored timeout, so buildSpec always hands the b
   }
   assert.strictEqual(R.normalizeRequest({ settings: { followRedirects: false } }).settings.followRedirects, false);
 });
+
+/* Issue 38: JSON numbers a double cannot hold keep the text they were written with. */
+test('parseJsonExact / stringifyJsonExact: numbers a double cannot hold survive a round trip', () => {
+  const F = require('../lib/format');
+  const same = (text) => assert.strictEqual(F.stringifyJsonExact(F.parseJsonExact(text)), text, text);
+  same('{"id":12345678901234567890}');
+  same('{"a":[9007199254740993,-9007199254740993,1],"b":{"c":0.12345678901234567890}}');
+  same('{"big":1e400,"small":-1E-400,"money":123456789012345.6789}');
+  same('12345678901234567890');
+  same('{"s":"12345678901234567890 stays a string","n":null,"t":true,"u":"\\u00e9 \\" \\\\"}'.replace('\\u00e9', 'é'));
+  // Ordinary numbers are ordinary numbers: same values and types as JSON.parse.
+  const text = '{"a":1,"b":-2.5,"c":1e3,"d":9007199254740991,"e":[0.1,100000000000000000000],"f":"x"}';
+  assert.deepStrictEqual(F.parseJsonExact(text), JSON.parse(text));
+  assert.strictEqual(F.stringifyJsonExact(F.parseJsonExact(text)), JSON.stringify(JSON.parse(text)));
+  // Exact numbers are marked, not strings.
+  const v = F.parseJsonExact('{"id":12345678901234567890}');
+  assert.strictEqual(F.isExactNumber(v.id), true); assert.strictEqual(String(v.id), '12345678901234567890');
+  assert.strictEqual(F.isExactNumber(v), false); assert.strictEqual(F.isExactNumber('12345678901234567890'), false);
+  // Indentation works like JSON.stringify's.
+  assert.strictEqual(F.stringifyJsonExact(v, 2), '{\n  "id": 12345678901234567890\n}');
+  assert.strictEqual(F.stringifyJsonExact({ a: 1 }, 2), JSON.stringify({ a: 1 }, null, 2));
+});
+test('parseJsonExact: invalid JSON fails with the same message as JSON.parse, and a string that looks like the marker is safe', () => {
+  const F = require('../lib/format');
+  for (const bad of ['{"id":12345678901234567890', '{"a":12345678901234567890x}', '[01234567890123456789]', '{"a":1.}', '', '{"a":+12345678901234567890}', '[12345678901234567890 12345678901234567890]',
+    '{12345678901234567890:1}', '{"a":1,12345678901234567890 : 2}', '{1e400:1}', '{-12345678901234567890:"x"}', '[{9007199254740993\n:[]}]']) {
+    let want; try { JSON.parse(bad); } catch (e) { want = e.message; }
+    assert.throws(() => F.parseJsonExact(bad), (e) => e instanceof SyntaxError && e.message === want, bad);
+  }
+  // Strings that contain digits, escapes and quotes are left alone.
+  const tricky = '{"a":"\\"12345678901234567890\\"","b":"\\\\","c":12345678901234567890,"d":"\\\\\\"99999999999999999999"}';
+  assert.strictEqual(F.stringifyJsonExact(F.parseJsonExact(tricky)), tricky);
+  // Numbers too small for 15 digits of precision, and other spellings of one value.
+  for (const t of ['[1.23456789e-320]', '[2.2250738585072011e-308]', '[5e-324]', '[123456789012345678e-5]', '[1.0000000000000001]']) assert.strictEqual(F.stringifyJsonExact(F.parseJsonExact(t)), t);
+  for (const t of ['[1.50]', '[15e-1]', '[0.15E1]', '[1e21]', '[100e-2]', '[0e400]', '[0.0]', '[1.5e300]']) assert.strictEqual(F.isExactNumber(F.parseJsonExact(t)[0]), false, t);
+  // Nested too deeply for the careful path: still parsed, as JSON.parse would.
+  const deep = '{"deep":' + '['.repeat(3000) + ']'.repeat(3000) + ',"big":12345678901234567890,"id":7}';
+  assert.strictEqual(F.parseJsonExact(deep).id, 7);
+  // Large inputs stay fast.
+  const big = '[' + Array.from({ length: 200000 }, (_, i) => '{"id":' + (10n ** 19n + BigInt(i)) + ',"s":"x\\"y"}').join(',') + ']';
+  const t0 = Date.now();
+  assert.ok(F.stringifyJsonExact(F.parseJsonExact(big)) === big, 'a 200,000-item list of big ids changed'); // no diff of 8 MB on failure
+  assert.ok(Date.now() - t0 < 10000, 'took ' + (Date.now() - t0) + ' ms');
+});

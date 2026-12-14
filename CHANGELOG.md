@@ -8,6 +8,16 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Large numbers are no longer changed in GraphQL variables or in
+  extracted values.** A 64-bit id such as `12345678901234567890` in the
+  GraphQL variables was sent as `12345678901234567000`, and a Vars row
+  reading `$.big` from a response stored the same rounded number, so a
+  chained request used the wrong id. Numbers that JavaScript cannot hold
+  exactly (integers above 2^53, long decimals, values such as `1e400`) are
+  now sent and stored with the digits they were written with. This also
+  applies to a GraphQL body imported from cURL. Over MCP, pass GraphQL
+  variables as JSON text to keep such numbers; variables passed as an
+  object have already been rounded before Jawab receives them. (#38)
 - **The request timeout accepts only values the app can use, and says so
   otherwise.** In Settings, `1e3` was stored as 1 ms, and clearing the field
   or typing a negative number silently turned the timeout off. A number
