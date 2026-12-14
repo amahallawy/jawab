@@ -198,6 +198,19 @@ test('allow-list: a host that is not allowed is refused with host + config path;
   assert.match(await S.fail('send_request', { url: 'file:///C:/Windows/win.ini' }), /http/i);
 });
 
+test('a body on GET or HEAD is not sent: the agent is told, instead of believing it was (issue #32)', async () => {
+  const notSent = (r) => (r.warnings || []).some((w) => /body was not sent/i.test(w));
+  for (const method of ['GET', 'HEAD']) {
+    const r = await S.ok('send_request', { method, url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } });
+    assert.ok(notSent(r), method + ': ' + JSON.stringify(r.warnings));
+    assert.ok(!r.request.headers.some(([k]) => /^content-type$/i.test(k)), 'no Content-Type for a body that is not sent');
+  }
+  assert.ok(!notSent(await S.ok('send_request', { method: 'POST', url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } })));
+  assert.ok(!notSent(await S.ok('send_request', { url: `${base}/echo` })), 'a GET with no body does not warn');
+  const curl = await S.ok('to_curl', { request: { url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } } });
+  assert.ok(!/data-raw/.test(curl.curl), curl.curl); // the export matches the request that goes out
+});
+
 test('allow-list: a redirect from an allowed host to a non-allowed host is refused; a redirect inside the list is followed', async () => {
   hits.length = 0;
   const msg = await S.fail('send_request', { url: `${base}/redirect-out` });

@@ -160,3 +160,58 @@ test('GraphQL round trip: export -> import keeps query, variables, operation nam
   // the imported model normalises into a complete request
   assert.deepStrictEqual(normalizeRequest(back).body.graphql.operationName, 'Add');
 });
+
+/* ---- a body on GET or HEAD is not sent: the model, the export and the note agree (issue #32) ---- */
+
+const RQ = require('../lib/request');
+const BODIES = {
+  raw: { mode: 'raw', rawType: 'json', raw: '{"q":"{{term}}"}' },
+  urlencoded: { mode: 'urlencoded', urlencoded: [{ key: 'a', value: '{{term}}', enabled: true }] },
+  formdata: { mode: 'formdata', formdata: [{ key: 'a', value: '{{term}}', type: 'text', path: '', enabled: true }] },
+  graphql: { mode: 'graphql', graphql: { query: '{ a }', variables: '{"v": "{{term}}"}', operationName: '' } },
+};
+const withBody = (method, mode, extra) => normalizeRequest(Object.assign({ method, url: 'http://h.test/s', body: BODIES[mode] }, extra));
+
+test('bodyNotSent: true only for GET and HEAD with a body', () => {
+  for (const mode of Object.keys(BODIES)) {
+    for (const m of ['GET', 'HEAD']) assert.strictEqual(RQ.bodyNotSent(withBody(m, mode)), true, m + ' ' + mode);
+    for (const m of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.strictEqual(RQ.bodyNotSent(withBody(m, mode)), false, m + ' ' + mode);
+  }
+  assert.strictEqual(RQ.bodyNotSent(normalizeRequest({ method: 'GET', url: 'http://h.test' })), false);
+  assert.strictEqual(RQ.bodyNotSent(null), false);
+});
+
+test('buildSpec: GET and HEAD carry no body and no automatic Content-Type; other methods are unchanged', () => {
+  for (const mode of Object.keys(BODIES)) {
+    for (const m of ['GET', 'HEAD']) {
+      const spec = RQ.buildSpec(resolveModel(withBody(m, mode), { term: 'x' }));
+      assert.deepStrictEqual([spec.body, spec.headers], [{ mode: 'none' }, []], m + ' ' + mode);
+    }
+    const post = RQ.buildSpec(resolveModel(withBody('POST', mode), { term: 'x' }));
+    assert.notStrictEqual(post.body.mode, 'none', mode);
+  }
+  assert.deepStrictEqual(RQ.buildSpec(resolveModel(withBody('POST', 'raw'), {})).headers, [['Content-Type', 'application/json']]);
+  // what the user typed, and the Auth tab's header, are still sent
+  const kept = RQ.buildSpec(resolveModel(withBody('GET', 'raw', { headers: [{ key: 'Content-Type', value: 'text/x', enabled: true }], auth: { type: 'bearer', token: 't' } }), {}));
+  assert.deepStrictEqual(kept.headers, [['Content-Type', 'text/x'], ['Authorization', 'Bearer t']]);
+  assert.deepStrictEqual(RQ.autoHeaders(resolveModel(withBody('GET', 'formdata'), {})), []);
+});
+
+test('collectUnresolved and bodyError look at the body only when it is sent', () => {
+  for (const mode of Object.keys(BODIES)) {
+    assert.deepStrictEqual(RQ.collectUnresolved(withBody('GET', mode), {}), [], mode);
+    assert.deepStrictEqual(RQ.collectUnresolved(withBody('POST', mode), {}), ['term'], mode);
+  }
+  const badVars = { mode: 'graphql', graphql: { query: '{ a }', variables: '{oops', operationName: '' } };
+  assert.strictEqual(RQ.bodyError(resolveModel(normalizeRequest({ method: 'GET', url: 'http://h.test', body: badVars }), {})), '');
+  assert.match(RQ.bodyError(resolveModel(normalizeRequest({ method: 'POST', url: 'http://h.test', body: badVars }), {})), /not valid JSON/);
+});
+
+test('toCurl: a GET or HEAD export has no data and no -X, like the request that is sent', () => {
+  for (const mode of Object.keys(BODIES)) {
+    assert.strictEqual(toCurl(resolveModel(withBody('GET', mode), { term: 'x' })), "curl 'http://h.test/s' \\\n  -L", mode);
+    assert.strictEqual(toCurl(resolveModel(withBody('HEAD', mode), { term: 'x' })), "curl -I 'http://h.test/s' \\\n  -L", mode);
+  }
+  assert.match(toCurl(resolveModel(withBody('POST', 'raw'), { term: 'x' })), /-X POST[\s\S]*--data-raw '\{"q":"x"\}'/);
+  assert.match(toCurl(resolveModel(withBody('DELETE', 'raw'), { term: 'x' })), /-X DELETE[\s\S]*--data-raw/);
+});

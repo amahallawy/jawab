@@ -393,6 +393,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
   async function sendFlow(model, opts) {
     const run = await execute({ model, environment: opts.environment, timeoutMs: opts.timeoutMs, followRedirects: opts.followRedirects });
     const warnings = [];
+    if (R.bodyNotSent(run.resolved)) warnings.push(`The body was not sent: ${run.resolved.method} requests carry no body. Use POST (or another method) to send it.`);
     // A refusal at the first hop sent nothing; a refusal of a later redirect hop (res.sent) happened after the first request had gone out and is recorded.
     // The agent has no way to skip the history entry (an old saveToHistory argument is ignored).
     const sent = run.res.ok || run.res.sent === true || !NOT_SENT.has(run.res.code);
