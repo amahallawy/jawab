@@ -191,3 +191,24 @@ test('storeRead: the first read of an unreadable file still moves it aside, so t
   assert.strictEqual(await h.call('storeRead', 'history'), null);
   assert.strictEqual(fs.readdirSync(dir).filter((n) => n.includes('.corrupt-')).length, 1);
 });
+test('storeRead: when the first read fails, a later read still renames nothing and a write is refused', async () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'collections.json');
+  fs.writeFileSync(file, '{"collections":[');
+  const h = hostIn(dir);
+  const originalRead = fs.promises.readFile;
+  fs.promises.readFile = async (p, ...rest) => { // the first read cannot open the file at all
+    if (String(p) === file) { const e = new Error('EISDIR: simulated'); e.code = 'EISDIR'; throw e; }
+    return originalRead.call(fs.promises, p, ...rest);
+  };
+  try { await assert.rejects(() => h.call('storeRead', 'collections'), /EISDIR/); } finally { fs.promises.readFile = originalRead; }
+  // The file is still half-written when the interface asks again: not the first read any more.
+  await assert.rejects(() => h.call('storeRead', 'collections'), /collections\.json could not be read/);
+  assert.deepStrictEqual(fs.readdirSync(dir).filter((n) => n.includes('.corrupt-')), []);
+  assert.deepStrictEqual(await h.call('storeWrite', { name: 'collections', data: { collections: [] } }), { ok: false, conflict: true });
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), '{"collections":[');
+  // When the file is whole again it is read, and then it can be saved.
+  fs.writeFileSync(file, JSON.stringify({ collections: [{ id: 'a' }] }));
+  assert.strictEqual((await h.call('storeRead', 'collections')).collections.length, 1);
+  assert.deepStrictEqual(await h.call('storeWrite', { name: 'collections', data: { collections: [] } }), { ok: true });
+});

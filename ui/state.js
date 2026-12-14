@@ -68,7 +68,9 @@ var Data = (function () {
     /** Drop any queued local write of `name` and read the document again from disk (main then expects its new rev). */
     reload: function (name) {
       clearTimeout(timers[name]); delete timers[name]; delete pending[name];
-      return window.api.storeRead(name).then(function (v) { docs[name] = v; return v; });
+      // A document that could not be read at start is readable now: it may be saved again (the host refuses a write
+      // that does not match what was read, so this cannot replace a file we never saw).
+      return window.api.storeRead(name).then(function (v) { docs[name] = v; delete blocked[name]; return v; });
     },
     /** Register how to serialise a document, then call schedule(name) after every change. */
     register: function (name, getter) { getters[name] = getter; },
@@ -154,12 +156,14 @@ var App = {
    * of that (conflict = true). Reload it and refresh the UI; the editor draft and expanded folders are kept.
    * Unsaved local changes to collections / environments are lost (the user is told); history is merged by entry id.
    */
+  unsavedAfterFailedReload: {}, // name -> a change was refused while the file could not be read
   applyExternal: function (name, conflict) {
     if (name !== 'collections' && name !== 'environments' && name !== 'history') return Promise.resolve();
     if (name !== 'history') Editor.clearPrompt(); // a confirm / discard prompt was built from state that is about to change: it must not be answered with a stale click
-    var lostLocal = !!conflict || Data.hasPending(name);
+    var lostLocal = !!conflict || Data.hasPending(name) || !!App.unsavedAfterFailedReload[name];
     var localHistory = App.history;
     return Data.reload(name).then(function (doc) {
+      delete App.unsavedAfterFailedReload[name];
       if (name === 'collections') App.applyCollectionsDoc(doc);
       else if (name === 'environments') App.applyEnvironmentsDoc(doc);
       else {
@@ -175,7 +179,10 @@ var App = {
       }
       if (lostLocal && name !== 'history') toast('Changed outside the app \u2014 your last change to ' + name + ' was not saved', 'error');
       else toast('Updated by an external tool', 'subtle');
-    }, function (e) { toast('Could not reload ' + name + ': ' + ((e && e.message) || e), 'error'); });
+    }, function (e) {
+      if (lostLocal) App.unsavedAfterFailedReload[name] = true; // say so again when the file can be read and replaces what is shown
+      toast('Could not reload ' + name + ': ' + ((e && e.message) || e) + (lostLocal ? ' Your last change to ' + name + ' was not saved.' : ''), 'error');
+    });
   },
   applyCollectionsDoc: function (doc) {
     var linkedClean = !!App.linkedItemId && !Editor.isDirty(); // judged against the OLD tree, before it is replaced

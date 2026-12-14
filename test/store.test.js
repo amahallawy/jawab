@@ -210,3 +210,13 @@ test('a file that keeps changing and never becomes readable is reported, never r
   } finally { clearInterval(timer); }
   assert.deepStrictEqual(corruptIn(dir), []);
 });
+test('a modification time in the future does not hold a corrupt file for the whole wait', async () => {
+  const dir = tmp(), s = createStore(dir, { settleMs: 200, settleMaxMs: 5000 });
+  const file = path.join(dir, 'history.json');
+  fs.writeFileSync(file, 'not json');
+  const future = new Date(Date.now() + 3600000); fs.utimesSync(file, future, future);
+  const t0 = Date.now();
+  assert.deepStrictEqual(await s.readWithRev('history'), { data: null, rev: null });
+  assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.strictEqual(corruptIn(dir).length, 1);
+});
