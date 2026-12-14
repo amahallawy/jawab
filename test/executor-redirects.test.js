@@ -182,6 +182,43 @@ test('buildSpec names the header the Auth tab adds', () => {
   assert.deepStrictEqual(build({ auth: { type: 'basic', username: 'u', password: 'p' } }).authHeaders, ['Authorization']);
   assert.deepStrictEqual(build({ auth: { type: 'apikey', keyName: 'k', keyValue: 'v', keyIn: 'query' } }).authHeaders, []);
   assert.deepStrictEqual(build({}).authHeaders, []);
+  // a row of the Headers tab with the same name wins over the Auth tab's header; it is a credential all the same
+  const key = { type: 'apikey', keyName: 'X-Tenant-Ref', keyValue: 'v', keyIn: 'header' };
+  for (const row of [{ key: 'X-Tenant-Ref', value: 'typed' }, { key: 'x-tenant-ref', value: 'v' }]) {
+    const s = build({ auth: key, headers: [Object.assign({ enabled: true }, row)] });
+    assert.deepStrictEqual([s.headers, s.authHeaders], [[[row.key, row.value]], ['X-Tenant-Ref']]);
+  }
+});
+
+test('a Headers-tab row that replaces the Auth tab header is dropped on another origin too (through lib/host.js)', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-redir-'));
+  const host = createHost({ dataDir, dialogs: {} });
+  try {
+    await twoOrigins(async (b, got) => {
+      const model = R.normalizeRequest({ url: b + '/hop', headers: [{ key: 'x-tenant-ref', value: 'typed-credential', enabled: true }], auth: { type: 'apikey', keyName: 'X-Tenant-Ref', keyValue: 'from-auth-tab', keyIn: 'header' } });
+      await host.call('sendRequest', { requestId: 'r2', spec: R.buildSpec(R.resolveModel(model, {})) });
+      assert.deepStrictEqual([got[0].h['x-tenant-ref'], got[1].h['x-tenant-ref']], ['typed-credential', undefined]);
+    });
+  } finally { host.dispose(); fs.rmSync(dataDir, { recursive: true, force: true }); }
+});
+
+test('headers dropped on the way out are not sent again when the chain returns to the first origin', async () => {
+  const got = [];
+  const mk = (name) => http.createServer((req, res) => {
+    got.push([name, req.url, req.headers.authorization || null, req.headers['x-api-key'] || null, req.headers['x-keep'] || null]);
+    const to = (loc) => { res.statusCode = 302; res.setHeader('location', loc); res.end(); };
+    if (req.url === '/start') return to('http://127.0.0.1:' + sb.address().port + '/back'); // same host, other port: another origin
+    if (req.url === '/back') return to('http://127.0.0.1:' + sa.address().port + '/end');
+    res.end('ok');
+  });
+  const sa = mk('A'), sb = mk('B');
+  await new Promise((r) => sa.listen(0, '127.0.0.1', r));
+  await new Promise((r) => sb.listen(0, '127.0.0.1', r));
+  try {
+    const r = await executeRequest(spec({ url: 'http://127.0.0.1:' + sa.address().port + '/start', headers: [['Authorization', 'Bearer abc'], ['X-Api-Key', 'k1'], ['X-Keep', 'visible']] }));
+    assert.strictEqual(r.ok, true, r.error);
+    assert.deepStrictEqual(got, [['A', '/start', 'Bearer abc', 'k1', 'visible'], ['B', '/back', null, null, 'visible'], ['A', '/end', null, null, 'visible']]);
+  } finally { sa.closeAllConnections(); sb.closeAllConnections(); sa.close(); sb.close(); }
 });
 
 test('the app path (lib/host.js) carries authHeaders and applies the same rule', async () => {
