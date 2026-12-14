@@ -14,7 +14,8 @@
   <meta property="og:description" content="أداة مجانية ومفتوحة المصدر لتجربة الـ API، على ويندوز و VS Code ومع الـ AI.">
   <meta property="og:url" content="https://amahallawy.github.io/jawab/ar/">
   <meta property="og:image" content="https://amahallawy.github.io/jawab/media/social.png">
-  <meta property="og:locale" content="ar">
+  <meta property="og:locale" content="ar_EG">
+  <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../brand/favicon.png" type="image/png">
   <link rel="stylesheet" href="../styles.css">
@@ -42,8 +43,9 @@
 
   <main>
     <section id="film" aria-label="الفيديو">
-      <video controls preload="none" playsinline poster="../media/poster.jpg" width="1920" height="1080">
+      <video controls preload="none" playsinline poster="../media/poster.jpg" width="1920" height="1080" aria-label="فيديو إعلان جواب">
         <source src="../media/jawab-announcement.mp4" type="video/mp4">
+        <a href="../media/jawab-announcement.mp4">نزّل الفيديو</a>
       </video>
       <p class="caption">32 ثانية تعرّفك جواب بيعمل إيه. الفيديو فيه موسيقى.</p>
     </section>
@@ -65,13 +67,13 @@
           <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">افتحها في الـ Marketplace</a>
         </article>
         <article class="card">
-          <div class="window"><pre dir="ltr"><code dir="ltr"># Claude Code
-claude mcp add jawab -- node mcp/server.mjs
+          <div class="window"><pre dir="ltr"><code dir="ltr"># Claude Code, from a clone of the repo
+claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
 
 # VS Code settings
 "jawab.mcp.enabled": true</code></pre></div>
           <h3>MCP server للـ AI</h3>
-          <p>والحلو بقى: سيب الـ AI يشتغل عليه لوحده. Claude Code أو Claude Desktop أو Cursor أو VS Code يبعتوا requests، ويشغّلوا المحفوظ، ويرتّبوا الـ collections. وكله على جهازك.</p>
+          <p>والحلو بقى: سيب الـ AI يشتغل عليه لوحده. Claude Code أو Claude Desktop أو Cursor أو VS Code يبعتوا requests، ويشغّلوا الـ requests المحفوظة، ويرتّبوا الـ collections. وكله على جهازك.</p>
           <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md">ظبّط الـ MCP server</a>
         </article>
       </div>
@@ -95,8 +97,8 @@ claude mcp add jawab -- node mcp/server.mjs
       <h2>أمان وإنت مشغّل الـ AI</h2>
       <p class="lead">الـ AI ممكن ينخدع باللي السيرفر بيرد بيه، فالـ MCP server بيديله أقل حاجة ممكنة.</p>
       <ul class="grid">
-        <li><strong>للمواقع اللي إنت سامح بيها وبس.</strong> مبيبعتش غير للمواقع اللي في القايمة بتاعتك. والقايمة بتبدأ بـ <code dir="ltr">localhost</code> بس.</li>
-        <li><strong>أسرارك مبتوصلش للـ AI.</strong> الـ tokens والباسوردات والمتغيّرات السرّية بتتغطّى قبل ما يشوفها.</li>
+        <li><strong>للمواقع اللي إنت سامح بيها وبس.</strong> مبيبعتش غير للمواقع اللي في القايمة بتاعتك. والقايمة بتبدأ بجهازك إنت بس (<code dir="ltr">localhost</code>).</li>
+        <li><strong>أسرارك مبتوصلش للـ AI.</strong> الـ tokens والباسوردات والمتغيّرات السرّية المحفوظة بتتخفى قبل ما يشوفها. ونموذج الأمان فيه بالظبط إيه اللي بيتخفى.</li>
         <li><strong>ملفاتك في مكانها.</strong> مفيش ملف بيترفع من جهازك غير لو في فولدر إنت سامح بيه.</li>
         <li><strong>مقفول لحد ما تفتحه.</strong> في VS Code الـ server مبيتعرضش على الـ AI غير لما تشغّله بنفسك.</li>
       </ul>
@@ -120,7 +122,7 @@ claude mcp add jawab -- node mcp/server.mjs
           <ol>
             <li>افتح الـ Extensions ودوّر على <a href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Jawab</a>.</li>
             <li>ثبّتها (الناشر: Ahmed Mahallawy).</li>
-            <li>شغّل <code dir="ltr">Jawab: Open</code> من الـ Command Palette، أو دوس على أيقونة جواب في الشريط الجانبي.</li>
+            <li>شغّل <code dir="ltr">Jawab: Open</code> من الـ Command Palette، أو دوس على أيقونة جواب في شريط الأيقونات اللي على الجنب.</li>
           </ol>
           <p class="note">وكل إصدار معاه الإضافة كملف <code dir="ltr">.vsix</code> لو حابب تثبّتها بإيدك.</p>
         </div>

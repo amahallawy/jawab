@@ -7,13 +7,13 @@
 'use strict';
 
 const LATEST_RELEASE_API = 'https://api.github.com/repos/amahallawy/jawab/releases/latest';
-const SETUP_URL = /^https:\/\/github\.com\/amahallawy\/jawab\/releases\/download\/v\d+\.\d+\.\d+\/Jawab-Setup-\d+\.\d+\.\d+\.exe$/;
+const RELEASE_DOWNLOADS = 'https://github.com/amahallawy/jawab/releases/download/';
 const VERSION_TAG = /^v(\d+\.\d+\.\d+)$/;
 
 /**
  * The setup file and version of a GitHub release, or null when the release is not shaped as expected.
- * The answer comes from the network, so nothing in it is trusted: the address must be a Jawab release download
- * and the version a plain number.
+ * The answer comes from the network, so nothing in it is trusted: the version must be a plain number, and the
+ * address must be exactly the setup file of that version among the Jawab release downloads.
  * @param {unknown} release the parsed JSON of the "latest release" API
  * @returns {{ url: string, version: string } | null}
  */
@@ -21,12 +21,8 @@ function pickSetupAsset(release) {
   if (!release || typeof release !== 'object' || !Array.isArray(release.assets)) return null;
   const tag = typeof release.tag_name === 'string' ? VERSION_TAG.exec(release.tag_name) : null;
   if (!tag) return null;
-  for (const a of release.assets) {
-    if (a && typeof a.browser_download_url === 'string' && SETUP_URL.test(a.browser_download_url)) {
-      return { url: a.browser_download_url, version: tag[1] };
-    }
-  }
-  return null;
+  const expected = RELEASE_DOWNLOADS + 'v' + tag[1] + '/Jawab-Setup-' + tag[1] + '.exe';
+  return release.assets.some((a) => a && a.browser_download_url === expected) ? { url: expected, version: tag[1] } : null;
 }
 
 async function pointDownloadAtLatest() {

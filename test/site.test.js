@@ -29,8 +29,11 @@ test('both pages have the same sections in the same order', () => {
   }
 });
 
-test('both pages have the same structure: only the words differ', () => {
-  const shape = (src) => (src.match(/<\/?[a-z][a-z0-9]*/gi) || []).join(' ').toLowerCase();
+test('both pages have the same tags, ids and classes: only the words differ', () => {
+  const shape = (src) => (src.match(/<\/?[a-z][a-z0-9]*[^>]*>/gi) || []).map((t) => {
+    const name = /^<\/?[a-z0-9]+/i.exec(t)[0].toLowerCase();
+    return name + ['id', 'class'].map((a) => (attr(t, a) ? ' ' + a + '=' + attr(t, a) : '')).join('');
+  }).join('\n');
   assert.strictEqual(shape(html.ar), shape(html.en));
 });
 
@@ -43,7 +46,7 @@ test('every local href, src and poster points at a file that exists', () => {
       const clean = ref.split('#')[0].split('?')[0];
       let target = path.resolve(path.dirname(PAGES[k]), clean);
       if (clean.endsWith('/')) target = path.join(target, 'index.html');
-      assert.ok(target.startsWith(SITE), k + ': ' + ref + ' leaves site/');
+      assert.ok(target.startsWith(SITE + path.sep), k + ': ' + ref + ' leaves site/');
       assert.ok(fs.existsSync(target) && fs.statSync(target).isFile(), k + ': ' + ref + ' is missing');
     }
   }
@@ -89,10 +92,13 @@ test('code and addresses stay left to right on the Arabic page', () => {
   for (const t of code) assert.strictEqual(attr(t, 'dir'), 'ltr', t);
 });
 
-test('nothing loads from another site', () => {
+// The one off-site request is the script's call to the GitHub API (site/site.js); no file the page shows comes from elsewhere.
+test('no asset loads from another site', () => {
   for (const k of ['en', 'ar']) {
     for (const name of ['script', 'img', 'video', 'source', 'iframe']) {
-      for (const t of tags(html[k], name)) assert.doesNotMatch(attr(t, 'src') || '', /^(https?:)?\/\//, k + ': ' + t);
+      for (const t of tags(html[k], name)) {
+        for (const a of ['src', 'poster', 'srcset']) assert.doesNotMatch(attr(t, a) || '', /(^|[\s,])(https?:)?\/\//, k + ': ' + t);
+      }
     }
     for (const t of tags(html[k], 'link').filter((t) => /stylesheet|icon|preload/.test(attr(t, 'rel') || ''))) {
       assert.doesNotMatch(attr(t, 'href') || '', /^(https?:)?\/\//, k + ': ' + t);
@@ -105,7 +111,13 @@ test('nothing loads from another site', () => {
 });
 
 test('every image has alt text', () => {
-  for (const k of ['en', 'ar']) for (const t of tags(html[k], 'img')) assert.ok(attr(t, 'alt') !== null, k + ': ' + t);
+  for (const k of ['en', 'ar']) {
+    for (const t of tags(html[k], 'img')) {
+      // Only the footer icon is decoration (empty alt); every other image says what it shows.
+      if (/icon\.svg$/.test(attr(t, 'src'))) assert.strictEqual(attr(t, 'alt'), '', k + ': ' + t);
+      else assert.ok((attr(t, 'alt') || '').trim().length > 0, k + ': ' + t);
+    }
+  }
 });
 
 const asset = (name, url) => ({ name, browser_download_url: url });
@@ -130,6 +142,14 @@ test('pickSetupAsset returns null for anything that is not a release', () => {
 test('pickSetupAsset refuses a download address outside the Jawab releases', () => {
   for (const url of ['https://evil.example/Jawab-Setup-0.5.1.exe', 'http://github.com/amahallawy/jawab/releases/download/v0.5.1/Jawab-Setup-0.5.1.exe', 'https://github.com/amahallawy/jawab/releases/download/../../../other/x.exe', 'javascript:alert(1)', 5]) {
     assert.strictEqual(pickSetupAsset({ tag_name: 'v0.5.1', assets: [asset('Jawab-Setup-0.5.1.exe', url)] }), null, String(url));
+  }
+});
+
+test('pickSetupAsset refuses a setup file that is not the one for the release version', () => {
+  const old = [asset('Jawab-Setup-0.1.0.exe', BASE + 'v0.1.0/Jawab-Setup-0.1.0.exe')];
+  assert.strictEqual(pickSetupAsset({ tag_name: 'v9.9.9', assets: old }), null);
+  for (const url of [BASE + 'v0.5.1/Jawab-Setup-0.5.1.exe?x=1', BASE + 'v0.5.1/Jawab-Setup-0.5.1.exe\n', BASE + 'v0.5.1/Jawab-Setup-0.5.1.exe#x']) {
+    assert.strictEqual(pickSetupAsset({ tag_name: 'v0.5.1', assets: [asset('Jawab-Setup-0.5.1.exe', url)] }), null, JSON.stringify(url));
   }
 });
 

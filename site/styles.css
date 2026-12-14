@@ -29,7 +29,7 @@
   --peach: #ffb088;
   --stage: #f6f5fc;
   --ink: #1c2452;
-  --muted: #535a7e;
+  --muted: #474e72;
   --link: #4a43b8;
   --surface: rgb(255 255 255 / 72%);
   --window: #1e1f24;
@@ -83,7 +83,8 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 3px solid var(--coral);
+  /* Indigo, not coral: the ring has to stand out against the light stage (WCAG 1.4.11). */
+  outline: 3px solid var(--indigo);
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -151,7 +152,7 @@ code {
   inset-inline-end: -12vmax;
   width: 56vmax;
   height: 56vmax;
-  background: radial-gradient(circle at 35% 35%, rgb(108 99 208 / 30%), rgb(108 99 208 / 6%) 70%);
+  background: radial-gradient(circle at 35% 35%, rgb(108 99 208 / 22%), rgb(108 99 208 / 6%) 70%);
 }
 
 .stage span:nth-child(2) {
@@ -348,6 +349,8 @@ video {
 
 .window code {
   padding: 0;
+  /* The Arabic page's taller line height is for prose, not for code. */
+  line-height: inherit;
   background: none;
 }
 

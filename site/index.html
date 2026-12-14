@@ -14,7 +14,8 @@
   <meta property="og:description" content="A free, open-source API client for Windows, VS Code and AI agents.">
   <meta property="og:url" content="https://amahallawy.github.io/jawab/">
   <meta property="og:image" content="https://amahallawy.github.io/jawab/media/social.png">
-  <meta property="og:locale" content="en">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ar_EG">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="brand/favicon.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
@@ -42,10 +43,11 @@
 
   <main>
     <section id="film" aria-label="Film">
-      <video controls preload="none" playsinline poster="media/poster.jpg" width="1920" height="1080">
+      <video controls preload="none" playsinline poster="media/poster.jpg" width="1920" height="1080" aria-label="Jawab announcement film">
         <source src="media/jawab-announcement.mp4" type="video/mp4">
+        <a href="media/jawab-announcement.mp4">Download the film</a>
       </video>
-      <p class="caption">32 seconds on what Jawab does. The film has music, and its text is in Arabic.</p>
+      <p class="caption">32 seconds on what Jawab does: sending a request and reading the response, switching environments, GraphQL, the same data in the app and in VS Code, and an AI agent working through the MCP server. The film has music, and its text is in Arabic.</p>
     </section>
 
     <section id="ways">
@@ -65,8 +67,8 @@
           <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Open in the Marketplace</a>
         </article>
         <article class="card">
-          <div class="window"><pre dir="ltr"><code dir="ltr"># Claude Code
-claude mcp add jawab -- node mcp/server.mjs
+          <div class="window"><pre dir="ltr"><code dir="ltr"># Claude Code, from a clone of the repo
+claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
 
 # VS Code settings
 "jawab.mcp.enabled": true</code></pre></div>
@@ -95,8 +97,8 @@ claude mcp add jawab -- node mcp/server.mjs
       <h2>Built to be safe with AI agents</h2>
       <p class="lead">An agent can be misled by what a server sends back, so the MCP server gives it as little as it can.</p>
       <ul class="grid">
-        <li><strong>Only the hosts you allow.</strong> Requests go to hosts on your allow-list and nowhere else. The list starts with <code dir="ltr">localhost</code> only.</li>
-        <li><strong>Your secrets stay yours.</strong> Tokens, passwords and secret variables are masked before the agent sees them.</li>
+        <li><strong>Only the hosts you allow.</strong> Requests go to hosts on your allow-list and nowhere else. The list starts with your own machine only (<code dir="ltr">localhost</code>).</li>
+        <li><strong>Your secrets stay yours.</strong> Saved tokens, passwords and secret variables are masked before the agent sees them. The security model lists exactly what is covered.</li>
         <li><strong>Your files stay put.</strong> No local file is uploaded unless it is in a folder you allowed.</li>
         <li><strong>Off until you say so.</strong> In VS Code the server is offered to the chat agent only after you switch it on.</li>
       </ul>
