@@ -27,7 +27,7 @@ const { ToolError, requestFromInput, findItem, resolveParent, rowsFrom } = requi
 
 const MASK = M.MASK;
 const MAX_REDIRECTS = 5;
-const NOT_SENT = new Set(['HOST_NOT_ALLOWED', 'BAD_URL', 'BAD_SCHEME', 'USERINFO', 'BAD_REQUEST', 'BAD_REDIRECT']); // refused before (or instead of) sending: not history
+const NOT_SENT = new Set(['HOST_NOT_ALLOWED', 'BAD_URL', 'BAD_SCHEME', 'USERINFO', 'BAD_REQUEST', 'BAD_REDIRECT', 'BAD_PORT']); // refused before (or instead of) sending: not history
 const UPLOAD_REFUSED = 'File upload not permitted for this path - see allowFileUploadDirs in the MCP config.';
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 // Headers owned by the HTTP client: an agent must not set them (Host would send to another virtual host than the one that was allow-listed).
@@ -35,7 +35,7 @@ const FORBIDDEN_HEADERS = new Set(['host', 'content-length', 'transfer-encoding'
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/; // RFC 9110 token
 // Fixed texts for history: what the remote end or the network layer said may quote secrets, so it is never stored.
 const ERROR_TEXT = { TIMEOUT: 'Request timed out', CANCELLED: 'Request cancelled', ECONNREFUSED: 'Connection refused', ENOTFOUND: 'Host not found', ECONNRESET: 'Connection reset',
-  EAI_AGAIN: 'DNS lookup failed', ETIMEDOUT: 'Connection timed out', TOO_MANY_REDIRECTS: 'Too many redirects', UND_ERR_CONNECT_TIMEOUT: 'Connection timed out' };
+  EAI_AGAIN: 'DNS lookup failed', ETIMEDOUT: 'Connection timed out', TOO_MANY_REDIRECTS: 'Too many redirects', UND_ERR_CONNECT_TIMEOUT: 'Connection timed out', BAD_PORT: 'Port refused by the HTTP client' };
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const trunc = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 

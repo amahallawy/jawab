@@ -211,6 +211,26 @@ test('a body on GET or HEAD is not sent: the agent is told, instead of believing
   assert.ok(!/data-raw/.test(curl.curl), curl.curl); // the export matches the request that goes out
 });
 
+test('a port the HTTP client refuses: the agent gets the reason, and nothing is recorded as sent (issue #33)', async () => {
+  const before = (await S.ok('list_history', {})).entries.length;
+  const msg = await S.fail('send_request', { url: 'http://127.0.0.1:6000/x' });
+  assert.match(msg, /Port 6000 cannot be used/);
+  assert.ok(!/fetch failed|Request failed/.test(msg), msg);
+  assert.strictEqual((await S.ok('list_history', {})).entries.length, before, 'nothing was sent, so nothing is in the history');
+  // a redirect to a refused port: the first request did go out, so it is recorded, and the agent is told the redirect was not followed
+  const hop = http.createServer((req, res) => { res.statusCode = 302; res.setHeader('location', 'http://127.0.0.1:6000/x?token=abc'); res.end(); });
+  await new Promise((r) => hop.listen(0, '127.0.0.1', r));
+  try {
+    const viaRedirect = await S.fail('send_request', { url: `http://127.0.0.1:${hop.address().port}/start` });
+    assert.match(viaRedirect, /Port 6000 cannot be used \(the server redirected there\)/);
+    assert.match(viaRedirect, /redirect was not followed/i);
+    assert.ok(!viaRedirect.includes('token=abc'), 'only the port is named, never the redirect URL');
+    const entries = (await S.ok('list_history', {})).entries;
+    assert.strictEqual(entries.length, before + 1, 'the request that was answered with the redirect is in the history');
+    assert.strictEqual(S.disk('history').entries[0].errorCode, 'BAD_PORT');
+  } finally { hop.close(); }
+});
+
 test('allow-list: a redirect from an allowed host to a non-allowed host is refused; a redirect inside the list is followed', async () => {
   hits.length = 0;
   const msg = await S.fail('send_request', { url: `${base}/redirect-out` });
@@ -403,8 +423,9 @@ test('history: MCP sends are recorded with source "mcp" (on disk and via list_hi
   assert.strictEqual(S.disk('history').entries.length, n + 1, 'saveToHistory:false no longer skips the entry');
   await S.fail('send_request', { url: 'http://localhost:1/x' });
   assert.strictEqual(S.disk('history').entries.length, n + 1);
-  // a connection error is an error result AND is recorded
-  assert.match(await S.fail('send_request', { url: 'http://127.0.0.1:1/x' }), /Request failed/);
+  // a connection error is an error result AND is recorded. (Port 1 would not do: the HTTP client refuses it before connecting, see BAD_PORT.)
+  const gone = http.createServer(); await new Promise((r) => gone.listen(0, '127.0.0.1', r)); const deadPort = gone.address().port; await new Promise((r) => gone.close(r));
+  assert.match(await S.fail('send_request', { url: `http://127.0.0.1:${deadPort}/x` }), /Request failed/);
   const last = S.disk('history').entries[0];
   assert.strictEqual(last.status, null); assert.ok(last.error);
   assert.match(S.stderr(), /\[api-tester-mcp\]/, 'logging goes to stderr');
