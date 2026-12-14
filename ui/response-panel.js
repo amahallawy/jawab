@@ -182,11 +182,16 @@ var Resp = (function () {
       view$.appendChild(h('pre', { class: 'code', text: res.body }));
       return;
     }
+    // A body from a server is never a reason to lose the pane: whatever a formatter does with it, the text as received can still be shown.
     if (kind === 'json') {
-      var f = formatJson(res.body);
+      var f;
+      try { f = formatJson(res.body); } catch (e) { f = { ok: false, error: '' }; }
+      if (!f.ok && /^Too large to format/.test(f.error || '')) view$.appendChild(h('div', { class: 'muted note-line', text: 'Body is nested too deeply to format: shown as received.' }));
       view$.appendChild(f.ok ? highlightJson(f.text) : h('pre', { class: 'code', text: res.body }));
     } else {
-      view$.appendChild(h('pre', { class: 'code', text: formatXml(res.body) }));
+      var pretty;
+      try { pretty = formatXml(res.body); } catch (e) { pretty = res.body; }
+      view$.appendChild(h('pre', { class: 'code', text: pretty }));
     }
   }
 

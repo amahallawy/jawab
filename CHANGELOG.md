@@ -6,6 +6,19 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A small response can no longer freeze the window in the Pretty view.** JSON
+  nested thousands of levels deep (12 KB was enough) took seconds to format
+  and, a little deeper, could not be formatted at all; XML or HTML with many
+  unclosed `<!--`, `<![CDATA[` or `<`, or with very long runs of spaces, took
+  from seconds to minutes. Formatting now takes time in proportion to the
+  body. A body that would grow past 8 million characters once indented is
+  shown as received, with a note for JSON, and Beautify says the same instead
+  of "Not valid JSON". (#30)
+- The Pretty view keeps a `<` that starts no tag (as in `a < b` at the end
+  of a body) instead of dropping it. (#30)
+
 ## [0.5.1] — 2026-12-14
 
 ### Security

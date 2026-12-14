@@ -105,7 +105,7 @@ var ReqUI = (function () {
       beautifyBtn = h('button', {
         class: 'btn', text: 'Beautify', hidden: b.rawType !== 'json', onclick: function () {
           var r = formatJson(rawArea.value);
-          if (!r.ok) { toast('Not valid JSON: ' + r.error, 'error'); return; }
+          if (!r.ok) { toast(/^Too large to format/.test(r.error) ? r.error : 'Not valid JSON: ' + r.error, 'error'); return; }
           rawArea.value = r.text; b.raw = r.text; App.touch();
         }
       });
