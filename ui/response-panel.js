@@ -186,7 +186,7 @@ var Resp = (function () {
     if (kind === 'json') {
       var f;
       try { f = formatJson(res.body); } catch (e) { f = { ok: false, error: '' }; }
-      if (!f.ok && /^Too large to format/.test(f.error || '')) view$.appendChild(h('div', { class: 'muted note-line', text: 'Body is nested too deeply to format: shown as received.' }));
+      if (!f.ok && f.tooLarge) view$.appendChild(h('div', { class: 'muted note-line', text: 'Body is nested too deeply, or too long once indented, to format: shown as received.' }));
       view$.appendChild(f.ok ? highlightJson(f.text) : h('pre', { class: 'code', text: res.body }));
     } else {
       var pretty;

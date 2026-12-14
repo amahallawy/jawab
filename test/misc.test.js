@@ -186,5 +186,49 @@ test('formatXml: output for ordinary documents is unchanged, and a stray "<" is 
   for (const [src, want] of same) assert.strictEqual(formatXml(src), want, src);
   assert.strictEqual(formatXml('<a><b>x</b'), '<a>\n  <b>\n    x\n    </b'); // was: "/b" with the "<" gone
   assert.strictEqual(formatXml('x <'), 'x\n<');
-  assert.strictEqual(formatXml('<>x</>'), '<>x\n</>'); // was: ">x" with the "<" gone
+  assert.strictEqual(formatXml('<>x</>'), '<>x\n</>'); // was: ">x\n</>" with the "<" gone
+});
+
+test('formatXml: "<>" is text, not a tag: nothing after it is indented deeper', () => {
+  assert.strictEqual(formatXml('<><'), '<>\n<');
+  assert.strictEqual(formatXml('<><a>'), '<>\n<a>');
+  assert.strictEqual(formatXml('<r><><b>1</b></r>'), '<r>\n  <>\n  <b>1</b>\n</r>');
+  assert.strictEqual(formatXml('<a><>x</a>'), '<a><>x</a>'); // text that starts with a stray "<" still sits on one line with its tags
+  assert.strictEqual(formatXml('<a><>y></a>'), '<a><>y></a>');
+});
+
+test('formatJson: many "{" with no "}}" anywhere take linear time', () => {
+  for (const src of ['{'.repeat(1000000), '[' + '{{'.repeat(300000), '{{'.repeat(200000) + '"a"']) {
+    const r = within(1500, () => formatJson(src));
+    assert.strictEqual(r.ok, false);
+  }
+  assert.strictEqual(formatJson('[{{a}},{{b}}]').text, '[\n  {{a}},\n  {{b}}\n]'); // variables still pass through
+  assert.strictEqual(formatJson('{"a":{{x}},"b":{"c":{}}}').ok, true);
+});
+
+test('tokenizeJson: strings that never close take linear time and stay plain text', () => {
+  const join = (toks) => toks.map((t) => t.v).join('');
+  for (const src of ['{{"' + '\\"'.repeat(200000) + '}}', '[{{"' + '\\"'.repeat(200000) + '}},1]', '"'.repeat(1) + '\\"'.repeat(300000), '"' + '\\"'.repeat(200000) + '\\\n' + '"x"']) {
+    const toks = within(1500, () => tokenizeJson(src));
+    assert.strictEqual(join(toks), src); // nothing lost or reordered
+  }
+  // a string cut by a backslash before a line break does not close; the next one still does
+  const cut = tokenizeJson('"a\\\n" "b": 1');
+  assert.deepStrictEqual(cut.filter((t) => t.t !== 'text').map((t) => [t.t, t.v]), [['string', '" "'], ['punct', ':'], ['number', '1']]); // the quote before b opens nothing and stays text
+  // ordinary text is tokenised as before
+  assert.deepStrictEqual(tokenizeJson('{"k": "v\\"q", "n": -1.5e3, "t": true, "z": null}').map((t) => t.t + ':' + t.v), [
+    'punct:{', 'key:"k"', 'punct::', 'text: ', 'string:"v\\"q"', 'punct:,', 'text: ', 'key:"n"', 'punct::', 'text: ', 'number:-1.5e3', 'punct:,', 'text: ',
+    'key:"t"', 'punct::', 'text: ', 'bool:true', 'punct:,', 'text: ', 'key:"z"', 'punct::', 'text: ', 'null:null', 'punct:}',
+  ]);
+});
+
+test('the output limit grows with the input: a long ordinary body still formats, the result says when it did not', () => {
+  const big = JSON.stringify(Array.from({ length: 45000 }, (_, i) => ({ id: i, name: 'item number ' + i, tags: ['alpha', 'beta', 'gamma'], nested: { ok: true, v: null, list: [1, 2, 3] } })));
+  const r = within(6000, () => formatJson(big));
+  assert.strictEqual(r.ok, true);
+  assert.ok(r.text.length > MAX_FORMATTED_CHARS, 'this body formats to more than the fixed limit: ' + r.text.length);
+  const deep = formatJson('['.repeat(6000) + ']'.repeat(6000));
+  assert.deepStrictEqual([deep.ok, deep.tooLarge], [false, true]);
+  assert.strictEqual(formatJson('{"a":').tooLarge, undefined); // invalid JSON is not "too large"
+  assert.strictEqual(formatJson('[1]', 2).text, '[\n21\n]'); // an indent that is not a string is used as text, as before
 });
