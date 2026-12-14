@@ -604,6 +604,88 @@ footer ul {
   list-style: none;
 }
 
+/*
+ * Motion. The hero arrives in order when the page loads (CSS only). Further down, site.js marks blocks that
+ * are still below the screen as .reveal and adds .in when they scroll into view; a block that is never marked
+ * is simply shown, so the page reads the same without the script. All of it is switched off below for
+ * visitors who ask for reduced motion.
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hero > * {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.hero > :nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.hero > :nth-child(4) {
+  animation-delay: 0.24s;
+}
+
+#film video {
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s both;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.reveal.in {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.6s ease var(--delay, 0s), transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0s);
+}
+
+.reveal .icon {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.reveal.in .icon {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.3s ease calc(var(--delay, 0s) + 0.2s), transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--delay, 0s) + 0.2s);
+}
+
+/* The command in the MCP window types itself once: the text is all there, the part not yet typed is hidden. */
+.untyped {
+  visibility: hidden;
+}
+
+.typing .typed::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  margin-inline-start: 1px;
+  background: var(--code);
+  vertical-align: text-bottom;
+  animation: blink 0.8s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 @media (max-width: 860px) {
   .cards,
   .split,
@@ -632,8 +714,25 @@ footer ul {
     scroll-behavior: auto;
   }
 
-  .stage span {
+  .stage span,
+  .hero > *,
+  #film video {
     animation: none;
+  }
+
+  .reveal,
+  .reveal .icon {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .untyped {
+    visibility: visible;
+  }
+
+  .typing .typed::after {
+    content: none;
   }
 
   .btn {

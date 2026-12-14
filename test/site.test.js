@@ -120,6 +120,19 @@ test('every image has alt text', () => {
   }
 });
 
+test('motion is off for visitors who ask for reduced motion, and nothing is hidden without the script', () => {
+  const css = fs.readFileSync(path.join(SITE, 'styles.css'), 'utf8');
+  const reduced = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*)\}\s*$/.exec(css);
+  assert.ok(reduced, 'the reduced-motion block is the last thing in the stylesheet, so it wins');
+  for (const needle of ['.hero > *', '#film video', '.reveal', '.untyped', 'animation: none', 'visibility: visible']) {
+    assert.ok(reduced[1].includes(needle), needle);
+  }
+  const js = fs.readFileSync(path.join(SITE, 'site.js'), 'utf8');
+  assert.match(js, /prefers-reduced-motion: reduce/);
+  // The hidden states exist only as classes the script adds: the pages themselves never carry them.
+  for (const k of ['en', 'ar']) assert.doesNotMatch(html[k], /class="[^"]*\b(reveal|untyped|typing)\b/, k);
+});
+
 test('every file the stylesheet points at exists', () => {
   const css = fs.readFileSync(path.join(SITE, 'styles.css'), 'utf8');
   const refs = [...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]);
