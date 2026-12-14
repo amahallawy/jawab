@@ -17,8 +17,9 @@ All notable changes to Jawab are recorded here. The format follows
   `Authorization`, `Cookie` and `Proxy-Authorization` did. A header typed in
   the Headers tab under a name that does not look secret is still sent on.
   Redirects on the same origin are unchanged. The MCP server already dropped
-  secret-named headers and now drops the Auth tab's header too. A redirect to an address that is not http or https is refused
-  with a message, and at most 20 redirects are followed. (#50)
+  secret-named headers and now drops the Auth tab's header too. A redirect to
+  an address that is not http or https is refused with a message, and at most
+  20 redirects are followed. (#50)
 
 ### Fixed
 

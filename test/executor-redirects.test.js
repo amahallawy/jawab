@@ -202,13 +202,14 @@ test('a Headers-tab row that replaces the Auth tab header is dropped on another 
   } finally { host.dispose(); fs.rmSync(dataDir, { recursive: true, force: true }); }
 });
 
-test('headers dropped on the way out are not sent again when the chain returns to the first origin', async () => {
+test('headers dropped on the way out are not sent again: not on a later same-origin hop, not back on the first origin', async () => {
   const got = [];
   const mk = (name) => http.createServer((req, res) => {
     got.push([name, req.url, req.headers.authorization || null, req.headers['x-api-key'] || null, req.headers['x-keep'] || null]);
     const to = (loc) => { res.statusCode = 302; res.setHeader('location', loc); res.end(); };
     if (req.url === '/start') return to('http://127.0.0.1:' + sb.address().port + '/back'); // same host, other port: another origin
-    if (req.url === '/back') return to('http://127.0.0.1:' + sa.address().port + '/end');
+    if (req.url === '/back') return to('/mid'); // a same-origin hop after the cross-origin one: nothing may come back here
+    if (req.url === '/mid') return to('http://127.0.0.1:' + sa.address().port + '/end');
     res.end('ok');
   });
   const sa = mk('A'), sb = mk('B');
@@ -217,7 +218,7 @@ test('headers dropped on the way out are not sent again when the chain returns t
   try {
     const r = await executeRequest(spec({ url: 'http://127.0.0.1:' + sa.address().port + '/start', headers: [['Authorization', 'Bearer abc'], ['X-Api-Key', 'k1'], ['X-Keep', 'visible']] }));
     assert.strictEqual(r.ok, true, r.error);
-    assert.deepStrictEqual(got, [['A', '/start', 'Bearer abc', 'k1', 'visible'], ['B', '/back', null, null, 'visible'], ['A', '/end', null, null, 'visible']]);
+    assert.deepStrictEqual(got, [['A', '/start', 'Bearer abc', 'k1', 'visible'], ['B', '/back', null, null, 'visible'], ['B', '/mid', null, null, 'visible'], ['A', '/end', null, null, 'visible']]);
   } finally { sa.closeAllConnections(); sb.closeAllConnections(); sa.close(); sb.close(); }
 });
 
