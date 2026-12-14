@@ -20,6 +20,10 @@ All notable changes to Jawab are recorded here. The format follows
   "Not valid JSON". (#30)
 - The Pretty view keeps a `<` that starts no tag (as in `a < b` at the end
   of a body) instead of dropping it. (#30)
+- Typing `{{` followed by a long run of spaces, with no closing `}}`, no
+  longer freezes the editor. 2,000 spaces in the URL field took more than six
+  seconds per keystroke; the same text in a header or body did it on Send.
+  (#31)
 
 ## [0.5.1] — 2026-12-14
 
