@@ -125,6 +125,32 @@ test('connection refused -> error with code', async () => {
   const r = await executeRequest(spec({ url: `http://127.0.0.1:${port}/` }));
   assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'ECONNREFUSED');
 });
+test('a port the network layer refuses gives a clear BAD_PORT error, and nothing is marked as sent (issue #33)', async () => {
+  for (const port of [6000, 6666, 10080]) {
+    const r = await executeRequest(spec({ url: 'http://127.0.0.1:' + port + '/x' }));
+    assert.deepStrictEqual([r.ok, r.code, r.sent], [false, 'BAD_PORT', undefined], JSON.stringify(r));
+    assert.match(r.error, new RegExp('^Port ' + port + ' cannot be used'));
+    assert.match(r.error, /no request was made/i);
+    assert.ok(!/fetch failed|bad port/.test(r.error), r.error);
+  }
+  const tls = await executeRequest(spec({ url: 'https://localhost:6000/' }));
+  assert.deepStrictEqual([tls.code, /^Port 6000 /.test(tls.error)], ['BAD_PORT', true]);
+  // an ordinary closed port is still a connection error, as before
+  const closed = await executeRequest(spec({ url: 'http://127.0.0.1:1/' }));
+  assert.notStrictEqual(closed.code, 'ECONNRESET');
+});
+
+test('a redirect to a refused port: BAD_PORT names the port of the hop, and the request before it counts as sent', async () => {
+  const s2 = http.createServer((req, res) => { res.statusCode = 302; res.setHeader('location', 'http://127.0.0.1:6000/next'); res.end(); });
+  await new Promise((r) => s2.listen(0, '127.0.0.1', r));
+  try {
+    const r = await executeRequest(spec({ url: 'http://127.0.0.1:' + s2.address().port + '/start' }));
+    assert.deepStrictEqual([r.ok, r.code, r.sent], [false, 'BAD_PORT', true], JSON.stringify(r));
+    assert.match(r.error, /^Port 6000 cannot be used/);
+    assert.ok(!/no request was made/i.test(r.error), 'a request did go out before the redirect: ' + r.error);
+  } finally { s2.close(); }
+});
+
 test('GET ignores a body instead of throwing', async () => {
   const r = await executeRequest(spec({ url: `${base}/echo`, body: { mode: 'raw', raw: 'x' } }));
   assert.strictEqual(r.status, 200);

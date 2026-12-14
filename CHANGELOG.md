@@ -43,6 +43,11 @@ All notable changes to Jawab are recorded here. The format follows
   `Content-Type` is added, and variables in that body are not reported as
   unresolved. The MCP server's `send_request` and `run_saved_request` add a
   warning to their result. (#32)
+- A request to a port the network layer refuses (a fixed list that browsers
+  block too, such as 6000, 6666 and 10080) now says so: "Port 6000 cannot be
+  used ... No request was made", with the code `BAD_PORT`. It used to fail
+  with "fetch failed: bad port" and was counted as sent. Such ports still
+  cannot be reached; run the service on another port to test it. (#33)
 - Typing `{{` followed by a long run of spaces, with no closing `}}`, no
   longer freezes the editor. 2,000 spaces in the URL field took more than six
   seconds per keystroke; the same text in a header or body froze it for
