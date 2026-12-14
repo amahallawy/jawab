@@ -505,6 +505,9 @@ test('GraphQL: query with object variables + operationName + graphqlErrors; sche
   const t = await S.ok('graphql_fetch_schema', { url: `${base}/graphql`, type: 'User' });
   assert.ok(t.type.fields.some((f) => f.name === 'friends'));
   assert.match(await S.fail('graphql_fetch_schema', { url: 'http://localhost:1/graphql' }), /allow-list/);
+  for (const name of ['constructor', 'toString', '__proto__', 'Nope']) { // names every object has are not types of the schema (issue #28)
+    assert.match(await S.fail('graphql_fetch_schema', { url: `${base}/graphql`, type: name }), new RegExp('No type "' + name + '" in the schema'));
+  }
   assert.match(await S.fail('graphql_fetch_schema', { url: `${base}/echo` }), /schema|__schema/i);
 });
 

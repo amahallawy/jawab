@@ -193,3 +193,63 @@ test('fieldsAtCursor: braces/parens in strings and comments, and no-context posi
   assert.strictEqual(G.fieldsAtCursor('{ a }', 2, null), null);
   assert.strictEqual(G.fieldsAtCursor(undefined, 0, schema()), null);
 });
+
+/* ---- schemas that do not have the expected shape (issue #28) ---- */
+
+const rawSchema = (queryName, types) => ({ data: { __schema: { queryType: { name: queryName }, types } } });
+
+test('parseIntrospection: a root type named like an Object.prototype member is not found', () => {
+  for (const name of ['toString', 'constructor', 'hasOwnProperty', '__proto__', 'valueOf']) {
+    const r = G.parseIntrospection(rawSchema(name, []));
+    assert.strictEqual(r.ok, false, name);
+    assert.match(r.error, /missing from its types/);
+  }
+  // a real type with such a name still works
+  const ok = G.parseIntrospection(rawSchema('constructor', [{ name: 'constructor', kind: 'OBJECT', fields: [{ name: 'a', type: { kind: 'SCALAR', name: 'Int' } }] }]));
+  assert.ok(ok.ok, ok.error);
+  assert.deepStrictEqual(G.rootTypes(ok.schema).map((r) => r.type.fields.length), [1]);
+});
+
+test('parseIntrospection: entries that are not objects are skipped, and no JSON value makes it throw', () => {
+  const r = G.parseIntrospection(rawSchema('Q', [null, 5, 'x', {
+    name: 'Q', kind: 'OBJECT',
+    fields: [null, 7, { name: 'f', args: [null, 'a', { name: 'id', type: { kind: 'SCALAR', name: 'ID' } }], type: { kind: 'OBJECT', name: 'Q' } }],
+    inputFields: [null], enumValues: [null, { name: 'A' }], possibleTypes: [null, 3],
+  }]));
+  assert.ok(r.ok, r.error);
+  const q = r.schema.types.Q;
+  assert.deepStrictEqual(q.fields.map((f) => f.name), ['f']);
+  assert.deepStrictEqual(q.fields[0].args.map((a) => a.name), ['id']);
+  assert.deepStrictEqual([q.inputFields.length, q.enumValues.length, q.possibleTypes.length], [0, 1, 0]);
+  for (const v of [null, 1, 'x', [], {}, { data: null }, { data: { __schema: 5 } }, { __schema: { queryType: 'Q', types: {} } }, rawSchema('Q', [{ name: 'Q', fields: 'no' }])]) {
+    assert.doesNotThrow(() => G.parseIntrospection(v));
+  }
+});
+
+test('a field whose type is named like an Object.prototype member resolves to nothing', () => {
+  const r = G.parseIntrospection(rawSchema('Q', [{ name: 'Q', kind: 'OBJECT', fields: [{ name: 'f', type: { kind: 'OBJECT', name: 'valueOf' } }] }]));
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(G.schemaType(r.schema, 'valueOf'), null);
+  assert.strictEqual(G.schemaType(r.schema, 'Q').name, 'Q');
+  assert.strictEqual(G.fieldSkeleton(r.schema, 'valueOf', 'f'), '');
+  assert.strictEqual(G.fieldSkeleton(r.schema, 'Q', 'f'), 'f { __typename }');
+  assert.strictEqual(G.fieldsAtCursor('{ f { ', 6, r.schema), null);
+});
+
+test('isUsableSchema: what the app may keep from a stored workspace', () => {
+  assert.strictEqual(G.isUsableSchema(schema()), true);
+  assert.strictEqual(G.isUsableSchema(JSON.parse(JSON.stringify(schema()))), true); // as read back from workspace.json
+  const type = (o) => Object.assign({ name: 'Q', kind: 'OBJECT', description: '', fields: [], inputFields: [], enumValues: [], possibleTypes: [] }, o);
+  assert.strictEqual(G.isUsableSchema({ queryType: 'Q', types: { Q: type() } }), true);
+  for (const bad of [
+    null, 5, [], {},
+    { queryType: 'toString', mutationType: null, subscriptionType: null, typeCount: 0, types: {} }, // what 0.5.0 stored for the hostile answer
+    { queryType: 'Q', types: [] },
+    { queryType: 'Q', types: { Q: null } },
+    { queryType: 'Q', types: { Q: type({ fields: 'x' }) } },
+    { queryType: 'Q', types: { Q: type({ fields: [null] }) } },
+    { queryType: 'Q', types: { Q: type({ fields: [{ name: 'f' }] }) } }, // a field without its args list
+    { queryType: 'Q', types: { Q: type(), R: type({ kind: 5 }) } },
+    { queryType: 'Q', mutationType: 'constructor', types: { Q: type() } },
+  ]) assert.strictEqual(G.isUsableSchema(bad), false, JSON.stringify(bad));
+});

@@ -465,7 +465,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
     const s = parsed.schema;
     const out = { url: run.display.url, queryType: s.queryType, mutationType: s.mutationType, subscriptionType: s.subscriptionType, typeCount: s.typeCount, untrustedContent: true };
     if (a.type) {
-      const t = s.types[a.type];
+      const t = G.schemaType(s, a.type); // the schema's own types only: "constructor" is not one
       if (!t) throw new ToolError(`No type "${a.type}" in the schema`);
       out.type = {
         name: t.name, kind: t.kind, description: t.description, fields: t.fields.map(fieldLine),
