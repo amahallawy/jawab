@@ -39,7 +39,9 @@ function within(ms, fn) {
 
 test('an unclosed "{{" before a long run of whitespace takes linear time', () => {
   const spaces = ' '.repeat(100000);
-  for (const src of ['{{' + spaces + 'x', 'http://h.test/?q={{' + spaces, '{{' + ' \n\t'.repeat(40000) + 'name', '{{'.repeat(50000) + spaces, ('{{' + ' '.repeat(2000) + 'a ').repeat(50)]) {
+  // The first input is small on purpose: on the old pattern it comes back after a few seconds and fails with a message;
+  // the larger ones would not come back at all.
+  for (const src of ['{{' + ' '.repeat(3000) + 'x', '{{' + spaces + 'x', 'http://h.test/?q={{' + spaces, '{{' + ' \n\t'.repeat(40000) + 'name', '{{'.repeat(50000) + spaces, ('{{' + ' '.repeat(2000) + 'a ').repeat(50)]) {
     assert.strictEqual(within(1000, () => resolveVars(src, { x: '1' })), src); // nothing to resolve: returned as it came
     assert.deepStrictEqual(within(1000, () => findUnresolved(src, {})), []);
     assert.deepStrictEqual(within(1000, () => mcpVarNames(src)), []);
