@@ -237,3 +237,16 @@ test('cmd: still recognised with ^ continuations only, and with apostrophes in t
   assert.strictEqual(hdr(b, 'x-note'), "don't ^ stop");
   assert.strictEqual(b.body.raw, '{"n":"it\'s"}');
 });
+test('cmd: an apostrophe or a \\" that leaves a bash quote open does not hide the ^', () => {
+  // In cmd an apostrophe is an ordinary character and a backslash does not escape a quote,
+  // so these are not bash commands; the ^ continuations must still be recognised.
+  const cmds = [
+    'curl https://a.com/o\'brien ^\r\n  -H "X: a" ^\r\n  -d "a=b"',
+    'curl https://a.com/o\'b ^\r\n -H "X: it\'s" ^\r\n -d "a=b"',
+    'curl https://a.com/it\'s ^"x^"',
+    'curl "https://a.com" -d "@C:\\dir\\" ^\r\n -H "A: b"',
+    'curl https://a.com -H "X: a\\" ^\r\n -H "Y: b"'
+  ];
+  for (const cmd of cmds) assert.doesNotMatch(JSON.stringify(parseCurl(cmd)), /\^|\\r|\\n/, cmd);
+  assert.strictEqual(parseCurl(cmds[2]).url, 'https://a.com/its "x"');
+});

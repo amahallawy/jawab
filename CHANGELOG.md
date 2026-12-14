@@ -27,8 +27,9 @@ All notable changes to Jawab are recorded here. The format follows
   `^` next to a quote inside a quoted value, such as the body
   `'{"re":"^abc$","b":"x^"}'`, made Jawab read the whole command as Windows
   cmd style and strip every `^`, so the body arrived as
-  `{"re":"abc$","b":"x"}` with no warning. A command now counts as cmd
-  style only when the `^` stands where bash would not be inside a quote.
+  `{"re":"abc$","b":"x"}` with no warning. Jawab now reads the command
+  with bash's quoting rules first: a `^` inside a bash quote is kept as
+  text, and only a `^` outside one marks the command as cmd style.
   Commands copied for cmd import as before. (#34)
 - **A small response can no longer freeze the window in the Pretty view.** JSON
   nested thousands of levels deep (12 KB was enough) took seconds to format
