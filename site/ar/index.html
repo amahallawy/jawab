@@ -121,12 +121,14 @@
       <div class="cards">
         <article class="card">
           <div class="window"><img src="../media/desktop.webp" alt="برنامج جواب: الـ collections على الشمال، و GET request والرد بتاعه 200 OK على اليمين" width="2560" height="1600" loading="lazy"></div>
+          <span class="icon icon-monitor" aria-hidden="true"></span>
           <h3>برنامج على ويندوز</h3>
           <p>برنامج تبني فيه الـ requests، تحفظها في collections، وتقرا الرد. بيتثبّت لحسابك إنت بس، من غير صلاحيات admin.</p>
           <a class="more" href="#install">نزّل البرنامج</a>
         </article>
         <article class="card">
           <div class="window"><img src="../media/vscode.webp" alt="جواب جوا VS Code: الـ collections في الشريط الجانبي، والـ request والرد في تاب" width="2407" height="1532" loading="lazy"></div>
+          <span class="icon icon-code" aria-hidden="true"></span>
           <h3>إضافة VS Code</h3>
           <p>الـ collections في الشريط الجانبي، وكل request في تاب لوحده، وماشية مع الـ theme بتاعك. بتشتغل في أي مكان VS Code بيشتغل فيه.</p>
           <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">افتحها في الـ Marketplace</a>
@@ -137,6 +139,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
 
 # VS Code settings
 "jawab.mcp.enabled": true</code></pre></div>
+          <span class="icon icon-robot" aria-hidden="true"></span>
           <h3>MCP server للـ AI</h3>
           <p>والحلو بقى: سيب الـ AI يشتغل عليه لوحده. Claude Code أو Claude Desktop أو Cursor أو VS Code يبعتوا requests، ويشغّلوا الـ requests المحفوظة، ويرتّبوا الـ collections. وكله على جهازك.</p>
           <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md">ظبّط الـ MCP server</a>
@@ -196,10 +199,10 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
       <h2>أمان وإنت مشغّل الـ AI</h2>
       <p class="lead">الـ AI ممكن ينخدع باللي السيرفر بيرد بيه، فالـ MCP server بيديله أقل حاجة ممكنة.</p>
       <ul class="grid">
-        <li><strong>للمواقع اللي إنت سامح بيها وبس.</strong> مبيبعتش غير للمواقع اللي في القايمة بتاعتك. والقايمة بتبدأ بجهازك إنت بس (<code dir="ltr">localhost</code>).</li>
-        <li><strong>أسرارك مبتوصلش للـ AI.</strong> الـ tokens والباسوردات والمتغيّرات السرّية المحفوظة بتتخفى قبل ما يشوفها. ونموذج الأمان فيه بالظبط إيه اللي بيتخفى.</li>
-        <li><strong>ملفاتك في مكانها.</strong> مفيش ملف بيترفع من جهازك غير لو في فولدر إنت سامح بيه.</li>
-        <li><strong>مقفول لحد ما تفتحه.</strong> في VS Code الـ server مبيتعرضش على الـ AI غير لما تشغّله بنفسك.</li>
+        <li><span class="icon icon-shield" aria-hidden="true"></span><strong>للمواقع اللي إنت سامح بيها وبس.</strong> مبيبعتش غير للمواقع اللي في القايمة بتاعتك. والقايمة بتبدأ بجهازك إنت بس (<code dir="ltr">localhost</code>).</li>
+        <li><span class="icon icon-hidden" aria-hidden="true"></span><strong>أسرارك مبتوصلش للـ AI.</strong> الـ tokens والباسوردات والمتغيّرات السرّية المحفوظة بتتخفى قبل ما يشوفها. ونموذج الأمان فيه بالظبط إيه اللي بيتخفى.</li>
+        <li><span class="icon icon-folder" aria-hidden="true"></span><strong>ملفاتك في مكانها.</strong> مفيش ملف بيترفع من جهازك غير لو في فولدر إنت سامح بيه.</li>
+        <li><span class="icon icon-switch" aria-hidden="true"></span><strong>مقفول لحد ما تفتحه.</strong> في VS Code الـ server مبيتعرضش على الـ AI غير لما تشغّله بنفسك.</li>
       </ul>
       <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md#security-model">اقرا نموذج الأمان كامل (بالإنجليزي)</a>
     </section>
@@ -262,6 +265,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
       <li><a href="https://github.com/amahallawy/jawab/blob/main/LICENSE">رخصة MIT</a></li>
       <li><a href="https://github.com/amahallawy/jawab/issues">بلّغ عن مشكلة</a></li>
     </ul>
+    <p class="credit">الأيقونات من تصميم <a href="https://www.magnific.com" title="Magnific">Magnific</a> من <a href="https://www.flaticon.com/" title="Flaticon">www.flaticon.com</a></p>
   </footer>
 </body>
 </html>

@@ -120,6 +120,28 @@ test('every image has alt text', () => {
   }
 });
 
+test('every file the stylesheet points at exists', () => {
+  const css = fs.readFileSync(path.join(SITE, 'styles.css'), 'utf8');
+  const refs = [...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 9, 'two fonts and seven icons');
+  for (const ref of refs) assert.ok(fs.existsSync(path.join(SITE, ref)), ref + ' is missing');
+});
+
+// The icons are Flaticon's, free only with a credit: the page must keep it, and the folder must say they are not MIT.
+test('the icons keep the credit their licence requires', () => {
+  for (const k of ['en', 'ar']) {
+    const footer = /<footer id="footer">([\s\S]*?)<\/footer>/.exec(html[k])[1];
+    assert.match(footer, /<a href="https:\/\/www\.magnific\.com" title="Magnific">Magnific<\/a>/, k);
+    assert.match(footer, /<a href="https:\/\/www\.flaticon\.com\/" title="Flaticon">www\.flaticon\.com<\/a>/, k);
+  }
+  const note = fs.readFileSync(path.join(SITE, 'icons', 'LICENSE.md'), 'utf8');
+  assert.match(note, /Flaticon/);
+  assert.match(note, /not .*MIT/i);
+  const icons = fs.readdirSync(path.join(SITE, 'icons')).filter((f) => f.endsWith('.png'));
+  assert.strictEqual(icons.length, 7);
+  for (const f of icons) assert.ok(note.includes(f), f + ' is not listed in the licence note');
+});
+
 /** The page's structured data (the one JSON-LD block), as a list of things by type. */
 const structured = (src) => {
   const blocks = [...src.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];

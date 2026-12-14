@@ -97,10 +97,20 @@ the page to be easier for search engines and AI assistants to read.
   submitted to a search console by hand.
 - **Screenshots are WebP**, about a third of the PNG size.
 
-Not done here: icons. The owner chose Flaticon icons with the credit its free
-licence requires. Flaticon's terms forbid obtaining its content with automated
-tools, so the owner downloads them; they are added in a later commit with the
-credit lines and a note that they are not under this repository's MIT licence.
+**Icons from Flaticon (the owner's decision).** Seven icons by one author in
+one style, downloaded by the owner because Flaticon's terms forbid obtaining
+its content with automated tools. Claude had recommended an open-licence set
+instead, for two reasons the owner accepted as risks:
+
+- Flaticon's free licence requires a visible credit. It is in the footer of
+  both pages, and a test fails if it is removed.
+- Flaticon's terms say the user may not distribute its content, and these
+  files sit in a public repository. `site/icons/LICENSE.md` says they are not
+  under this repository's MIT licence and tells anyone reusing the site to
+  get their own. If Flaticon objects, the fix is to swap the seven files for
+  an open-licence set; the page refers to them only through `site/styles.css`.
+
+The PNGs are used as CSS masks, so they take the logo's colours.
 
 ## Consequences
 

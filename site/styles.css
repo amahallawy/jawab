@@ -354,6 +354,45 @@ video {
   background: none;
 }
 
+/*
+ * Icons (site/icons/, from Flaticon, credited in the footer). Each PNG is a black glyph on a transparent
+ * background, used as a mask so the icon takes the logo's colours.
+ */
+.icon {
+  display: block;
+  width: 2.4rem;
+  height: 2.4rem;
+  background: linear-gradient(135deg, var(--violet), var(--indigo));
+  -webkit-mask: var(--glyph) center / contain no-repeat;
+  mask: var(--glyph) center / contain no-repeat;
+}
+
+.icon-monitor { --glyph: url("icons/monitor.png"); }
+.icon-code { --glyph: url("icons/code.png"); }
+.icon-robot { --glyph: url("icons/robot.png"); }
+.icon-shield { --glyph: url("icons/shield.png"); }
+.icon-hidden { --glyph: url("icons/hidden.png"); }
+.icon-folder { --glyph: url("icons/folder.png"); }
+.icon-switch { --glyph: url("icons/switch.png"); }
+
+.card .icon {
+  margin-block-start: 1.4rem;
+}
+
+.card .icon + h3 {
+  margin-block-start: 0.7rem;
+}
+
+.grid .icon {
+  width: 2rem;
+  height: 2rem;
+  margin-block-end: 0.7rem;
+}
+
+.credit {
+  font-size: 0.85rem;
+}
+
 /* Three ways */
 .cards {
   display: grid;

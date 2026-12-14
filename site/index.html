@@ -121,12 +121,14 @@
       <div class="cards">
         <article class="card">
           <div class="window"><img src="media/desktop.webp" alt="The Jawab desktop app: collections on the left, a GET request and its 200 OK JSON response on the right" width="2560" height="1600" loading="lazy"></div>
+          <span class="icon icon-monitor" aria-hidden="true"></span>
           <h3>Desktop app</h3>
           <p>A Windows app for building requests, saving them in collections and reading the responses. It installs for your user only, without admin rights.</p>
           <a class="more" href="#install">Get the installer</a>
         </article>
         <article class="card">
           <div class="window"><img src="media/vscode.webp" alt="Jawab inside VS Code: collections in the sidebar, a request and its response in an editor tab" width="2407" height="1532" loading="lazy"></div>
+          <span class="icon icon-code" aria-hidden="true"></span>
           <h3>VS Code extension</h3>
           <p>Your collections in the sidebar and each request in an editor tab, following your VS Code theme. It runs wherever VS Code runs.</p>
           <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Open in the Marketplace</a>
@@ -137,6 +139,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
 
 # VS Code settings
 "jawab.mcp.enabled": true</code></pre></div>
+          <span class="icon icon-robot" aria-hidden="true"></span>
           <h3>MCP server for AI agents</h3>
           <p>Let Claude Code, Claude Desktop, Cursor or VS Code chat send requests, run saved requests and manage collections. It runs on your machine.</p>
           <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md">Set up the MCP server</a>
@@ -196,10 +199,10 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
       <h2>Built to be safe with AI agents</h2>
       <p class="lead">An agent can be misled by what a server sends back, so the MCP server gives it as little as it can.</p>
       <ul class="grid">
-        <li><strong>Only the hosts you allow.</strong> Requests go to hosts on your allow-list and nowhere else. The list starts with your own machine only (<code dir="ltr">localhost</code>).</li>
-        <li><strong>Your secrets stay yours.</strong> Saved tokens, passwords and secret variables are masked before the agent sees them. The security model lists exactly what is covered.</li>
-        <li><strong>Your files stay put.</strong> No local file is uploaded unless it is in a folder you allowed.</li>
-        <li><strong>Off until you say so.</strong> In VS Code the server is offered to the chat agent only after you switch it on.</li>
+        <li><span class="icon icon-shield" aria-hidden="true"></span><strong>Only the hosts you allow.</strong> Requests go to hosts on your allow-list and nowhere else. The list starts with your own machine only (<code dir="ltr">localhost</code>).</li>
+        <li><span class="icon icon-hidden" aria-hidden="true"></span><strong>Your secrets stay yours.</strong> Saved tokens, passwords and secret variables are masked before the agent sees them. The security model lists exactly what is covered.</li>
+        <li><span class="icon icon-folder" aria-hidden="true"></span><strong>Your files stay put.</strong> No local file is uploaded unless it is in a folder you allowed.</li>
+        <li><span class="icon icon-switch" aria-hidden="true"></span><strong>Off until you say so.</strong> In VS Code the server is offered to the chat agent only after you switch it on.</li>
       </ul>
       <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md#security-model">Read the full security model</a>
     </section>
@@ -262,6 +265,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
       <li><a href="https://github.com/amahallawy/jawab/blob/main/LICENSE">MIT licence</a></li>
       <li><a href="https://github.com/amahallawy/jawab/issues">Report a problem</a></li>
     </ul>
+    <p class="credit">Icons made by <a href="https://www.magnific.com" title="Magnific">Magnific</a> from <a href="https://www.flaticon.com/" title="Flaticon">www.flaticon.com</a></p>
   </footer>
 </body>
 </html>
