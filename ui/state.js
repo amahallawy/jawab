@@ -134,9 +134,10 @@ var App = {
   },
   parseHistory: function (hd) {
     hd = hd || {};
-    return (Array.isArray(hd.entries) ? hd.entries : []).filter(function (e) {
+    // Trimmed by count and by size on the way in, so whatever is loaded can be saved again.
+    return trimHistory((Array.isArray(hd.entries) ? hd.entries : []).filter(function (e) {
       return e && typeof e.id === 'string' && typeof e.ts === 'number' && e.request && typeof e.request === 'object';
-    }).slice(0, HISTORY_CAP);
+    }), HISTORY_CAP);
   },
   env: function () {
     return App.envs.filter(function (e) { return e.id === App.activeEnv; })[0] || null;

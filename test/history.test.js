@@ -78,9 +78,12 @@ test('addEntry trims by UTF-8 bytes, so a history of non-ASCII entries can still
   assert.ok(bytes < MAX_BYTES);
   assert.ok(list.length < 300 && list.length > 150, 'kept ' + list.length); // the oldest were dropped
   assert.strictEqual(list[0].id, 'h299'); // newest first, newest kept
-  const s = createStore(fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-hist-')));
-  await s.write('history', { entries: list });
-  assert.strictEqual((await s.read('history')).entries.length, list.length);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-hist-'));
+  try {
+    const s = createStore(dir);
+    await s.write('history', { entries: list });
+    assert.strictEqual((await s.read('history')).entries.length, list.length);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); } // 15 MB: not left behind
 });
 test('addEntry: the byte limit counts every kind of character as UTF-8 does, and one entry is always kept', () => {
   const mk = (id, text) => ({ id, t: text });
