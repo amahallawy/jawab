@@ -172,7 +172,8 @@ var App = {
           var seen = {};
           disk.forEach(function (e) { seen[e.id] = true; });
           App.history = disk.concat(localHistory.filter(function (e) { return !seen[e.id]; }))
-            .sort(function (a, b) { return b.ts - a.ts; }).slice(0, HISTORY_CAP);
+            .sort(function (a, b) { return b.ts - a.ts; });
+          App.history = trimHistory(App.history, HISTORY_CAP); // the merged list obeys the same count and size limits
           App.saveHistory();
         } else App.history = disk;
         HistoryUI.render();

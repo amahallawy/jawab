@@ -212,3 +212,11 @@ test('storeRead: when the first read fails, a later read still renames nothing a
   assert.strictEqual((await h.call('storeRead', 'collections')).collections.length, 1);
   assert.deepStrictEqual(await h.call('storeWrite', { name: 'collections', data: { collections: [] } }), { ok: true });
 });
+
+/* Issue 42: the host measures a document in bytes, like the store that writes it. */
+test('storeWrite: the size limit is in UTF-8 bytes, and the refusal is the plain "too large" one', async () => {
+  const h = hostIn(tmpDir());
+  const arabic = 'ع'.repeat(6 * 1024 * 1024); // 6 million characters, 12 MB
+  assert.deepStrictEqual(await h.call('storeWrite', { name: 'history', data: { entries: [arabic] } }), { ok: true });
+  await assert.rejects(() => h.call('storeWrite', { name: 'history', data: { entries: [arabic, arabic] } }), /^Error: Document too large$/); // 24 MB in 12 million characters
+});
