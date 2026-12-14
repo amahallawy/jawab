@@ -196,3 +196,15 @@ test('F1 an invalid header value (line break) is refused before sending, naming 
   assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'BAD_REQUEST');
   assert.match(r.error, /Invalid header "X-Foo"/); assert.ok(!/visible|Injected/.test(r.error), r.error);
 });
+
+/* Issue 37: the executor never throws on a timeout value, and never times out at once because the value was too large. */
+test('timeout values: fractions and numeric strings time out; huge, infinite and junk values do not break a fast request', async () => {
+  for (const t of [200.5, '250', 0.4]) {
+    const r = await executeRequest(spec({ url: `${base}/slow`, timeoutMs: t }));
+    assert.strictEqual(r.code, 'TIMEOUT', String(t)); assert.match(r.error, /timed out after \d+ ms/);
+  }
+  for (const t of [1e12, 2 ** 31, Infinity, NaN, -5, 'abc', null, undefined, {}, 0]) {
+    const r = await executeRequest(spec({ url: `${base}/echo`, timeoutMs: t }));
+    assert.strictEqual(r.ok, true, String(t) + ': ' + (r.error || ''));
+  }
+});

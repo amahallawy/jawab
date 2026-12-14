@@ -8,6 +8,16 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **The request timeout accepts only values the app can use, and says so
+  otherwise.** In Settings, `1e3` was stored as 1 ms, and clearing the field
+  or typing a negative number silently turned the timeout off. A number
+  above one hour was stored and every Send then failed with "Invalid
+  request: timeoutMs". Now a number in any notation is rounded to whole
+  milliseconds, an unusable entry leaves the timeout as it was with a note
+  under the field, and a value above 3,600,000 ms (one hour) is set to that
+  limit with a note. Importing `curl -m` with more than 3600 seconds is
+  limited the same way and noted. A saved request with a bad timeout is
+  repaired when it is opened. (#37)
 - **Importing a cURL command no longer mistakes an option's value for the
   URL, or the URL for an option's value.** `curl --tlsv1.3 https://...`
   failed with "No URL found", because `--tlsv1.3` was wrongly listed as

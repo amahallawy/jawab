@@ -232,3 +232,26 @@ test('the output limit grows with the input: a long ordinary body still formats,
   assert.strictEqual(formatJson('{"a":').tooLarge, undefined); // invalid JSON is not "too large"
   assert.strictEqual(formatJson('[1]', 2).text, '[\n21\n]'); // an indent that is not a string is used as text, as before
 });
+
+/* Issue 37: timeout values. */
+test('readTimeout: numbers in any notation are rounded; anything else is refused; the maximum is one hour', () => {
+  const R = require('../lib/request');
+  assert.strictEqual(R.MAX_TIMEOUT_MS, 3600000);
+  const ok = (v, ms) => assert.deepStrictEqual(R.readTimeout(v), { ok: true, ms, clamped: false }, JSON.stringify(v));
+  ok('1e3', 1000); ok('1500.4', 1500); ok('0.6', 1); ok(' 250 ', 250); ok(0, 0); ok('0', 0); ok(30000, 30000); ok(3600000, 3600000); ok(12.5, 13);
+  for (const v of ['99999999999', 3600001, 1e300, '1e12']) assert.deepStrictEqual(R.readTimeout(v), { ok: true, ms: 3600000, clamped: true }, String(v));
+  for (const v of ['', '   ', '-1', -5, 'abc', '12abc', NaN, Infinity, -Infinity, null, undefined, true, [5], {}]) {
+    assert.deepStrictEqual(R.readTimeout(v), { ok: false, ms: 30000, clamped: false }, JSON.stringify(v));
+  }
+});
+test('normalizeRequest repairs a stored timeout, so buildSpec always hands the bridge a value it accepts', () => {
+  const R = require('../lib/request');
+  const { validateSpec } = require('../lib/host');
+  const cases = [[undefined, 30000], [5000, 5000], [0, 0], ['1e3', 30000] /* a stored string is not a number: default */, [12.7, 13], [99999999999, 3600000], [-1, 30000], ['', 30000], [null, 30000], ['x', 30000], [Infinity, 30000]];
+  for (const [stored, want] of cases) {
+    const m = R.normalizeRequest({ url: 'http://127.0.0.1:1/x', settings: { timeoutMs: stored } });
+    assert.strictEqual(m.settings.timeoutMs, want, JSON.stringify(stored));
+    assert.strictEqual(validateSpec(R.buildSpec(R.resolveModel(m, {}))).timeoutMs, want);
+  }
+  assert.strictEqual(R.normalizeRequest({ settings: { followRedirects: false } }).settings.followRedirects, false);
+});
