@@ -338,3 +338,33 @@ test('--max-time above one hour is limited, with a note; tiny values do not beco
   assert.strictEqual(parseCurl('curl -m 0 https://x.test/a').settings, undefined); // curl: 0 means no limit given
   assert.strictEqual(parseCurl('curl -m 1e999 https://x.test/a').settings, undefined);
 });
+
+/* Issue 39: Copy as cURL must send the same form fields the app sends, whatever the field names hold. */
+test('toCurl: form field names with =, &, spaces, @, + or non-ASCII survive a round trip', () => {
+  const rows = [['k=1', 'z'], ['a&b', 'c&d=e'], ['sp ace', 'v v'], ['at@name', 'x'], ['plus+', '1+1'], ['ключ', 'значение ✓'], ['pct%41', '100%'], ['plain', 'a=b&c'], ['q?#', '~*!\'()'], ['', 'no name'], ['dup', '1'], ['dup', '2']];
+  const model = normalizeRequest({ method: 'POST', url: 'http://h.test/f', body: { mode: 'urlencoded', urlencoded: rows.map(([key, value]) => ({ key, value, enabled: true })) } });
+  const cmd = toCurl(resolveModel(model, {}));
+  const sent = require('../lib/request').buildSpec(resolveModel(model, {})).body.fields.map((f) => [f.key, f.value]);
+  const back = parseCurl(cmd);
+  assert.strictEqual(back.body.mode, 'urlencoded');
+  assert.deepStrictEqual(back.body.urlencoded.map((r) => [r.key, r.value]), sent);
+  assert.deepStrictEqual(back.warnings, []);
+  // What curl itself would put on the wire for each option, compared with what the app sends.
+  const wire = [...cmd.matchAll(/--data-(urlencode|raw) '((?:[^']|'\\'')*)'/g)].map(([, kind, arg]) => {
+    arg = arg.replace(/'\\''/g, "'");
+    if (kind === 'raw') return arg;
+    const i = arg.indexOf('='); // curl: the name is sent as written, the content is percent-encoded
+    return arg.slice(0, i) + '=' + new URLSearchParams({ v: arg.slice(i + 1) }).toString().slice(2);
+  }).join('&');
+  assert.deepStrictEqual([...new URLSearchParams(wire)], sent);
+});
+test('toCurl: ordinary form field names keep the readable --data-urlencode form', () => {
+  const model = normalizeRequest({ method: 'POST', url: 'http://h.test/f', body: { mode: 'urlencoded', urlencoded: [{ key: 'user_name', value: 'a b', enabled: true }, { key: 'x.y-z', value: '1', enabled: true }] } });
+  const cmd = toCurl(resolveModel(model, {}));
+  assert.match(cmd, /--data-urlencode 'user_name=a b'/); assert.match(cmd, /--data-urlencode 'x\.y-z=1'/); assert.doesNotMatch(cmd, /--data-raw/);
+});
+test('toCurl: a field name with half of a surrogate pair does not throw', () => {
+  const model = normalizeRequest({ method: 'POST', url: 'http://h.test/f', body: { mode: 'urlencoded', urlencoded: [{ key: 'bad\ud83d', value: 'v', enabled: true }] } });
+  const back = parseCurl(toCurl(resolveModel(model, {})));
+  assert.deepStrictEqual(back.body.urlencoded.map((r) => [r.key, r.value]), [['bad\ufffd', 'v']]); // as the app sends it
+});

@@ -8,6 +8,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Copy as cURL now exports form fields whose names need encoding
+  correctly.** For an x-www-form-urlencoded body, a field named `k=1` with
+  the value `z` was exported in a way that cURL sends as the field `k` with
+  the value `1=z`, and a name containing `&`, a space or non-ASCII
+  characters went out unencoded. Such fields are now exported already
+  encoded (`--data-raw 'k%3D1=z'`), exactly as Jawab sends them. Fields
+  with ordinary names keep the readable `--data-urlencode 'name=value'`
+  form. (#39)
 - **Large numbers are no longer changed in GraphQL variables or in
   extracted values.** A 64-bit id such as `12345678901234567890` in the
   GraphQL variables was sent as `12345678901234567000`, and a Vars row
