@@ -158,3 +158,65 @@ test('a data file that starts with a byte order mark is read, not renamed as cor
   assert.deepStrictEqual(await s.readWithRev('collections'), { data: null, rev: null });
   assert.strictEqual(fs.readdirSync(dir).filter((n) => n.includes('corrupt')).length, 1);
 });
+
+/* Issue 41: a file another program is still writing is not corrupt. */
+const big = () => JSON.stringify({ collections: Array.from({ length: 2000 }, (_, i) => ({ id: 'c' + i, name: 'Collection ' + i })) });
+const later = (ms) => new Promise((r) => setTimeout(r, ms));
+const corruptIn = (dir) => fs.readdirSync(dir).filter((n) => n.includes('.corrupt-'));
+
+test('a half-written data file is read once its writer has finished, and is never renamed', async () => {
+  const dir = tmp(), s = createStore(dir);
+  const file = path.join(dir, 'collections.json'), text = big();
+  fs.writeFileSync(file, text.slice(0, text.length >> 1)); // caught half-way
+  const reading = s.readWithRev('collections');
+  await later(250);
+  fs.appendFileSync(file, text.slice(text.length >> 1, -10)); // still not complete
+  await later(250);
+  fs.appendFileSync(file, text.slice(-10));
+  const r = await reading;
+  assert.strictEqual(r.data.collections.length, 2000);
+  assert.strictEqual(r.rev, revOfText(text));
+  assert.deepStrictEqual(corruptIn(dir), []);
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), text);
+});
+test('a file that stays unreadable: moved aside by default, left alone and reported with quarantine: false', async () => {
+  const dir = tmp(), s = createStore(dir);
+  const file = path.join(dir, 'collections.json');
+  fs.writeFileSync(file, '{"collections":[');
+  await assert.rejects(() => s.readWithRev('collections', { quarantine: false }), (e) => e.code === 'UNREADABLE' && /collections\.json/.test(e.message) && !e.message.includes(dir));
+  await assert.rejects(() => s.read('collections', { quarantine: false }), (e) => e.code === 'UNREADABLE');
+  assert.deepStrictEqual(corruptIn(dir), []);
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), '{"collections":[');
+  assert.deepStrictEqual(await s.readWithRev('collections'), { data: null, rev: null }); // the default: as before
+  assert.strictEqual(corruptIn(dir).length, 1);
+});
+test('a file that has been unreadable for a while is not waited on', async () => {
+  const dir = tmp(), s = createStore(dir);
+  const file = path.join(dir, 'history.json');
+  fs.writeFileSync(file, 'not json');
+  const old = new Date(Date.now() - 60000); fs.utimesSync(file, old, old);
+  const t0 = Date.now();
+  assert.deepStrictEqual(await s.readWithRev('history'), { data: null, rev: null });
+  assert.ok(Date.now() - t0 < 500, 'took ' + (Date.now() - t0) + ' ms');
+  assert.strictEqual(corruptIn(dir).length, 1);
+});
+test('a file that keeps changing and never becomes readable is reported, never renamed', async () => {
+  const dir = tmp(), s = createStore(dir, { settleMs: 200, settleMaxMs: 700 });
+  const file = path.join(dir, 'environments.json');
+  fs.writeFileSync(file, '{"envs":[');
+  const timer = setInterval(() => { try { fs.appendFileSync(file, '1,'); } catch { /* the test is over */ } }, 50);
+  try {
+    await assert.rejects(() => s.readWithRev('environments'), (e) => e.code === 'UNREADABLE'); // even with the default
+  } finally { clearInterval(timer); }
+  assert.deepStrictEqual(corruptIn(dir), []);
+});
+test('a modification time in the future does not hold a corrupt file for the whole wait', async () => {
+  const dir = tmp(), s = createStore(dir, { settleMs: 200, settleMaxMs: 5000 });
+  const file = path.join(dir, 'history.json');
+  fs.writeFileSync(file, 'not json');
+  const future = new Date(Date.now() + 3600000); fs.utimesSync(file, future, future);
+  const t0 = Date.now();
+  assert.deepStrictEqual(await s.readWithRev('history'), { data: null, rev: null });
+  assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.strictEqual(corruptIn(dir).length, 1);
+});
