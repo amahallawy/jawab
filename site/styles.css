@@ -1,0 +1,771 @@
+/*
+ * Jawab landing page. One sheet for both languages: spacing uses logical properties (inline-start, not left),
+ * so the Arabic page needs no overrides beyond line height. The look follows the announcement film: a light
+ * stage with soft circles in the logo's colours, and the app's dark windows on top.
+ */
+
+@font-face {
+  font-family: "Alexandria";
+  src: url("fonts/alexandria-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Alexandria";
+  src: url("fonts/alexandria-arabic-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+:root {
+  --indigo: #2b3a78;
+  --violet: #6c63d0;
+  --coral: #f0607c;
+  --peach: #ffb088;
+  --stage: #f6f5fc;
+  --ink: #1c2452;
+  --muted: #474e72;
+  --link: #4a43b8;
+  --surface: rgb(255 255 255 / 72%);
+  --window: #1e1f24;
+  --window-bar: #26272d;
+  --code: #d7dae0;
+  --radius: 16px;
+  --shadow: 0 24px 60px -24px rgb(43 58 120 / 45%), 0 4px 14px rgb(43 58 120 / 12%);
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--stage);
+  color: var(--ink);
+  font-family: "Alexandria", "Segoe UI", system-ui, sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 350;
+  line-height: 1.65;
+}
+
+:lang(ar) {
+  line-height: 1.95;
+}
+
+img,
+video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  color: var(--indigo);
+}
+
+:focus-visible {
+  /* Indigo, not coral: the ring has to stand out against the light stage (WCAG 1.4.11). */
+  outline: 3px solid var(--indigo);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+:lang(ar) :is(h1, h2, h3) {
+  line-height: 1.5;
+}
+
+h1 {
+  font-size: clamp(2rem, 1.2rem + 3.6vw, 3.6rem);
+}
+
+h2 {
+  font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.3rem);
+}
+
+h3 {
+  font-size: 1.2rem;
+}
+
+p {
+  margin: 0;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+code {
+  padding: 0.1em 0.4em;
+  border-radius: 6px;
+  background: rgb(43 58 120 / 9%);
+  /* A code sample keeps its own direction inside Arabic text. */
+  unicode-bidi: isolate;
+}
+
+/* The stage: three see-through circles that drift slowly behind everything. */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage span {
+  position: absolute;
+  border-radius: 50%;
+  animation: drift 26s ease-in-out infinite alternate;
+}
+
+.stage span:nth-child(1) {
+  inset-block-start: -18vmax;
+  inset-inline-end: -12vmax;
+  width: 56vmax;
+  height: 56vmax;
+  background: radial-gradient(circle at 35% 35%, rgb(108 99 208 / 22%), rgb(108 99 208 / 6%) 70%);
+}
+
+.stage span:nth-child(2) {
+  inset-block-end: -22vmax;
+  inset-inline-start: -16vmax;
+  width: 50vmax;
+  height: 50vmax;
+  background: radial-gradient(circle at 60% 40%, rgb(240 96 124 / 22%), rgb(255 176 136 / 6%) 70%);
+  animation-duration: 32s;
+  animation-direction: alternate-reverse;
+}
+
+.stage span:nth-child(3) {
+  inset-block-start: 30vh;
+  inset-inline-start: 8vw;
+  width: 24vmax;
+  height: 24vmax;
+  background: radial-gradient(circle at 50% 50%, rgb(108 99 208 / 14%), rgb(108 99 208 / 3%) 70%);
+  animation-duration: 38s;
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(3vmax, 2vmax, 0) scale(1.08);
+  }
+}
+
+/* Layout */
+header,
+main > section,
+footer {
+  width: min(100% - 2.5rem, 70rem);
+  margin-inline: auto;
+}
+
+main > section {
+  padding-block: clamp(3rem, 2rem + 5vw, 6rem);
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding-block: 1.25rem;
+}
+
+.brand {
+  margin-inline-end: auto;
+}
+
+.brand img {
+  width: auto;
+  height: 3rem;
+}
+
+.nav-link {
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.nav-link:hover {
+  text-decoration: underline;
+}
+
+.hero {
+  padding-block: clamp(2.5rem, 1.5rem + 5vw, 5.5rem) clamp(1rem, 3vw, 2.5rem);
+  text-align: center;
+}
+
+.lead {
+  max-width: 44rem;
+  margin-block-start: 1.1rem;
+  color: var(--muted);
+  font-size: 1.15rem;
+}
+
+.hero .lead {
+  margin-inline: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-block-start: 2rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3.25rem;
+  padding: 0.7rem 1.6rem;
+  border: 2px solid var(--indigo);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--indigo);
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -12px rgb(43 58 120 / 60%);
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, #5e55c4, var(--indigo));
+  color: #fff;
+}
+
+#download-version {
+  font-size: 0.85em;
+  font-weight: 400;
+  opacity: 0.85;
+  unicode-bidi: isolate;
+}
+
+#download-version:empty {
+  display: none;
+}
+
+.fine {
+  margin-block-start: 1.1rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* Film */
+#film {
+  padding-block-start: clamp(1rem, 3vw, 2.5rem);
+}
+
+video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+  background: #ecebf7;
+  box-shadow: var(--shadow);
+}
+
+.caption {
+  margin-block-start: 0.9rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+/* Dark app windows around screenshots and code */
+.window {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--window);
+  box-shadow: var(--shadow);
+}
+
+.window::before {
+  content: "";
+  display: block;
+  height: 1.6rem;
+  background:
+    radial-gradient(circle, #5b5d66 0.24rem, transparent 0.27rem) 0.75rem 50% / 0.9rem 0.9rem no-repeat,
+    radial-gradient(circle, #5b5d66 0.24rem, transparent 0.27rem) 1.75rem 50% / 0.9rem 0.9rem no-repeat,
+    radial-gradient(circle, #5b5d66 0.24rem, transparent 0.27rem) 2.75rem 50% / 0.9rem 0.9rem no-repeat,
+    var(--window-bar);
+}
+
+.window img {
+  width: 100%;
+}
+
+.window pre {
+  display: grid;
+  align-content: center;
+  aspect-ratio: 16 / 10;
+  margin: 0;
+  padding: 1.1rem;
+  overflow: auto;
+  color: var(--code);
+  font-size: 0.78rem;
+  line-height: 1.7;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.window code {
+  padding: 0;
+  /* The Arabic page's taller line height is for prose, not for code. */
+  line-height: inherit;
+  background: none;
+}
+
+/*
+ * Icons (site/icons/, from Flaticon, credited in the footer). Each PNG is a black glyph on a transparent
+ * background, used as a mask so the icon takes the logo's colours.
+ */
+.icon {
+  display: none;
+}
+
+/* Without mask support the icon would be a plain coloured square, so it is shown only where masks work. */
+@supports ((mask: url("")) or (-webkit-mask: url(""))) {
+  .icon {
+    display: block;
+    width: 2.4rem;
+    height: 2.4rem;
+    background: linear-gradient(135deg, var(--violet), var(--indigo));
+    -webkit-mask: var(--glyph) center / contain no-repeat;
+    mask: var(--glyph) center / contain no-repeat;
+  }
+}
+
+.icon-monitor { --glyph: url("icons/monitor.png"); }
+.icon-code { --glyph: url("icons/code.png"); }
+.icon-robot { --glyph: url("icons/robot.png"); }
+.icon-shield { --glyph: url("icons/shield.png"); }
+.icon-hidden { --glyph: url("icons/hidden.png"); }
+.icon-folder { --glyph: url("icons/folder.png"); }
+.icon-switch { --glyph: url("icons/switch.png"); }
+
+.card .icon {
+  margin-block-start: 1.4rem;
+}
+
+.card .icon + h3 {
+  margin-block-start: 0.7rem;
+}
+
+.grid .icon {
+  width: 2rem;
+  height: 2rem;
+  margin-block-end: 0.7rem;
+}
+
+.credit {
+  font-size: 0.85rem;
+}
+
+/* Three ways */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+  margin-block-start: 2.5rem;
+}
+
+.card h3 {
+  margin-block-start: 1.4rem;
+}
+
+.card p {
+  margin-block: 0.5rem 0.9rem;
+  color: var(--muted);
+}
+
+.more {
+  font-weight: 600;
+}
+
+/* Features */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4rem);
+}
+
+.ticks {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticks li {
+  position: relative;
+  padding-inline-start: 1.6rem;
+  margin-block-end: 0.8rem;
+}
+
+.ticks li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.62em;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--peach), var(--coral));
+}
+
+:lang(ar) .ticks li::before {
+  inset-block-start: 0.78em;
+}
+
+/* Safety */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 2rem 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.grid li,
+.panel {
+  padding: 1.4rem 1.5rem;
+  border: 1px solid rgb(43 58 120 / 12%);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.grid strong {
+  display: block;
+  margin-block-end: 0.25rem;
+  font-weight: 600;
+}
+
+/* Comparison */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.table-wrap {
+  margin-block: 2rem 1.5rem;
+  overflow-x: auto;
+  border: 1px solid rgb(43 58 120 / 12%);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+:lang(ar) table {
+  line-height: 1.8;
+}
+
+th,
+td {
+  padding: 0.8rem 1rem;
+  border-block-end: 1px solid rgb(43 58 120 / 10%);
+  text-align: start;
+  vertical-align: top;
+}
+
+tbody tr:last-child :is(th, td) {
+  border-block-end: 0;
+}
+
+thead th {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+tbody th {
+  width: 22%;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* The Jawab column is the one the page is about. */
+:is(th, td):nth-child(2) {
+  background: rgb(108 99 208 / 8%);
+  font-weight: 500;
+}
+
+.sources {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+/* Questions */
+.faq {
+  max-width: 48rem;
+  margin-block-start: 1.5rem;
+}
+
+.faq h3 {
+  margin-block-start: 1.8rem;
+}
+
+.faq p {
+  margin-block-start: 0.4rem;
+  color: var(--muted);
+}
+
+/* Install */
+.cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-block-start: 2rem;
+}
+
+.panel ol {
+  margin: 1rem 0;
+  padding-inline-start: 1.3rem;
+}
+
+.panel li {
+  margin-block-end: 0.5rem;
+}
+
+.note {
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid rgb(43 58 120 / 12%);
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* Footer */
+footer {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding-block: 3rem 4rem;
+  border-block-start: 1px solid rgb(43 58 120 / 14%);
+  color: var(--muted);
+  text-align: center;
+}
+
+footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * Motion. The hero arrives in order when the page loads (CSS only). Further down, site.js marks blocks that
+ * are still below the screen as .reveal and adds .in when they scroll into view; a block that is never marked
+ * is simply shown, so the page reads the same without the script. All of it is switched off below for
+ * visitors who ask for reduced motion.
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hero > * {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.hero > :nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.hero > :nth-child(4) {
+  animation-delay: 0.24s;
+}
+
+#film video {
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s both;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.reveal.in {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.6s ease var(--delay, 0s), transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0s);
+}
+
+.reveal .icon {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.reveal.in .icon {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.3s ease calc(var(--delay, 0s) + 0.2s), transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--delay, 0s) + 0.2s);
+}
+
+/*
+ * The command in the MCP window types itself once. The text is all there from the start; the part not yet
+ * typed is only made see-through, so the layout, a copy and a screen reader get the whole sample.
+ */
+.untyped {
+  color: transparent;
+}
+
+.typing .typed::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  /* The negative margin takes the caret out of the line's width, so the text after it never moves. */
+  margin-inline: 1px calc(-0.55em - 1px);
+  background: var(--code);
+  vertical-align: text-bottom;
+  animation: blink 0.8s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .cards,
+  .split,
+  .grid,
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  nav {
+    gap: 1rem;
+  }
+
+  .brand img {
+    height: 2.4rem;
+  }
+
+  .btn {
+    width: 100%;
+  }
+}
+
+/* On paper nothing scrolls into view, so every block is shown and nothing is mid-animation. */
+@media print {
+  .hero > *,
+  #film video {
+    animation: none;
+  }
+
+  .reveal,
+  .reveal .icon {
+    opacity: 1;
+    transform: none;
+  }
+
+  .untyped {
+    color: inherit;
+  }
+
+  .typing .typed::after {
+    content: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .stage span,
+  .hero > *,
+  #film video {
+    animation: none;
+  }
+
+  .reveal,
+  .reveal .icon {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .untyped {
+    color: inherit;
+  }
+
+  .typing .typed::after {
+    content: none;
+  }
+
+  .btn {
+    transition: none;
+  }
+
+  .btn:hover {
+    transform: none;
+  }
+}

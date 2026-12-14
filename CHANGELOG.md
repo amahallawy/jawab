@@ -6,6 +6,16 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A landing page**, in English and Arabic, published to GitHub Pages at
+  <https://amahallawy.github.io/jawab/>. It explains the three forms of
+  Jawab, shows the announcement film and links to the Windows installer and
+  the VS Code extension. It also compares Jawab with Postman, with
+  each fact dated and sourced, and answers common questions. It lives in
+  `site/` and is not part of the
+  installer or the extension (AgDR-0009). (#55)
+
 ### Fixed
 
 - **A small response can no longer freeze the window in the Pretty view.** JSON

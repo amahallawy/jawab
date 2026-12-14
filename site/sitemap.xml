@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://amahallawy.github.io/jawab/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://amahallawy.github.io/jawab/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://amahallawy.github.io/jawab/ar/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://amahallawy.github.io/jawab/"/>
+  </url>
+  <url>
+    <loc>https://amahallawy.github.io/jawab/ar/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://amahallawy.github.io/jawab/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://amahallawy.github.io/jawab/ar/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://amahallawy.github.io/jawab/"/>
+  </url>
+</urlset>

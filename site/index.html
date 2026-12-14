@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jawab: free API client for Windows, VS Code and AI agents</title>
+  <meta name="description" content="Jawab is a free, open-source API client for HTTP and GraphQL: a Windows app, a VS Code extension and an MCP server for AI agents. No account needed.">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://amahallawy.github.io/jawab/">
+  <link rel="alternate" hreflang="ar" href="https://amahallawy.github.io/jawab/ar/">
+  <link rel="alternate" hreflang="en" href="https://amahallawy.github.io/jawab/">
+  <link rel="alternate" hreflang="x-default" href="https://amahallawy.github.io/jawab/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Jawab: send a request, get your answer">
+  <meta property="og:description" content="A free, open-source API client for Windows, VS Code and AI agents.">
+  <meta property="og:url" content="https://amahallawy.github.io/jawab/">
+  <meta property="og:image" content="https://amahallawy.github.io/jawab/media/social.png">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ar_EG">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="brand/favicon.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="site.js" defer></script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://amahallawy.github.io/jawab/#software",
+      "name": "Jawab",
+      "alternateName": "جواب",
+      "description": "Jawab is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents, and all three share the same collections, environments and history.",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "API client",
+      "operatingSystem": "Windows",
+      "url": "https://amahallawy.github.io/jawab/",
+      "downloadUrl": "https://github.com/amahallawy/jawab/releases/latest",
+      "installUrl": "https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab",
+      "license": "https://github.com/amahallawy/jawab/blob/main/LICENSE",
+      "isAccessibleForFree": true,
+      "inLanguage": ["en", "ar"],
+      "image": "https://amahallawy.github.io/jawab/media/social.png",
+      "screenshot": "https://amahallawy.github.io/jawab/media/desktop.webp",
+      "featureList": [
+        "HTTP and GraphQL requests",
+        "Collections, environments and variable chaining",
+        "Auth: Basic, Bearer, API key, OAuth2",
+        "cURL import and export",
+        "VS Code extension",
+        "MCP server for AI agents with a host allow-list and secret masking"
+      ],
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "Ahmed Mahallawy", "url": "https://github.com/amahallawy" },
+      "sameAs": [
+        "https://github.com/amahallawy/jawab",
+        "https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab"
+      ]
+    },
+    {
+      "@type": "VideoObject",
+      "name": "Jawab announcement film",
+      "description": "32 seconds on what Jawab does: sending a request and reading the response, switching environments, GraphQL, the same data in the app and in VS Code, and an AI agent working through the MCP server.",
+      "thumbnailUrl": "https://amahallawy.github.io/jawab/media/poster.jpg",
+      "contentUrl": "https://amahallawy.github.io/jawab/media/jawab-announcement.mp4",
+      "uploadDate": "2026-12-14T00:00:00+02:00",
+      "duration": "PT32S",
+      "inLanguage": "ar"
+    },
+    {
+      "@type": "FAQPage",
+      "inLanguage": "en",
+      "mainEntity": [
+        { "@type": "Question", "name": "What is Jawab?", "acceptedAnswer": { "@type": "Answer", "text": "Jawab is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents, and all three share the same collections, environments and history. Jawab is Arabic for “answer”." } },
+        { "@type": "Question", "name": "Is Jawab free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Jawab is free and open source under the MIT licence. There is no paid plan and no account." } },
+        { "@type": "Question", "name": "Do I need an account, and where is my data kept?", "acceptedAnswer": { "@type": "Answer", "text": "No account. Your collections, environments and history are files on your own PC. Jawab sends nothing anywhere except the requests you send; the installed desktop app also asks GitHub whether a newer version exists, and you can switch that off." } },
+        { "@type": "Question", "name": "Can I import my Postman collections?", "acceptedAnswer": { "@type": "Answer", "text": "Not yet. Jawab imports and exports cURL commands, so you can bring requests over one at a time. Importing a whole Postman collection is not supported today." } },
+        { "@type": "Question", "name": "Does Jawab run on macOS or Linux?", "acceptedAnswer": { "@type": "Answer", "text": "The desktop app is Windows only. The VS Code extension runs wherever VS Code runs." } },
+        { "@type": "Question", "name": "Does Jawab work with Claude Code and other AI agents?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Jawab includes an MCP server that works with Claude Code, Claude Desktop and VS Code chat. The agent can send requests, run saved requests and manage collections." } },
+        { "@type": "Question", "name": "Is it safe to let an AI agent use Jawab?", "acceptedAnswer": { "@type": "Answer", "text": "Jawab limits what an agent can do. Requests go only to hosts on your allow-list, which starts with your own machine. Saved tokens, passwords and secret variables are masked before the agent sees them, and no local file is uploaded unless its folder is allowed. The full security model is in the project's MCP documentation." } },
+        { "@type": "Question", "name": "How is Jawab different from Postman?", "acceptedAnswer": { "@type": "Answer", "text": "Jawab is much smaller. It needs no account, keeps your data on your PC and has no paid plan, but it has no team workspaces, mock servers or test scripts. Postman is the fuller platform for teams." } },
+        { "@type": "Question", "name": "Why does Windows warn me about the installer?", "acceptedAnswer": { "@type": "Answer", "text": "The installer is not code-signed yet, so Windows SmartScreen shows a warning the first time. Choose “More info”, then “Run anyway”. On a PC with Smart App Control on, Windows blocks unsigned apps, so use the VS Code extension there." } }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <div class="stage" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header id="top">
+    <nav aria-label="Site">
+      <a class="brand" href="./"><img src="brand/jawab-logo.svg" alt="Jawab" width="906" height="324"></a>
+      <a class="nav-link" href="ar/" lang="ar" hreflang="ar">العربية</a>
+      <a class="nav-link" href="https://github.com/amahallawy/jawab">GitHub</a>
+    </nav>
+    <div class="hero">
+      <h1>Send a request. Get your answer.</h1>
+      <p class="lead">Jawab (Arabic for “answer”) is a small, free API client for HTTP and GraphQL. Use it as a Windows app, inside VS Code, or hand it to your AI agent, all on the same collections.</p>
+      <p class="actions">
+        <a id="download" class="btn primary" href="https://github.com/amahallawy/jawab/releases/latest">Download for Windows <span id="download-version"></span></a>
+        <a class="btn" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Install in VS Code</a>
+      </p>
+      <p class="fine">Free and open source (MIT). No account. No usage data collected.</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="film" aria-label="Film">
+      <video controls preload="none" playsinline poster="media/poster.jpg" width="1920" height="1080" aria-label="Jawab announcement film">
+        <source src="media/jawab-announcement.mp4" type="video/mp4">
+        <a href="media/jawab-announcement.mp4">Download the film</a>
+      </video>
+      <p class="caption">32 seconds on what Jawab does: sending a request and reading the response, switching environments, GraphQL, the same data in the app and in VS Code, and an AI agent working through the MCP server. The film has music, and its text is in Arabic.</p>
+    </section>
+
+    <section id="ways">
+      <h2>Three ways in, one set of data</h2>
+      <p class="lead">The desktop app, the VS Code extension and the MCP server share the same collections, environments and history.</p>
+      <div class="cards">
+        <article class="card">
+          <div class="window"><img src="media/desktop.webp" alt="The Jawab desktop app: collections on the left, a GET request and its 200 OK JSON response on the right" width="2560" height="1600" loading="lazy"></div>
+          <span class="icon icon-monitor" aria-hidden="true"></span>
+          <h3>Desktop app</h3>
+          <p>A Windows app for building requests, saving them in collections and reading the responses. It installs for your user only, without admin rights.</p>
+          <a class="more" href="#install">Get the installer</a>
+        </article>
+        <article class="card">
+          <div class="window"><img src="media/vscode.webp" alt="Jawab inside VS Code: collections in the sidebar, a request and its response in an editor tab" width="2407" height="1532" loading="lazy"></div>
+          <span class="icon icon-code" aria-hidden="true"></span>
+          <h3>VS Code extension</h3>
+          <p>Your collections in the sidebar and each request in an editor tab, following your VS Code theme. It runs wherever VS Code runs.</p>
+          <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Open in the Marketplace</a>
+        </article>
+        <article class="card">
+          <div class="window"><pre dir="ltr"><code dir="ltr"># Claude Code, from a clone of the repo
+claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
+
+# VS Code settings
+"jawab.mcp.enabled": true</code></pre></div>
+          <span class="icon icon-robot" aria-hidden="true"></span>
+          <h3>MCP server for AI agents</h3>
+          <p>Let Claude Code, Claude Desktop or VS Code chat send requests, run saved requests and manage collections. It runs on your machine.</p>
+          <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md">Set up the MCP server</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="features" class="split">
+      <div>
+        <h2>What it does</h2>
+        <ul class="ticks">
+          <li>Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies</li>
+          <li>Collections, environments and <code dir="ltr">{{variable}}</code> chaining from one request to the next</li>
+          <li>Values extracted from a response into variables, plus history and cookies</li>
+          <li>cURL import and export</li>
+          <li>GraphQL, with schema fetch</li>
+        </ul>
+      </div>
+      <div class="window"><img src="media/graphql.webp" alt="A GraphQL query in Jawab with its JSON response" width="2560" height="1600" loading="lazy"></div>
+    </section>
+
+    <section id="compare">
+      <h2 id="compare-title">Jawab and Postman</h2>
+      <p class="lead">Jawab is much smaller than Postman. It suits you if you want a free API client with no account, your data on your own PC, and an AI agent that can only reach the hosts you allow.</p>
+      <div class="table-wrap" role="region" aria-labelledby="compare-title" tabindex="0">
+        <table>
+          <caption class="sr">Jawab compared with Postman, checked on 14 December 2026</caption>
+          <thead>
+            <tr><td></td><th scope="col">Jawab</th><th scope="col">Postman</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Account</th><td>None</td><td>Needed to save requests in collections. Without signing in, the desktop app can send requests and show their history.</td></tr>
+            <tr><th scope="row">Where your data lives</th><td>Files on your PC</td><td>In a Postman workspace when signed in. Local only in the no-sign-in client.</td></tr>
+            <tr><th scope="row">Price</th><td>Free. No paid plan.</td><td>Free for one user. Paid plans from $9 a month, billed yearly.</td></tr>
+            <tr><th scope="row">Open source</th><td>Yes, MIT</td><td>Not stated on its pages</td></tr>
+            <tr><th scope="row">Desktop app</th><td>Windows</td><td>Windows, macOS, Linux</td></tr>
+            <tr><th scope="row">VS Code extension</th><td>Yes</td><td>Yes</td></tr>
+            <tr><th scope="row">MCP server for AI agents</th><td>Yes, included</td><td>Yes</td></tr>
+            <tr><th scope="row">Agent limited to hosts you allow</th><td>Yes, an allow-list</td><td>Not documented</td></tr>
+            <tr><th scope="row">Secrets hidden from the agent</th><td>Yes, masked</td><td>Not documented for its MCP server. Its pricing page lists a Local Vault and a Secret Scanner.</td></tr>
+            <tr><th scope="row">GraphQL</th><td>Yes</td><td>Yes</td></tr>
+            <tr><th scope="row">Test scripts</th><td>No</td><td>Yes</td></tr>
+            <tr><th scope="row">Imports Postman collections</th><td>Not yet. cURL import only.</td><td>Its own format</td></tr>
+            <tr><th scope="row">Sharing with a team</th><td>No</td><td>Yes, on paid plans</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="grid">
+        <li><strong>Pick Jawab if</strong> you work on Windows or in VS Code, want something small and free, and want your AI agent limited to hosts you allow.</li>
+        <li><strong>Pick Postman if</strong> you need team workspaces, mock servers and test scripts in one hosted platform.</li>
+      </ul>
+      <p class="sources">Checked on 14 December 2026 against Postman's own pages: <a href="https://www.postman.com/pricing/">pricing</a>, <a href="https://learning.postman.com/docs/billing/about-plans">plans</a>, <a href="https://learning.postman.com/docs/getting-started/basics/using-api-client/">no-sign-in client</a> and <a href="https://www.postman.com/product/mcp-server/">MCP server</a>. Products change, so check its pages for today's details. Postman is a trademark of its owner; Jawab is not affiliated with it. Spotted a mistake? <a href="https://github.com/amahallawy/jawab/issues">Tell us</a>.</p>
+    </section>
+
+    <section id="safety">
+      <h2>Built to be safe with AI agents</h2>
+      <p class="lead">An agent can be misled by what a server sends back, so the MCP server gives it as little as it can.</p>
+      <ul class="grid">
+        <li><span class="icon icon-shield" aria-hidden="true"></span><strong>Only the hosts you allow.</strong> Requests go to hosts on your allow-list and nowhere else. The list starts with your own machine only (<code dir="ltr">localhost</code>).</li>
+        <li><span class="icon icon-hidden" aria-hidden="true"></span><strong>Your secrets stay yours.</strong> Saved tokens, passwords and secret variables are masked before the agent sees them. The security model lists exactly what is covered.</li>
+        <li><span class="icon icon-folder" aria-hidden="true"></span><strong>Your files stay put.</strong> No local file is uploaded unless it is in a folder you allowed.</li>
+        <li><span class="icon icon-switch" aria-hidden="true"></span><strong>Off until you say so.</strong> In VS Code the server is offered to the chat agent only after you switch it on.</li>
+      </ul>
+      <a class="more" href="https://github.com/amahallawy/jawab/blob/main/mcp/README.md#security-model">Read the full security model</a>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <div class="cols">
+        <div class="panel">
+          <h3>Windows desktop app</h3>
+          <ol>
+            <li>Download <code dir="ltr">Jawab-Setup</code> from the <a href="https://github.com/amahallawy/jawab/releases/latest">latest release</a>.</li>
+            <li>Run it. It installs for the current user, without admin rights.</li>
+            <li>The app tells you when a newer version is out and downloads it only when you click Update.</li>
+          </ol>
+          <p class="note">The installer is not code-signed yet. Windows SmartScreen shows a warning on first run: choose “More info”, then “Run anyway”. On a PC where Smart App Control is on, Windows blocks unsigned apps completely, so use the VS Code extension there.</p>
+        </div>
+        <div class="panel">
+          <h3>VS Code extension</h3>
+          <ul class="ticks">
+            <li><strong>From the Marketplace.</strong> Open the Extensions view, search for <a href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Jawab</a> and install it.</li>
+            <li><strong>From GitHub.</strong> Download the <code dir="ltr">.vsix</code> file from the <a href="https://github.com/amahallawy/jawab/releases/latest">latest release</a>, then choose “Install from VSIX...” in the Extensions view's menu.</li>
+          </ul>
+          <p class="note">Then run <code dir="ltr">Jawab: Open</code> from the Command Palette.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2>Questions and answers</h2>
+      <div class="faq">
+        <h3>What is Jawab?</h3>
+        <p>Jawab is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents, and all three share the same collections, environments and history. Jawab is Arabic for “answer”.</p>
+        <h3>Is Jawab free?</h3>
+        <p>Yes. Jawab is free and open source under the MIT licence. There is no paid plan and no account.</p>
+        <h3>Do I need an account, and where is my data kept?</h3>
+        <p>No account. Your collections, environments and history are files on your own PC. Jawab sends nothing anywhere except the requests you send; the installed desktop app also asks GitHub whether a newer version exists, and you can switch that off.</p>
+        <h3>Can I import my Postman collections?</h3>
+        <p>Not yet. Jawab imports and exports cURL commands, so you can bring requests over one at a time. Importing a whole Postman collection is not supported today.</p>
+        <h3>Does Jawab run on macOS or Linux?</h3>
+        <p>The desktop app is Windows only. The VS Code extension runs wherever VS Code runs.</p>
+        <h3>Does Jawab work with Claude Code and other AI agents?</h3>
+        <p>Yes. Jawab includes an MCP server that works with Claude Code, Claude Desktop and VS Code chat. The agent can send requests, run saved requests and manage collections.</p>
+        <h3>Is it safe to let an AI agent use Jawab?</h3>
+        <p>Jawab limits what an agent can do. Requests go only to hosts on your allow-list, which starts with your own machine. Saved tokens, passwords and secret variables are masked before the agent sees them, and no local file is uploaded unless its folder is allowed. The full security model is in the project's MCP documentation.</p>
+        <h3>How is Jawab different from Postman?</h3>
+        <p>Jawab is much smaller. It needs no account, keeps your data on your PC and has no paid plan, but it has no team workspaces, mock servers or test scripts. Postman is the fuller platform for teams.</p>
+        <h3>Why does Windows warn me about the installer?</h3>
+        <p>The installer is not code-signed yet, so Windows SmartScreen shows a warning the first time. Choose “More info”, then “Run anyway”. On a PC with Smart App Control on, Windows blocks unsigned apps, so use the VS Code extension there.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="footer">
+    <img src="brand/icon.svg" alt="" width="40" height="40">
+    <p>Jawab is free and open source.</p>
+    <ul>
+      <li><a href="https://github.com/amahallawy/jawab#readme">README</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/blob/main/CHANGELOG.md">Changelog</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/blob/main/LICENSE">MIT licence</a></li>
+      <li><a href="https://github.com/amahallawy/jawab/issues">Report a problem</a></li>
+    </ul>
+    <p class="credit">Icons made by <a href="https://www.magnific.com" title="Magnific">Magnific</a> from <a href="https://www.flaticon.com/" title="Flaticon">www.flaticon.com</a></p>
+  </footer>
+</body>
+</html>
