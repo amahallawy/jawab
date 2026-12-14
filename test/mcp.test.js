@@ -910,3 +910,13 @@ test('refusal messages name the default config location with %APPDATA%, not the 
   assert.strictEqual(displayConfigPath(resolvePaths(env).configPath, env), '%APPDATA%\\api-tester\\mcp-config.json');
   assert.strictEqual(displayConfigPath('D:\\custom\\cfg.json', env), 'D:\\custom\\cfg.json');
 });
+
+/* Issue 40: an MCP config saved as "UTF-8 with BOM" is the same config. */
+test('loadConfig reads a config file that starts with a byte order mark', () => {
+  const { loadConfig } = require('../mcp/config');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-mcpcfg-bom-')), 'mcp-config.json');
+  fs.writeFileSync(file, '﻿' + JSON.stringify({ allowedHosts: ['api.example.test'], allowFileUploadDirs: [] }), 'utf8');
+  assert.deepStrictEqual(loadConfig(file).allowedHosts, ['api.example.test']);
+  fs.writeFileSync(file, '﻿not json', 'utf8');
+  assert.throws(() => loadConfig(file), /not valid JSON/); // still fails closed on a broken file
+});

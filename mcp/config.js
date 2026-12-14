@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const A = require('../lib/allowlist');
+const { stripBom } = require('../lib/store');
 
 /** A config file that cannot be used. The message is safe to show an agent (shown path, no file content); `detail` (parser text, may quote the file) is for stderr only. */
 class ConfigError extends Error {
@@ -57,7 +58,7 @@ function loadConfig(configPath, onWarn) {
     try { fs.writeFileSync(configPath, JSON.stringify(DEFAULT_CONFIG, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
   }
   let raw;
-  try { raw = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) {
+  try { raw = JSON.parse(stripBom(fs.readFileSync(configPath, 'utf8'))); } catch (e) {
     throw new ConfigError(`Cannot use the MCP config ${shown}: the file cannot be read or is not valid JSON. Fix it (the details are in the MCP server log).`, e.message); // the parser's message can quote file content
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ConfigError(`Invalid ${shown}: must be a JSON object`);

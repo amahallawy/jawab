@@ -156,3 +156,13 @@ test('the update calls drive lib/updates.js and take nothing from the interface'
   assert.deepStrictEqual(states, ['checking', 'available', 'downloading', 'downloading', 'ready']);
   h.dispose();
 });
+
+/* Issue 40: an import file saved as "UTF-8 with BOM" reaches the interface without the mark. */
+test('openTextFile drops a leading byte order mark, and only that', async () => {
+  const dir = tmpDir();
+  const src = path.join(dir, 'bom.json'); fs.writeFileSync(src, '﻿{"name":"﻿inner stays"}', 'utf8');
+  const h = hostIn(tmpDir(), { dialogs: Object.assign({}, noDialogs, { openTextFile: async () => src }) });
+  const r = await h.call('openTextFile');
+  assert.deepStrictEqual(r, { name: 'bom.json', text: '{"name":"﻿inner stays"}' });
+  assert.deepStrictEqual(JSON.parse(r.text), { name: '﻿inner stays' });
+});
