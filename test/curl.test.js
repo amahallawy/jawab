@@ -215,3 +215,38 @@ test('toCurl: a GET or HEAD export has no data and no -X, like the request that 
   assert.match(toCurl(resolveModel(withBody('POST', 'raw'), { term: 'x' })), /-X POST[\s\S]*--data-raw '\{"q":"x"\}'/);
   assert.match(toCurl(resolveModel(withBody('DELETE', 'raw'), { term: 'x' })), /-X DELETE[\s\S]*--data-raw/);
 });
+
+/* Issue 34: a "^" inside a bash quote is data, not a Windows cmd escape. */
+test('bash: ^ inside a single-quoted body is kept', () => {
+  const m = parseCurl(`curl 'http://x.test/a' -H 'Content-Type: application/json' -d '{"re":"^abc$","b":"x^"}'`);
+  assert.strictEqual(m.url, 'http://x.test/a');
+  assert.strictEqual(m.body.raw, '{"re":"^abc$","b":"x^"}');
+});
+test('bash: ^ kept in double quotes, in $\'...\' and before a line break inside a quote', () => {
+  assert.strictEqual(hdr(parseCurl(`curl http://x.test/a -H "X-Re: a^"`), 'X-Re'), 'a^');
+  assert.strictEqual(hdr(parseCurl(`curl http://x.test/a -H "X-Re: say \\"^\\" now^"`), 'X-Re'), 'say "^" now^');
+  assert.strictEqual(parseCurl(`curl http://x.test/a --data-raw $'it\\'s ^"quoted^"'`).body.raw, `it's ^"quoted^"`);
+  assert.strictEqual(parseCurl(`curl http://x.test/a \\\n  --data-raw 'line one ^\nline two ^"x^"'`).body.raw, 'line one ^\nline two ^"x^"');
+});
+test('cmd: still recognised with ^ continuations only, and with apostrophes in the data', () => {
+  const a = parseCurl('curl "https://a.com/p" ^\r\n  -H "X-T: it\'s" ^\r\n  -d "a=b"');
+  assert.strictEqual(a.url, 'https://a.com/p'); assert.strictEqual(hdr(a, 'X-T'), "it's");
+  assert.deepStrictEqual(a.body.urlencoded.map(r => [r.key, r.value]), [['a', 'b']]);
+  const b = parseCurl('curl ^"https://a.com/o\'brien^" ^\r\n  -H ^"x-note: don\'t ^^ stop^" ^\r\n  --data-raw ^"^{^\\^"n^\\^":^\\^"it\'s^\\^"^}^"');
+  assert.strictEqual(b.url, "https://a.com/o'brien");
+  assert.strictEqual(hdr(b, 'x-note'), "don't ^ stop");
+  assert.strictEqual(b.body.raw, '{"n":"it\'s"}');
+});
+test('cmd: an apostrophe or a \\" that leaves a bash quote open does not hide the ^', () => {
+  // In cmd an apostrophe is an ordinary character and a backslash does not escape a quote,
+  // so these are not bash commands; the ^ continuations must still be recognised.
+  const cmds = [
+    'curl https://a.com/o\'brien ^\r\n  -H "X: a" ^\r\n  -d "a=b"',
+    'curl https://a.com/o\'b ^\r\n -H "X: it\'s" ^\r\n -d "a=b"',
+    'curl https://a.com/it\'s ^"x^"',
+    'curl "https://a.com" -d "@C:\\dir\\" ^\r\n -H "A: b"',
+    'curl https://a.com -H "X: a\\" ^\r\n -H "Y: b"'
+  ];
+  for (const cmd of cmds) assert.doesNotMatch(JSON.stringify(parseCurl(cmd)), /\^|\\r|\\n/, cmd);
+  assert.strictEqual(parseCurl(cmds[2]).url, 'https://a.com/its "x"');
+});
