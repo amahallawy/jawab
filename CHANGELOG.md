@@ -11,13 +11,19 @@ All notable changes to Jawab are recorded here. The format follows
 - **The app no longer fails to start after it stored data it cannot read.** Two
   things could leave the window empty on every start, with Send doing nothing,
   until `workspace.json` was edited by hand: a GraphQL server answering
-  "Fetch schema" with a schema whose root type is missing or whose lists hold
-  `null`, and an imported collection file whose request has rows that are not
-  objects or an unknown auth type or body mode. Such a schema is now refused
-  with a message, and such a request is repaired when it is read (bad rows are
-  dropped, an unknown auth type or body mode becomes "none"). An install that
-  is already stuck starts again: the stored schema is dropped and the draft is
-  repaired. (#28)
+  "Fetch schema" with a query type named like a built-in object member (for
+  example `toString`) that is not among its types, and an imported collection
+  file whose request has rows that are not objects or an unknown auth type or
+  body mode. Such a schema is now refused with a message, and such a request
+  is repaired when it is read (bad rows are dropped, an unknown auth type or
+  body mode becomes "none"). An install that is already stuck starts again:
+  the stored schema is dropped and the draft is repaired. (#28)
+- "Fetch schema" no longer stays on "Fetching schema…" with its button
+  disabled when a server's schema has `null` entries in its lists; those
+  entries are skipped. (#28)
+- MCP: `graphql_fetch_schema` asked for a type named `constructor` or
+  `toString` now answers that the schema has no such type, not "Internal
+  error". (#28)
 
 ## [0.5.0] — 2026-12-13
 
