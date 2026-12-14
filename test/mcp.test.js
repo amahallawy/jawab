@@ -404,6 +404,10 @@ test('import_curl / to_curl: parsed model masked, cURL output masked, optional s
   assert.ok(keepVars.curl.includes('{{api_token}}') && !keepVars.curl.includes('S3CRET'));
   assert.deepStrictEqual(keepVars.unresolvedVariables, ['unknown']);
   assert.match(await S.fail('import_curl', { command: '   ' }), /Could not parse/);
+  // Issue 35: a method the app cannot send is reported, not silently turned into GET.
+  const dav = (await S.ok('import_curl', { command: `curl -X PROPFIND '${base}/echo'` }));
+  assert.strictEqual(dav.request.method, 'GET');
+  assert.deepStrictEqual(dav.warnings, ['Method PROPFIND is not supported; imported as GET']);
 });
 
 test('history: MCP sends are recorded with source "mcp" (on disk and via list_history), masked', async () => {

@@ -250,3 +250,27 @@ test('cmd: an apostrophe or a \\" that leaves a bash quote open does not hide th
   for (const cmd of cmds) assert.doesNotMatch(JSON.stringify(parseCurl(cmd)), /\^|\\r|\\n/, cmd);
   assert.strictEqual(parseCurl(cmds[2]).url, 'https://a.com/its "x"');
 });
+
+/* Issue 35: a method the app cannot send must not turn into GET silently. */
+test('an unsupported method is imported as GET with a note that names it', () => {
+  for (const name of ['PROPFIND', 'TRACE', 'PURGE']) {
+    const m = parseCurl(`curl -X ${name} https://x.test/dav`);
+    assert.strictEqual(m.method, 'GET', name);
+    assert.strictEqual(m.warnings.length, 1, name);
+    assert.match(m.warnings[0], new RegExp('\\b' + name + '\\b'));
+    assert.match(m.warnings[0], /GET/);
+    assert.strictEqual(normalizeRequest(m).method, 'GET');
+  }
+  assert.match(parseCurl('curl --request propfind https://x.test/dav').warnings[0], /PROPFIND/);
+  // The note stays short and on one line whatever the command says.
+  const odd = parseCurl("curl -X $'A\\nB" + 'C'.repeat(500) + "' https://x.test/");
+  assert.strictEqual(odd.method, 'GET');
+  assert.ok(odd.warnings[0].length < 120 && !/[\r\n]/.test(odd.warnings[0]), odd.warnings[0]);
+});
+test('supported methods import without a method note, in any letter case', () => {
+  for (const name of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'delete', 'Patch']) {
+    const m = parseCurl(`curl -X ${name} https://x.test/a`);
+    assert.strictEqual(m.method, name.toUpperCase()); assert.deepStrictEqual(m.warnings, []);
+  }
+  assert.deepStrictEqual(parseCurl("curl -X '' https://x.test/a").warnings, []);
+});

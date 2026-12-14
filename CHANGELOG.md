@@ -23,6 +23,12 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Importing a cURL command with a method Jawab cannot send now says so.**
+  `curl -X PROPFIND ...` (or TRACE, PURGE and so on) was imported as a GET
+  request with the plain message "cURL imported". The request is still
+  imported as GET, but the message now reads "Method PROPFIND is not
+  supported; imported as GET", in the app and in the MCP `import_curl`
+  result. (#35)
 - **Importing a cURL command no longer deletes `^` from a bash command.** A
   `^` next to a quote inside a quoted value, such as the body
   `'{"re":"^abc$","b":"x^"}'`, made Jawab read the whole command as Windows
