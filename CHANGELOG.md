@@ -6,6 +6,17 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Importing a cURL command no longer mistakes an option's value for the
+  URL, or the URL for an option's value.** `curl --tlsv1.3 https://...`
+  failed with "No URL found", because `--tlsv1.3` was wrongly listed as
+  taking a value. `curl --max-filesize 1000 https://...` imported with the
+  URL `1000`. Jawab now knows about 80 more cURL options that take a value.
+  For an option it does not know, a word right after it is no longer taken
+  as the URL when another candidate exists; the import then notes, for
+  example, `Ignored "1000" after the unknown option --some-option`. (#36)
+
 ## [0.5.2] — 2026-12-14
 
 ### Added

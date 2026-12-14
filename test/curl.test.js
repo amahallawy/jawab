@@ -274,3 +274,44 @@ test('supported methods import without a method note, in any letter case', () =>
   }
   assert.deepStrictEqual(parseCurl("curl -X '' https://x.test/a").warnings, []);
 });
+
+/* Issue 36: options without a value must not swallow the URL, and an option's value must not become it. */
+test('--tlsv1.x flags take no value', () => {
+  for (const flag of ['--tlsv1', '--tlsv1.0', '--tlsv1.1', '--tlsv1.2', '--tlsv1.3']) {
+    const m = parseCurl(`curl ${flag} https://x.test/a -H 'X-A: 1'`);
+    assert.strictEqual(m.url, 'https://x.test/a', flag); assert.strictEqual(hdr(m, 'X-A'), '1'); assert.deepStrictEqual(m.warnings, []);
+  }
+});
+test('value-taking options that are ignored do not turn their value into the URL', () => {
+  for (const opt of ['--max-filesize 1000', '--speed-limit 10', '--speed-time 5', '--pinnedpubkey sha256//abc=', '--socks5 127.0.0.1:1080', '--tls-max 1.2', '--rate 2/s', '--max-filesize=1000']) {
+    const m = parseCurl(`curl ${opt} https://x.test/a`);
+    assert.strictEqual(m.url, 'https://x.test/a', opt); assert.deepStrictEqual(m.warnings, [], opt);
+  }
+});
+test('an option the parser does not know: a later URL wins over the value after it, with a note', () => {
+  const m = parseCurl('curl --some-new-option 1000 https://x.test/a');
+  assert.strictEqual(m.url, 'https://x.test/a');
+  assert.deepStrictEqual(m.warnings, ['Ignored "1000" after the unknown option --some-new-option']);
+  // Without a scheme: the argument that does not follow an unknown option is the URL.
+  const n = parseCurl('curl --some-new-option 1000 x.test/a');
+  assert.strictEqual(n.url, 'x.test/a'); assert.strictEqual(n.warnings.length, 1);
+  // The value can also come after the URL.
+  const o = parseCurl('curl https://x.test/a --some-new-option 1000');
+  assert.strictEqual(o.url, 'https://x.test/a'); assert.deepStrictEqual(o.warnings, []);
+});
+test('URL choice is unchanged where there is no doubt', () => {
+  assert.strictEqual(parseCurl('curl --some-new-flag x.test/a').url, 'x.test/a'); // the only candidate
+  assert.deepStrictEqual(parseCurl('curl --some-new-flag x.test/a').warnings, []);
+  assert.strictEqual(parseCurl('curl https://a.test/1 https://b.test/2').url, 'https://a.test/1'); // first URL wins
+  assert.strictEqual(parseCurl('curl a.test/1 https://b.test/2').url, 'a.test/1');
+  assert.strictEqual(parseCurl('curl --compressed -L {{base}}/x other').url, '{{base}}/x');
+  assert.strictEqual(parseCurl('curl --url https://u.test/ https://b.test/2').url, 'https://u.test/'); // --url wins
+  assert.strictEqual(parseCurl('curl -s -- https://x.test/a').url, 'https://x.test/a');
+  assert.strictEqual(parseCurl('curl --no-buffer --http2 localhost:3000/a').url, 'localhost:3000/a');
+});
+test('every bare word follows an unknown option: one with a scheme is the URL', () => {
+  const m = parseCurl('curl --new-a 1000 --new-b https://x.test/a');
+  assert.strictEqual(m.url, 'https://x.test/a');
+  assert.deepStrictEqual(m.warnings, ['Ignored "1000" after the unknown option --new-a']);
+  assert.throws(() => parseCurl('curl --tlsv1.3'), /No URL found/);
+});
