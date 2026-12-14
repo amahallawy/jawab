@@ -198,6 +198,19 @@ test('allow-list: a host that is not allowed is refused with host + config path;
   assert.match(await S.fail('send_request', { url: 'file:///C:/Windows/win.ini' }), /http/i);
 });
 
+test('a body on GET or HEAD is not sent: the agent is told, instead of believing it was (issue #32)', async () => {
+  const notSent = (r) => (r.warnings || []).some((w) => /body was not sent/i.test(w));
+  for (const method of ['GET', 'HEAD']) {
+    const r = await S.ok('send_request', { method, url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } });
+    assert.ok(notSent(r), method + ': ' + JSON.stringify(r.warnings));
+    assert.ok(!r.request.headers.some(([k]) => /^content-type$/i.test(k)), 'no Content-Type for a body that is not sent');
+  }
+  assert.ok(!notSent(await S.ok('send_request', { method: 'POST', url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } })));
+  assert.ok(!notSent(await S.ok('send_request', { url: `${base}/echo` })), 'a GET with no body does not warn');
+  const curl = await S.ok('to_curl', { request: { url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } } });
+  assert.ok(!/data-raw/.test(curl.curl), curl.curl); // the export matches the request that goes out
+});
+
 test('allow-list: a redirect from an allowed host to a non-allowed host is refused; a redirect inside the list is followed', async () => {
   hits.length = 0;
   const msg = await S.fail('send_request', { url: `${base}/redirect-out` });
@@ -209,12 +222,6 @@ test('allow-list: a redirect from an allowed host to a non-allowed host is refus
   assert.strictEqual(ok.finalUrl, `${base}/echo?via=redirect`);
   assert.deepStrictEqual(ok.redirects, [{ status: 302, from: `${base}/redirect-in`, to: `${base}/echo?via=redirect` }]);
   const manual = await S.ok('send_request', { url: `${base}/redirect-in`, followRedirects: false });
-  // a body on GET is not sent: the agent is told, instead of believing it was (issue #32)
-  const getBody = await S.ok('send_request', { url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } });
-  assert.ok((getBody.warnings || []).some((w) => /body was not sent/i.test(w)), JSON.stringify(getBody.warnings));
-  assert.ok(!getBody.request.headers.some(([k]) => /^content-type$/i.test(k)), 'no Content-Type for a body that is not sent');
-  const postBody = await S.ok('send_request', { method: 'POST', url: `${base}/echo`, body: { mode: 'raw', raw: '{"q":1}' } });
-  assert.ok(!(postBody.warnings || []).some((w) => /body was not sent/i.test(w)));
   assert.strictEqual(manual.status, 302);
 });
 

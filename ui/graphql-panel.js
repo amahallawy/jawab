@@ -20,12 +20,11 @@ var GqlUI = (function () {
     setStatus('Schema: ' + e.schema.typeCount + ' types, fetched ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
   }
 
-  /** Live validation of the (resolved) variables JSON, plus the GET/HEAD no-body note. */
+  /** Live validation of the (resolved) variables JSON. (The note that GET and HEAD send no body is shown by the Body tab for every body mode.) */
   function refreshError() {
     if (!els.error || !els.error.isConnected) return;
     els.error.textContent = bodyError(resolveModel(App.req, App.vars()));
-    var m = App.req.method;
-    els.hint.textContent = m === 'GET' || m === 'HEAD' ? 'Note: ' + m + ' requests are sent without a body. Choose POST to send this query.' : '';
+    els.hint.textContent = '';
   }
 
   /* ---------------------------------------------------------- text insertion */

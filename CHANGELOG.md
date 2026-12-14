@@ -26,8 +26,8 @@ All notable changes to Jawab are recorded here. The format follows
   `Content-Type` for it was still sent. Now the Body tab says the body will
   not be sent, the copied command matches the request that goes out, no
   `Content-Type` is added, and variables in that body are not reported as
-  unresolved. The MCP server's `send_request` adds a warning to its result.
-  (#32)
+  unresolved. The MCP server's `send_request` and `run_saved_request` add a
+  warning to their result. (#32)
 - Typing `{{` followed by a long run of spaces, with no closing `}}`, no
   longer freezes the editor. 2,000 spaces in the URL field took more than six
   seconds per keystroke; the same text in a header or body froze it for
