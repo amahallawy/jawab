@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-14
+
 ### Added
 
 - **A landing page**, in English and Arabic, published to GitHub Pages at
