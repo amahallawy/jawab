@@ -21,7 +21,9 @@ test('the manifest has what a listing needs', () => {
   assert.ok(manifest.keywords.length <= 30, 'the Marketplace allows at most 30 keywords');
   assert.strictEqual(new Set(manifest.keywords).size, manifest.keywords.length, 'duplicate keyword');
   assert.match(manifest.galleryBanner.color, /^#[0-9a-f]{6}$/i);
-  for (const url of [manifest.homepage, manifest.bugs.url, manifest.qna]) assert.match(url, /^https:\/\/github\.com\/amahallawy\/jawab/);
+  // The homepage is the landing page (site/, AgDR-0009); the other links stay on the repository.
+  assert.strictEqual(manifest.homepage, 'https://amahallawy.github.io/jawab/');
+  for (const url of [manifest.bugs.url, manifest.qna]) assert.match(url, /^https:\/\/github\.com\/amahallawy\/jawab/);
 });
 
 test('the MCP server stays off by default and out of reach of workspace settings', () => {
