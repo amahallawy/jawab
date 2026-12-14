@@ -6,6 +6,18 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **Redirects to another site no longer carry your credentials headers in the
+  desktop app and the VS Code extension.** Jawab now follows redirects itself,
+  one request per hop, the way the MCP server already did. When a hop leads to
+  a different origin, `Authorization`, `Cookie`, any header with a
+  secret-looking name (`X-Api-Key`, `X-Auth-Token`, ...) and the header the
+  Auth tab added, whatever its name, stay behind. Before, only
+  `Authorization` and `Cookie` did. Redirects on the same origin are
+  unchanged. A redirect to an address that is not http or https is refused
+  with a message, and at most 20 redirects are followed. (#50)
+
 ### Fixed
 
 - **The app no longer fails to start after it stored data it cannot read.** Two
