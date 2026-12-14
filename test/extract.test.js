@@ -154,3 +154,21 @@ test('request model: extract defaults for old requests, normalised, and part of 
   const edited = JSON.parse(JSON.stringify(withRow)); edited.extract[0].scope = 'globals';
   assert.notStrictEqual(requestFingerprint(withRow), requestFingerprint(edited));
 });
+
+/* Issue 38: an extracted number keeps the digits the server wrote. */
+test('extraction keeps numbers a double cannot hold', () => {
+  const { extractValue, applyExtractions } = require('../lib/extract');
+  const res = { status: 200, headers: [], body: '{"big":12345678901234567890,"list":[{"id":9007199254740993}],"ok":7,"price":0.12345678901234567890,"name":"n"}' };
+  const get = (expr) => extractValue(res, { variable: 'v', source: 'json', expr });
+  assert.strictEqual(get('$.big').value, '12345678901234567890');
+  assert.strictEqual(get('$.list[0].id').value, '9007199254740993');
+  assert.strictEqual(get('$.price').value, '0.12345678901234567890');
+  assert.strictEqual(get('$.list').value, '[{"id":9007199254740993}]');
+  assert.strictEqual(get('$').value, res.body);
+  assert.strictEqual(get('$.ok').value, '7');
+  // A big number is still a number to the path: it has no keys and no length.
+  assert.deepStrictEqual([get('$.big.raw').ok, get('$.big.length').ok, get('$.big[0]').ok], [false, false, false]);
+  assert.match(get('$.big.raw').error, /cannot read "raw" of a number/);
+  assert.match(get('$.big[0]').error, /cannot use \[0\] on a number/);
+  assert.deepStrictEqual(applyExtractions(res, [{ variable: 'a', source: 'json', expr: '$.big' }, { variable: 'b', source: 'json', expr: '$.name' }]).map((r) => r.value), ['12345678901234567890', 'n']);
+});
