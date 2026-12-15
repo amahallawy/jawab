@@ -10,14 +10,18 @@ All notable changes to Jawab are recorded here. The format follows
 
 - **Text in Latin-1 or Windows-1252 is shown as text, not as base64.** A
   response with a text type (`text/html`, `text/plain`, JSON, XML and the
-  like) whose bytes are not valid in its charset, for example `café` sent
-  as Latin-1 with no `charset`, was treated as binary: the body appeared
-  as base64 and could not be read, copied or searched. Such a body is now
-  decoded as Windows-1252. Valid UTF-8 and a declared charset that fits
-  are decoded as before. A body with a text type that contains NUL bytes,
-  and any body with a non-text type, is still shown as binary. The app
-  does not say when it used this fallback, and saving such a response
-  writes the shown text as UTF-8, not the original bytes. (#44)
+  like) that names no charset and is not valid UTF-8, for example `café`
+  sent as Latin-1, was treated as binary: the body appeared as base64 and
+  could not be read, copied or searched. Such a body is now decoded as
+  Windows-1252. This is a guess: text in another old encoding shows the
+  wrong letters, and the app does not say when it guessed. Saving such a
+  response writes the shown text as UTF-8, not the original bytes.
+  Nothing else changes: valid UTF-8 and a body that fits its named
+  charset are decoded as before, and a body that does not fit the charset
+  the server named, has NUL bytes, starts with a UTF-16 byte order mark
+  or has a non-text type is still shown as binary. Over MCP, a secret
+  with non-ASCII characters is now also masked when a response decoded as
+  Latin-1 or Windows-1252 echoes it. (#44)
 - **Headers the app cannot send as written are refused with a clear
   message, before anything is sent.** A `Host` header that names another
   host than the URL used to be replaced by the URL's host without a word;

@@ -46,6 +46,7 @@ function startHttp() {
           if (j.variables && j.variables.fail) out.errors = [{ message: 'forced failure 1' }, { message: 'forced failure 2 for tok-gql-secret-1' }];
           return res.end(JSON.stringify(out));
         }
+        case '/latinecho': res.setHeader('content-type', u.searchParams.get('ct') || 'text/html'); return res.end(Buffer.concat([Buffer.from('envoy\xe9: ', 'latin1'), body])); // Latin-1 text around the request's own bytes
         case '/maskecho': return json({ t: MASK, u: 'ok' + MASK + 'x' });
         case '/jsonecho': { let j; try { j = JSON.parse(body.toString('utf8')); } catch { j = null; } return json({ echoed: j }); }
         case '/status': res.statusMessage = 'Reason S3CRET-token-4711 end'; res.setHeader('content-type', 'text/plain; note=S3CRET-token-4711'); return res.end('ok');
@@ -926,4 +927,16 @@ test('loadConfig reads a config file that starts with a byte order mark', () => 
   assert.deepStrictEqual(loadConfig(file).allowedHosts, ['api.example.test']);
   fs.writeFileSync(file, '﻿not json', 'utf8');
   assert.throws(() => loadConfig(file), /not valid JSON/); // still fails closed on a broken file
+});
+
+test('issue 44: a secret echoed inside a body that is decoded as Windows-1252 or Latin-1 is still masked', async () => {
+  const s = await startServer();
+  await s.ok('set_variable', { environment: 'globals', name: 'api_token', value: 'Pässwört-Geheim-9', secret: true });
+  for (const ct of ['text/html', 'text/html; charset=iso-8859-1']) {
+    const r = await s.call('send_request', { url: `${base}/latinecho?ct=${encodeURIComponent(ct)}`, method: 'POST', body: { raw: 'token={{api_token}}' } });
+    const text = JSON.stringify(r);
+    assert.ok(!r.isError, text);
+    assert.ok(text.includes('envoy') && text.includes('token=' + MASK), ct + ': ' + text);
+    assert.ok(!/Geheim|sswÃ/.test(text), ct + ' leaked: ' + text);
+  }
 });
