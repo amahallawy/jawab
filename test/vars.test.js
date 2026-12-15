@@ -71,3 +71,67 @@ test('issue 49: cleanVarRows keeps the rows that are objects and drops the rest'
   for (const v of [null, undefined, 'x', {}, 3]) assert.deepStrictEqual(cleanVarRows(v), []);
   assert.deepStrictEqual(buildVarMap(cleanVarRows([null, a])), { a: '1' });
 });
+
+/* ---- many distinct variable names (issue 58) ---- */
+
+/** Run fn, fail when it takes longer than ms (issue 58: these inputs took seconds before the fix). */
+function within58(ms, fn) {
+  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
+  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
+  return out;
+}
+
+const { mcpMarkedVarsUsed } = require('../lib/mcpmarks');
+const { normalizeRequest, collectUnresolved } = require('../lib/request');
+
+test('80,000 distinct {{names}}: findUnresolved, mcpVarNames, collectUnresolved, mcpMarkedVarsUsed take linear time (issue 58)', () => {
+  const names = Array.from({ length: 80000 }, (_, i) => 'v' + i); // 80,000: the old code took about 9 s, far over the bound
+  const text = names.map((n) => '{{' + n + '}}').join('') + '{{v0}}{{ v1 }}';
+  assert.deepStrictEqual(within58(1000, () => findUnresolved(text, {})), names);
+  assert.deepStrictEqual(within58(1000, () => mcpVarNames(text)), names);
+  const model = normalizeRequest({ method: 'POST', url: 'http://h/{{v0}}', body: { mode: 'raw', raw: text } });
+  assert.deepStrictEqual(within58(1000, () => collectUnresolved(model, {})), names);
+  // One global row per name, plus env rows: the row lookup must not scan every row for every name.
+  const globals = names.map((n) => ({ key: n, value: 'g' }));
+  globals.push({ key: ' v79999 ', value: 'x', modifiedBy: 'mcp', modifiedAt: 1 });
+  const env = names.slice(0, 40000).map((n) => ({ key: n, value: 'e' }));
+  env.push({ key: 'v5', value: 'y', modifiedBy: 'mcp', modifiedAt: 2, previousValue: 'old' });
+  const target = { url: 'http://h/' + text }; // only the URL, token URL and file paths are targets
+  assert.deepStrictEqual(within58(1000, () => mcpMarkedVarsUsed(target, globals, env)),
+    [{ name: 'v5', modifiedAt: 2, previousValue: 'old' }, { name: 'v79999', modifiedAt: 1 }]);
+});
+
+test('mcpMarkedVarsUsed finds the same row as mcpVarRow on generated variable lists (issue 58)', () => {
+  const { mcpVarRow } = require('../lib/mcpmarks');
+  let seed = 5880; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 12) % n; };
+  const keys = ['a', ' a', 'a ', 'b', 'c', '', ' ', '__proto__', 'constructor', 0, 1, null];
+  const gen = () => Array.from({ length: rnd(7) }, () => {
+    if (!rnd(8)) return [null, 'x', 5][rnd(3)];
+    const r = { key: keys[rnd(keys.length)], value: 'v' + rnd(9) };
+    if (!rnd(3)) r.enabled = [false, true, undefined, 0][rnd(4)];
+    if (rnd(2)) { r.modifiedBy = 'mcp'; r.modifiedAt = rnd(5); if (rnd(2)) r.previousValue = 'p' + rnd(9); if (!rnd(3)) r.secret = true; }
+    return r;
+  });
+  const url = 'http://h/{{a}}{{b}}{{ c }}{{__proto__}}{{constructor}}{{0}}{{1}}';
+  for (let i = 0; i < 3000; i++) {
+    const globals = gen(), env = rnd(4) ? gen() : undefined;
+    const expected = [];
+    for (const n of ['a', 'b', 'c', '__proto__', 'constructor', '0', '1']) {
+      const row = mcpVarRow(n, globals, env);
+      if (row && row.modifiedBy === 'mcp') {
+        const o = { name: n, modifiedAt: typeof row.modifiedAt === 'number' ? row.modifiedAt : 0 };
+        if (typeof row.previousValue === 'string' && row.secret !== true) o.previousValue = row.previousValue;
+        expected.push(o);
+      }
+    }
+    assert.deepStrictEqual(mcpMarkedVarsUsed({ url }, globals, env), expected, JSON.stringify({ globals, env }));
+  }
+});
+
+test('de-duplication keeps the first appearance and odd names, defined names left out (issue 58)', () => {
+  const text = '{{b}}{{a}}{{ b }}{{__proto__}}{{constructor}}{{__proto__}}{{}}{{ }}{{def}}{{a}}';
+  assert.deepStrictEqual(findUnresolved(text, { def: '1' }), ['b', 'a', '__proto__', 'constructor']);
+  assert.deepStrictEqual(mcpVarNames(text), ['b', 'a', '__proto__', 'constructor', 'def']);
+  const model = normalizeRequest({ method: 'GET', url: 'http://h/{{a}}', headers: [{ key: '{{c}}', value: '{{a}}{{d}}' }] });
+  assert.deepStrictEqual(collectUnresolved(model, {}), ['a', 'c', 'd']);
+});
