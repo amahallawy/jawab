@@ -983,3 +983,16 @@ test('issue 49: stored environments with rows that are not objects are read with
   assert.deepStrictEqual(d.envs[0].vars, [row]);
   assert.strictEqual(d.envs[0].name, 'E'); assert.strictEqual(d.activeEnv, 'e1');
 });
+
+test('a data file that cannot be replaced: the tool says so, without a path (issue 83)', { skip: process.platform !== 'win32' && 'a read-only file only blocks the rename on Windows' }, async () => {
+  const S = await startServer();
+  await S.ok('create_environment', { name: 'dev' });
+  const file = path.join(S.dataDir, 'environments.json');
+  fs.chmodSync(file, 0o444); // the rename over it fails with EPERM until the 6 s budget runs out
+  try {
+    const msg = await S.fail('set_variable', { environment: 'dev', name: 'region', value: 'eu' });
+    assert.match(msg, /^environments\.json could not be replaced: another program has it open, or it is read-only\./);
+    assert.ok(!msg.includes(S.dataDir), msg);
+  } finally { fs.chmodSync(file, 0o666); }
+  assert.deepStrictEqual(fs.readdirSync(S.dataDir).filter((n) => /\.(tmp|lock)$/.test(n)), []);
+});
