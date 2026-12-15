@@ -224,3 +224,40 @@ test('issue 44: a non-ASCII secret is also scrubbed in the form its UTF-8 bytes 
   assert.strictEqual(M.scrubText('x ' + ar + ' y', ['كلمة-سرية']), 'x ' + MASK + ' y');
   assert.strictEqual(M.secretVariants('plain-ascii-1234').some((x) => /[\u0080-\uffff]/.test(x)), false, 'nothing is added for an ASCII secret');
 });
+
+/* ---------------------------------------------------------- issue 48: masking time grows with the text, not with its square */
+test('issue 48: a large body with many values under a secret-named key is masked and restored in well under a second per pass', () => {
+  const raw = JSON.stringify({ token: Array.from({ length: 80000 }, (_, i) => 100000 + i), note: 'kept' }); // about 560 KB, 80,000 spans
+  const timed = (fn) => { const t = process.hrtime.bigint(); const out = fn(); return [out, Number(process.hrtime.bigint() - t) / 1e6]; };
+  const [masked, maskMs] = timed(() => M.maskJsonText(raw));
+  const [back, unmaskMs] = timed(() => M.unmaskJsonText(masked, raw, [], false));
+  assert.strictEqual(masked, '{"token":[' + Array(80000).fill('"' + MASK + '"').join(',') + '],"note":"kept"}');
+  assert.strictEqual(back, raw, 'restored byte for byte');
+  // one pass takes tens of milliseconds; rebuilding the text once per span took over 20 seconds each way
+  assert.ok(maskMs < 3000, 'maskJsonText took ' + Math.round(maskMs) + ' ms');
+  assert.ok(unmaskMs < 3000, 'unmaskJsonText took ' + Math.round(unmaskMs) + ' ms');
+});
+
+test('issue 48: the one-pass replacement gives what replacing span by span gave', () => {
+  const spanBySpan = (text, spans) => { spans.slice().sort((a, b) => b.start - a.start).forEach((s) => { text = text.slice(0, s.start) + s.text + text.slice(s.end); }); return text; };
+  // the high bits: the low ones of this kind of generator repeat every few calls
+  let seed = 48; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 12) % n; };
+  let touching = 0, atStart = 0, atEnd = 0, total = 0;
+  for (let round = 0; round < 300; round++) {
+    const text = Array.from({ length: rnd(60) }, () => 'abcdef"{}[],: '[rnd(14)]).join('');
+    const spans = []; let at = 0;
+    while (spans.length < 12) { // what the callers give: at least one character each, inside the text, not overlapping
+      const start = at + rnd(4), end = start + 1 + rnd(4);
+      if (end > text.length) break;
+      if (spans.length && start === at) touching++;
+      if (start === 0) atStart++;
+      if (end === text.length) atEnd++;
+      spans.push({ start, end, text: ['', 'X', '"' + MASK + '"', 'longer replacement'][rnd(4)] });
+      at = end; total++;
+    }
+    const shuffled = spans.slice().sort(() => rnd(3) - 1);
+    assert.strictEqual(M._replaceSpans(text, shuffled.map((s) => ({ ...s }))), spanBySpan(text, spans), JSON.stringify({ text, spans }));
+  }
+  assert.ok(total > 1000 && touching > 100 && atStart > 20 && atEnd > 20, 'the generator covers touching spans and both ends: ' + JSON.stringify({ total, touching, atStart, atEnd }));
+  assert.strictEqual(M._replaceSpans('abc', []), 'abc');
+});
