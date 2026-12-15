@@ -28,8 +28,8 @@ All notable changes to Jawab are recorded here. The format follows
 ### Fixed
 
 - **Four more inputs no longer take seconds to minutes.** Each took time
-  growing with the square of its size; now each takes a few milliseconds
-  at the sizes measured in the issue. Results for ordinary input are
+  growing with the square of its size; now each takes well under a tenth
+  of a second at the sizes measured in the issue. Results for ordinary input are
   unchanged. (#58)
   - Import cURL (also the MCP server's import tool): a `-F "f=@path"`
     value with many `;type=` before a line break took 33 seconds at
