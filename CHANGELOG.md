@@ -27,6 +27,13 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Live reload works again after the data folder is deleted and created
+  again.** Changes another writer (the MCP server, another window) made
+  were not shown until the app was restarted. The app and the VS Code
+  extension now watch the folder again once it is back, and pick up
+  whatever changed while it was gone. Also fixed: on Windows, while the
+  folder was missing, the app kept one processor core busy. (#84)
+
 - **A save now waits up to 6 seconds for a data file another program has
   open.** On Windows a data file cannot be replaced while any program has
   it open, and a save gave up after about 0.4 seconds. With other

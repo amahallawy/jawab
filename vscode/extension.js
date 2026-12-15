@@ -150,6 +150,7 @@ function activate(context) {
   // Same data folder as the desktop app and the MCP server, so all three show the same collections.
   const { resolvePaths } = require(path.join(root, 'mcp', 'config.js'));
   const { createStore } = require(path.join(root, 'lib', 'store.js'));
+  const { watchDir } = require(path.join(root, 'lib', 'watchdir.js'));
   const dataDir = resolvePaths(process.env).dataDir;
   const store = createStore(dataDir);
 
@@ -158,17 +159,14 @@ function activate(context) {
 
   // Refresh the tree when collections.json changes, whoever wrote it (the panel, the desktop app, the MCP server).
   let timer = null;
-  let watcher = null;
-  try {
-    fs.mkdirSync(dataDir, { recursive: true });
-    watcher = fs.watch(dataDir, (event, filename) => {
-      if (filename && String(filename) !== 'collections.json') return;
-      clearTimeout(timer);
-      timer = setTimeout(() => provider.refresh(), 200);
-    });
-    watcher.on('error', () => { /* folder removed or unreadable: the Refresh button still works */ });
-  } catch { /* no watcher: the Refresh button still works */ }
-  context.subscriptions.push({ dispose: () => { clearTimeout(timer); if (watcher) watcher.close(); } });
+  try { fs.mkdirSync(dataDir, { recursive: true }); } catch { /* created by the first save; the watch below waits for it */ }
+  // Survives the folder being deleted and created again (issue 84); null means it may have changed.
+  const watcher = watchDir(dataDir, (filename) => {
+    if (filename !== null && filename !== 'collections.json') return;
+    clearTimeout(timer);
+    timer = setTimeout(() => provider.refresh(), 200);
+  });
+  context.subscriptions.push({ dispose: () => { clearTimeout(timer); watcher.close(); } });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('jawab.open', () => { openPanel(context, root, dataDir); }),

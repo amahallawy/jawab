@@ -252,3 +252,23 @@ test('issue 49: a request id that is still in flight is refused, so the first re
     assert.strictEqual((await again).code, 'CANCELLED');
   } finally { h.dispose(); server.closeAllConnections(); server.close(); }
 });
+
+test('live reload works again after the data folder is deleted and created again (issue 84)', async () => {
+  const dir = path.join(tmpDir(), 'data');
+  const seen = [];
+  const h = hostIn(dir, { onStoreChanged: (name) => seen.push(name) });
+  try {
+    await h.call('storeWrite', { name: 'collections', data: [] });
+    await h.call('storeRead', 'collections');
+    h.startWatcher();
+    fs.rmSync(dir, { recursive: true });
+    await new Promise((r) => setTimeout(r, 300));
+    await createStore(dir).write('collections', [{ id: 'theirs' }]); // another writer creates the folder again
+    for (let i = 0; i < 80 && !seen.includes('collections'); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepStrictEqual(seen, ['collections']);
+    seen.length = 0;
+    await createStore(dir).write('collections', [{ id: 'theirs again' }]);
+    for (let i = 0; i < 80 && !seen.includes('collections'); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepStrictEqual(seen, ['collections']);
+  } finally { h.dispose(); }
+});
