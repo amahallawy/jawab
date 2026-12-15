@@ -27,6 +27,12 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **A tool call above 10 MB no longer ends the MCP server.** The call is
+  refused with an error ("Request too large: ... MB; the MCP server
+  accepts at most 10 MB per message. Nothing was done.") and the server
+  keeps running. 10 MB per message is the MCP SDK's own limit; it is now
+  described in the MCP server's README. (#86)
+
 - **An update check or download that gets no answer no longer blocks
   updates until a restart.** A check now gives up after 60 seconds, and
   a download after 2 minutes without any progress, with a message;
