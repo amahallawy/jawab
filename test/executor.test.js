@@ -25,6 +25,10 @@ test.before(async () => {
         const raw = body.toString('latin1');
         return res.end(JSON.stringify({ contentType: req.headers['content-type'], raw }));
       }
+      if (u.pathname === '/bytes') { // ?ct=<content type>&hex=<body bytes>
+        if (u.searchParams.get('ct')) res.setHeader('content-type', u.searchParams.get('ct'));
+        return res.end(Buffer.from(u.searchParams.get('hex'), 'hex'));
+      }
       if (u.pathname === '/cookies') {
         res.setHeader('set-cookie', ['a=1; Path=/; HttpOnly', 'b=2; Secure', 'c=3']);
         return res.end('ok');
@@ -319,4 +323,48 @@ test('issue 43: Connection or Content-Length set twice is refused; a Content-Len
   assert.deepStrictEqual([r.ok, r.code, r.sent], [false, 'BAD_REQUEST', undefined], JSON.stringify(r));
   assert.match(r.error, /is not a whole number/);
   assert.match(await refused([['Content-Length', '9'.repeat(26)]]), /says 99999999999999999999\.\.\., but the body is 5 bytes/);
+});
+
+/* Issue 44: a textual response that is not valid in its charset is shown as text (Windows-1252), not as base64. */
+const bytes = (ct, hex, opts) => executeRequest(spec({ url: base + '/bytes?hex=' + hex + (ct ? '&ct=' + encodeURIComponent(ct) : '') }), opts);
+
+test('issue 44: Latin-1 text without a charset is decoded as Windows-1252, not shown as base64', async () => {
+  const html = await bytes('text/html', '636166e9');
+  assert.deepStrictEqual([html.ok, html.isBinary, html.body, html.sizeBytes], [true, false, 'café', 4]);
+  const euro = await bytes('text/plain', '80203130'); // 0x80 is the euro sign in Windows-1252, a control character in ISO-8859-1
+  assert.deepStrictEqual([euro.isBinary, euro.body], [false, '€ 10']);
+  for (const ct of ['application/json', 'application/xml', 'application/problem+json', 'text/csv', 'text/plain; charset=nonsense']) {
+    const r = await bytes(ct, '7b2261223a2263e9227d');
+    assert.deepStrictEqual([r.isBinary, r.body], [false, '{"a":"cé"}'], ct);
+  }
+});
+
+test('issue 44: valid UTF-8 and a declared charset are decoded as before', async () => {
+  assert.strictEqual((await bytes('text/html', '636166c3a9')).body, 'café');
+  assert.strictEqual((await bytes('text/plain; charset=iso-8859-2', 'b3')).body, 'ł');
+  assert.strictEqual((await bytes('', '636166c3a9')).body, 'café'); // no content type at all: text when it is valid UTF-8
+});
+
+test('issue 44: real binary content is still shown as binary', async () => {
+  const b64 = (hex) => Buffer.from(hex, 'hex').toString('base64');
+  for (const [ct, hex] of [['application/octet-stream', '636166e9'], ['image/png', '89504e470d0a1a0a'], ['', '636166e9'], ['application/pdf', '255044462dff'],
+    ['text/plain', '6361006600e9'], ['text/html', '00e9'], // a textual type with NUL bytes that is not valid UTF-8 is not text
+    ['text/plain; charset=utf-8', '636166e9'], ['application/json; charset=UTF-8', '7b2261223a22d985ff227d'], // a named charset is not second-guessed
+    ['text/plain', 'fffe45063106'], ['text/plain', 'feff06450631']]) { // UTF-16 with a byte order mark and no NUL bytes
+    const r = await bytes(ct, hex);
+    assert.deepStrictEqual([r.isBinary, r.body], [true, b64(hex)], ct + ' ' + hex);
+  }
+});
+
+test('issue 44: a response cut by the size cap keeps its decoding (UTF-8 stays UTF-8, Latin-1 falls back)', async () => {
+  const utf8 = await bytes('text/plain', 'c3a9'.repeat(10), { maxResponseBytes: 5 }); // cut inside the third character
+  assert.deepStrictEqual([utf8.truncated, utf8.isBinary, utf8.body], [true, false, 'éé']);
+  const latin = await bytes('text/plain', 'e9'.repeat(10), { maxResponseBytes: 5 });
+  assert.deepStrictEqual([latin.truncated, latin.isBinary, latin.body], [true, false, 'ééééé']);
+  for (let cap = 3; cap <= 10; cap++) { // a four-byte character cut after one, two or three bytes
+    const r = await bytes('text/plain', '6162f09f9880f09f9880', { maxResponseBytes: cap });
+    assert.deepStrictEqual([r.isBinary, r.body], [false, 'ab' + '😀'.repeat(Math.floor((cap - 2) / 4))], 'cap ' + cap);
+  }
+  const bin = await bytes('application/octet-stream', 'ff'.repeat(10), { maxResponseBytes: 6 }); // all the bytes read, not three fewer
+  assert.deepStrictEqual([bin.truncated, bin.isBinary, bin.body, bin.sizeBytes], [true, true, Buffer.from('ff'.repeat(6), 'hex').toString('base64'), 6]);
 });

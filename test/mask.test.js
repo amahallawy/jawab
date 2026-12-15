@@ -213,3 +213,14 @@ test('F8 maskRequest: query rows, urlencoded / form-data text fields and JSON bo
   const lenient = M.unmaskRequest(m, null);
   assert.ok(!JSON.stringify(lenient).includes(MASK), 'lenient write-back (import) never keeps the literal');
 });
+
+test('issue 44: a non-ASCII secret is also scrubbed in the form its UTF-8 bytes take when read as Windows-1252', () => {
+  const v = 'Pässwört-Geheim-9';
+  const garbled = new TextDecoder('windows-1252').decode(new TextEncoder().encode(v));
+  assert.strictEqual(garbled, 'PÃ¤sswÃ¶rt-Geheim-9');
+  assert.ok(M.secretVariants(v).includes(garbled));
+  assert.strictEqual(M.scrubText('envoy\u00e9: token=' + garbled + '</p>', [v]), 'envoy\u00e9: token=' + MASK + '</p>');
+  const ar = new TextDecoder('windows-1252').decode(new TextEncoder().encode('كلمة-سرية'));
+  assert.strictEqual(M.scrubText('x ' + ar + ' y', ['كلمة-سرية']), 'x ' + MASK + ' y');
+  assert.strictEqual(M.secretVariants('plain-ascii-1234').some((x) => /[\u0080-\uffff]/.test(x)), false, 'nothing is added for an ASCII secret');
+});
