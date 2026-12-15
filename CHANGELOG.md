@@ -27,6 +27,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **The MCP server no longer stalls on a large body with many secret
+  values.** Hiding the values under a secret-named key (`token`,
+  `password` and the like) in a JSON body took time that grew with the
+  square of the body: about 20 seconds for half a megabyte with tens of
+  thousands of such values, and over a minute for `get_request` on a
+  1 MB body. The server answered nothing else meanwhile. The same body
+  now takes about a tenth of a second, and saving it back is as fast.
+  What is hidden and what is shown has not changed. (#48)
 - **Folders can no longer be nested deeper than the app keeps.** A
   collection holds up to 39 levels of folders; anything deeper was
   dropped without a word the next time collections loaded, and an export
