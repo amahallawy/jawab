@@ -32,15 +32,20 @@ All notable changes to Jawab are recorded here. The format follows
   MCP server, which share the data folder. (#82)
   - A lock left by a process that has exited is removed at once. Before,
     the next save waited 5 seconds and failed.
+  - Two saves that both found a stale lock could both remove it, the
+    second one removing the lock the first had just taken; both then
+    saved at once and one change was lost. Only one save at a time now
+    removes a stale lock, and only after checking it is still the same
+    lock. A save that finishes removes its lock only while it is still
+    its own.
   - A save waits until any other lock turns stale (10 seconds) before it
     gives up, so a stale lock no longer costs a failed save.
   - A lock that is a folder, or whose date is in the future, no longer
     blocks saves until it is removed by hand. An empty folder is removed;
     a folder with files in it is renamed to `<name>.json.lock.stale-<time>`
     with its files kept.
-  - Temporary `*.tmp` files of a writer that has exited, or older than 10
-    minutes, are removed when the app, the extension or the MCP server
-    starts.
+  - Temporary `*.tmp` files more than a minute old (or dated ahead) are
+    removed when the app, the extension or the MCP server starts.
 
 - **Four more inputs no longer take seconds to minutes.** Each took time
   growing with the square of its size; now each takes well under a tenth

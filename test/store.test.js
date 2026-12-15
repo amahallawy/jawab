@@ -237,6 +237,8 @@ test('issue 49: two stores in one process never write through the same temporary
 
 /** The id of a process that has exited. */
 function deadPid() { return require('node:child_process').spawnSync(process.execPath, ['-e', '']).pid; }
+/** Lock file content as a writer on this computer writes it, with fields overridden. */
+function owner(pid, over) { return JSON.stringify(Object.assign({ pid, platform: process.platform, host: os.hostname() }, over)); }
 /** Run a conditional save of history and resolve the time it took; fails the test when the save fails. */
 async function timedSave(s) {
   const { rev } = await s.readWithRev('history');
@@ -247,7 +249,7 @@ async function timedSave(s) {
 
 test('a lock left by a process that has exited is broken at once (issue 82)', async () => {
   const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
-  fs.writeFileSync(lock, String(deadPid())); // just created: by age alone it would hold for 10 s
+  fs.writeFileSync(lock, owner(deadPid())); // just created: by age alone it would hold for 10 s
   const ms = await timedSave(s);
   assert.ok(ms < 1000, 'took ' + ms + ' ms');
   assert.ok(!fs.existsSync(lock));
@@ -264,10 +266,21 @@ test('a lock without an owner that turns stale while a save waits does not fail 
 
 test('a lock that a live owner releases is waited for, not broken (issue 82)', async () => {
   const dir = tmp(), s = createStore(dir, { lockStaleMs: 5000 }), lock = path.join(dir, 'history.json.lock');
-  fs.writeFileSync(lock, String(process.pid));
+  fs.writeFileSync(lock, owner(process.pid));
   setTimeout(() => fs.unlinkSync(lock), 300);
   const ms = await timedSave(s);
   assert.ok(ms >= 250, 'waited ' + ms + ' ms');
+});
+
+test('a lock from another computer or system, or with junk in it, is judged by age only (issue 82)', async () => {
+  const dead = deadPid();
+  for (const content of [owner(dead, { host: os.hostname() + '-other' }), owner(dead, { platform: 'other' }), String(dead), '{"pid":', owner(0), owner(-1), owner(1e20)]) {
+    const dir = tmp(), s = createStore(dir, { lockStaleMs: 700 }), lock = path.join(dir, 'history.json.lock');
+    fs.writeFileSync(lock, content);
+    const ms = await timedSave(s);
+    assert.ok(ms >= 600 && ms < 3000, content + ': took ' + ms + ' ms');
+    assert.ok(!fs.existsSync(lock));
+  }
 });
 
 test('a lock that is a directory does not block saves; its content is kept (issue 82)', async () => {
@@ -296,22 +309,22 @@ test('a lock dated in the future turns stale after a bounded time (issue 82)', a
   assert.ok(!fs.existsSync(lock));
 });
 
-test('sweepTemp removes temporary files of dead writers and old ones, nothing else (issue 82)', async () => {
+test('sweepTemp removes temporary files older than a minute (or dated ahead), nothing else (issue 82)', async () => {
   const dir = tmp(), dead = deadPid();
   const put = (n, ageMs) => { const p = path.join(dir, n); fs.writeFileSync(p, '{}'); if (ageMs) { const t = new Date(Date.now() - ageMs); fs.utimesSync(p, t, t); } };
-  put('history.json.' + dead + '.1.tmp');                 // dead writer: removed
-  put('collections.json.' + dead + '.7.tmp');             // dead writer: removed
-  put('workspace.json.' + process.pid + '.99.tmp', 3600e3); // live id, an hour old (an id reused after a crash): removed
-  put('environments.json.' + process.pid + '.98.tmp');    // live writer, just now: kept
-  put('environments.json.' + process.pid + '.97.tmp', -3600e3); // dated an hour ahead: removed
-  put('notes.json.' + dead + '.1.tmp');                   // not one of our documents: kept
-  put('history.json.tmp');                                // not our naming: kept
-  put('history.json');                                    // the document: kept
+  put('history.json.' + dead + '.1.tmp', 120e3);          // two minutes old: removed
+  put('collections.json.' + process.pid + '.7.tmp', 3600e3); // an hour old, whatever the id: removed
+  put('environments.json.' + dead + '.97.tmp', -3600e3);  // dated an hour ahead: removed
+  put('workspace.json.' + dead + '.98.tmp');              // just now, even of an exited process: kept (it may belong to a writer on another system)
+  put('environments.json.' + process.pid + '.99.tmp', 30e3); // half a minute: kept
+  put('notes.json.' + dead + '.1.tmp', 3600e3);           // not one of our documents: kept
+  put('history.json.tmp', 3600e3);                        // not our naming: kept
+  put('history.json', 3600e3);                            // the document: kept
   fs.mkdirSync(path.join(dir, 'history.json.' + dead + '.2.tmp')); // a directory: kept
   const s = createStore(dir);
   const removed = (await s.sweepTemp()).sort();
   const left = fs.readdirSync(dir).sort();
-  assert.deepStrictEqual(left, ['environments.json.' + process.pid + '.98.tmp', 'history.json', 'history.json.' + dead + '.2.tmp', 'history.json.tmp', 'notes.json.' + dead + '.1.tmp'].sort());
+  assert.deepStrictEqual(left, ['environments.json.' + process.pid + '.99.tmp', 'history.json', 'history.json.' + dead + '.2.tmp', 'history.json.tmp', 'notes.json.' + dead + '.1.tmp', 'workspace.json.' + dead + '.98.tmp'].sort());
   assert.ok(removed.every((n) => !left.includes(n)), removed.join(' '));
   assert.deepStrictEqual(await createStore(path.join(dir, 'missing')).sweepTemp(), []);
 });
@@ -319,7 +332,80 @@ test('sweepTemp removes temporary files of dead writers and old ones, nothing el
 test('createStore sweeps leftover temporary files by itself (issue 82)', async () => {
   const dir = tmp(), leftover = path.join(dir, 'history.json.' + deadPid() + '.1.tmp');
   fs.writeFileSync(leftover, '{}');
+  const old = new Date(Date.now() - 3600e3);
+  fs.utimesSync(leftover, old, old);
   createStore(dir);
   for (let i = 0; i < 50 && fs.existsSync(leftover); i++) await new Promise((r) => setTimeout(r, 20));
   assert.ok(!fs.existsSync(leftover));
+});
+
+test('several processes saving while stale locks keep appearing: no save is lost, none fails (issue 82)', async () => {
+  const { spawn } = require('node:child_process');
+  const WORKERS = 6, PER = 25; // a quick regression check: the race is rare, see the next test for the exact case
+  const dir = tmp(), lock = path.join(dir, 'history.json.lock'), dead = deadPid();
+  const storePath = path.join(__dirname, '..', 'lib', 'store.js');
+  // Each worker appends its own entries with conditional saves, retrying on CONFLICT. When two writers are ever inside
+  // the lock at once, both pass the revision check and one append is lost: fewer entries on disk than saves reported.
+  const worker = `
+    const fs = require('node:fs');
+    const { createStore } = require(process.argv[1]);
+    const [dir, id, n] = process.argv.slice(2);
+    const s = createStore(dir);
+    (async () => {
+      let ok = 0, failed = 0;
+      for (let i = 0; i < Number(n); i++) {
+        for (;;) {
+          const { data, rev } = await s.readWithRev('history');
+          try { await s.write('history', { entries: ((data && data.entries) || []).concat([id + '-' + i]) }, { expectedRev: rev }); ok++; break; }
+          catch (e) { if (e.code === 'CONFLICT') continue; failed++; process.stderr.write(e.message + '\\n'); break; }
+        }
+      }
+      process.stdout.write(JSON.stringify({ ok, failed }));
+    })();`;
+  const run = (id) => new Promise((resolve) => {
+    const p = spawn(process.execPath, ['-e', worker, storePath, dir, id, String(PER)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
+    p.on('close', () => resolve({ out, err }));
+  });
+  let crashing = true, made = 0;
+  const crasher = (async () => { // leaves locks the way a killed writer would: its owner has exited
+    while (crashing) {
+      try { const fd = fs.openSync(lock, 'wx'); fs.writeSync(fd, owner(dead)); fs.closeSync(fd); made++; } catch { /* held */ }
+      await new Promise((r) => setTimeout(r, Math.random() * 3));
+    }
+  })();
+  const results = await Promise.all(Array.from({ length: WORKERS }, (_, i) => run('w' + i)));
+  crashing = false; await crasher;
+  const counts = results.map((r) => { assert.strictEqual(r.err, '', r.err); return JSON.parse(r.out); });
+  const ok = counts.reduce((a, c) => a + c.ok, 0);
+  assert.strictEqual(counts.reduce((a, c) => a + c.failed, 0), 0);
+  assert.strictEqual(ok, WORKERS * PER);
+  assert.ok(made > 10, 'the crasher left only ' + made + ' locks');
+  const entries = JSON.parse(fs.readFileSync(path.join(dir, 'history.json'), 'utf8')).entries;
+  assert.strictEqual(entries.length, ok, 'saves lost: ' + (ok - entries.length));
+});
+
+test('a waiter that judged a lock stale leaves alone the lock another writer took meanwhile (issue 82)', async () => {
+  // The race of two waiters: B judges a dead writer's lock stale; before B removes it, A removes it and takes the lock
+  // itself. B must then leave A's lock alone, or two writers are inside at once and a conditional save is lost.
+  const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
+  fs.writeFileSync(lock, owner(deadPid()));
+  const realOpen = fs.promises.open;
+  let swapped = false, aStillThere = null;
+  fs.promises.open = async function (p, ...rest) {
+    if (!swapped && String(p).endsWith('.lock.break')) { // B has judged the dead writer's lock stale: now "A" takes over
+      swapped = true;
+      fs.unlinkSync(lock);
+      fs.writeFileSync(lock, owner(process.pid)); // A, alive, inside the lock
+      setTimeout(() => { aStillThere = fs.existsSync(lock); if (aStillThere) fs.unlinkSync(lock); }, 300); // A finishes
+    }
+    return realOpen.call(this, p, ...rest);
+  };
+  try {
+    const ms = await timedSave(s);
+    assert.ok(swapped, 'the break lock was never taken');
+    assert.strictEqual(aStillThere, true, "B removed A's lock");
+    assert.ok(ms >= 250, 'B did not wait for A: ' + ms + ' ms');
+  } finally { fs.promises.open = realOpen; }
 });
