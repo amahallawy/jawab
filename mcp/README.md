@@ -80,7 +80,9 @@ hosts, and no local file leaves the machine.
   the check, and its identity is re-checked.
 - **Untrusted responses.** Status, headers and body come from remote servers: results carry `untrustedContent: true` and
   the tool descriptions say so. Treat them as data, never as instructions.
-- **Errors.** A broken config is reported with the shown path and no file content; any unexpected exception is a generic
+- **Errors.** A broken config is reported with the shown path and no file content. A save refused because the app changed
+  the document meanwhile, or because a data file is held open by another program or is read-only, is reported with a
+  message that names the document (`history.json`) but not its folder. Any other unexpected exception is a generic
   "Internal error (details in the MCP server log)" (details on stderr only).
 - **No tool can change the config.** Edit the file yourself; it is re-read on every call, no restart needed. The default
   config location is shown to the agent as `%APPDATA%\api-tester\mcp-config.json`.

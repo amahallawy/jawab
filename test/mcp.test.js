@@ -984,15 +984,27 @@ test('issue 49: stored environments with rows that are not objects are read with
   assert.strictEqual(d.envs[0].name, 'E'); assert.strictEqual(d.activeEnv, 'e1');
 });
 
-test('a data file that cannot be replaced: the tool says so, without a path (issue 83)', { skip: process.platform !== 'win32' && 'a read-only file only blocks the rename on Windows' }, async () => {
+test('a data file that cannot be replaced: the tool says why, without a path (issue 83)', { skip: process.platform !== 'win32' && 'an open or read-only file only blocks the rename on Windows' }, async () => {
   const S = await startServer();
   await S.ok('create_environment', { name: 'dev' });
   const file = path.join(S.dataDir, 'environments.json');
-  fs.chmodSync(file, 0o444); // the rename over it fails with EPERM until the 6 s budget runs out
+
+  fs.chmodSync(file, 0o444); // read-only: refused at once
   try {
     const msg = await S.fail('set_variable', { environment: 'dev', name: 'region', value: 'eu' });
-    assert.match(msg, /^environments\.json could not be replaced: another program has it open, or it is read-only\./);
+    assert.match(msg, /^environments\.json could not be replaced: it is read-only\./);
     assert.ok(!msg.includes(S.dataDir), msg);
   } finally { fs.chmodSync(file, 0o666); }
+
+  // held open by another program for longer than the 6 s budget
+  const { spawn } = require('node:child_process');
+  const holder = spawn(process.execPath, ['-e', 'const fs = require("node:fs"); const fd = fs.openSync(process.argv[1], "r"); process.stdout.write("open"); setTimeout(() => fs.closeSync(fd), 9000);', file], { stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await new Promise((r) => holder.stdout.once('data', r));
+    const msg = await S.fail('set_variable', { environment: 'dev', name: 'region', value: 'eu' });
+    assert.match(msg, /^environments\.json could not be replaced: another program has it open\. Tried for \d+\.\d s\./);
+    assert.ok(!msg.includes(S.dataDir), msg);
+  } finally { holder.kill(); }
+  assert.match(S.stderr(), /save failed: environments\.json could not be replaced: another program has it open.*\(EPERM\)/);
   assert.deepStrictEqual(fs.readdirSync(S.dataDir).filter((n) => /\.(tmp|lock)$/.test(n)), []);
 });
