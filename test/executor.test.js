@@ -208,3 +208,81 @@ test('timeout values: fractions and numeric strings time out; huge, infinite and
     assert.strictEqual(r.ok, true, String(t) + ': ' + (r.error || ''));
   }
 });
+
+/* Issue 43: headers the network layer cannot send as written are refused before sending, with a message that names the header. */
+const post = (headers, body) => spec({ method: 'POST', url: base + '/echo', headers, body: body || { mode: 'raw', raw: 'hello' } });
+const refused = async (headers, body) => {
+  const r = await executeRequest(post(headers, body));
+  assert.deepStrictEqual([r.ok, r.code, r.sent], [false, 'BAD_REQUEST', undefined], JSON.stringify(r));
+  assert.match(r.error, /No request was made\./);
+  return r.error;
+};
+
+test('issue 43: a Host header that differs from the URL is refused, naming the host that would be sent; the same host passes', async () => {
+  const urlHost = new URL(base).host;
+  const m = await refused([['Host', 'other.test']]);
+  assert.match(m, /^The Host header cannot be set/); assert.ok(m.includes('"' + urlHost + '"'), m);
+  assert.ok(!m.includes('other.test'), 'the value is not shown: ' + m);
+  for (const same of [urlHost, ' ' + urlHost.toUpperCase() + ' ']) {
+    const r = await executeRequest(post([['hOsT', same]]));
+    assert.strictEqual(r.ok, true, JSON.stringify(r)); assert.strictEqual(JSON.parse(r.body).headers.host, urlHost);
+  }
+});
+
+test('issue 43: Keep-Alive, Expect, Upgrade and Transfer-Encoding are refused by name, and nothing is marked as sent', async () => {
+  for (const [k, v] of [['Keep-Alive', 'timeout=5'], ['Expect', '100-continue'], ['Upgrade', 'websocket'], ['Transfer-Encoding', 'chunked'], ['keep-alive', ''], ['TRANSFER-ENCODING', 'identity']]) {
+    const m = await refused([['X-Ok', '1'], [k, v]]);
+    assert.ok(m.startsWith('The ' + k + ' header cannot be set'), m);
+    assert.ok(!/fetch failed|invalid/i.test(m), m);
+  }
+});
+
+test('issue 43: Connection passes as close or keep-alive, and is refused with any other value', async () => {
+  for (const v of ['close', 'Keep-Alive', ' keep-alive ']) {
+    const r = await executeRequest(post([['Connection', v]]));
+    assert.strictEqual(r.ok, true, v + ': ' + JSON.stringify(r)); assert.strictEqual(JSON.parse(r.body).headers.connection, v.trim().toLowerCase());
+  }
+  for (const v of ['upgrade', 'close, x', '']) assert.match(await refused([['Connection', v]]), /^The Connection header can only be "close" or "keep-alive"/);
+});
+
+test('issue 43: a Content-Length that does not match the body is refused with both numbers; a matching one is sent', async () => {
+  assert.match(await refused([['Content-Length', '3']]), /^The Content-Length header says 3, but the body is 5 bytes/);
+  assert.match(await refused([['Content-Length', '9']]), /says 9, but the body is 5 bytes/);
+  assert.match(await refused([['Content-Length', '1']], { mode: 'raw', raw: 'م' }), /says 1, but the body is 2 bytes/); // bytes, not characters
+  assert.match(await refused([['Content-Length', '5'], ['content-length', '6']]), /says 6, but the body is 5 bytes/);
+  assert.match(await refused([['Content-Length', 'abc']]), /^The Content-Length header is not a whole number/);
+  assert.match(await refused([['Content-Length', '']]), /is not a whole number/);
+  assert.match(await refused([['Content-Length', '7']], { mode: 'urlencoded', fields: [{ key: 'a', value: 'م' }] }), /says 7, but the body is 8 bytes/);
+  assert.match(await refused([['Content-Length', '5']], { mode: 'formdata', fields: [{ key: 'a', value: 'b' }] }), /^The Content-Length header cannot be set for a multipart body/);
+  for (const [v, body, len] of [['5', undefined, '5'], [' 05 ', undefined, '5'], ['2', { mode: 'raw', raw: 'م' }, '2'], ['8', { mode: 'urlencoded', fields: [{ key: 'a', value: 'م' }] }, '8']]) {
+    const r = await executeRequest(post([['Content-Length', v]], body));
+    assert.strictEqual(r.ok, true, v + ': ' + JSON.stringify(r)); assert.strictEqual(JSON.parse(r.body).headers['content-length'], len);
+  }
+});
+
+test('issue 43: a Content-Length on a request without a body is left to the network layer, as before', async () => {
+  for (const s of [spec({ url: base + '/echo', headers: [['Content-Length', '5']] }), spec({ url: base + '/echo', headers: [['Content-Length', '5']], body: { mode: 'raw', raw: 'hello' } }), post([['Content-Length', '5']], { mode: 'none' })]) {
+    const r = await executeRequest(s);
+    assert.strictEqual(r.ok, true, JSON.stringify(r)); assert.strictEqual(JSON.parse(r.body).body, '');
+  }
+});
+
+test('issue 43: the message for a header that cannot be sent says what is wrong, and never shows the value', async () => {
+  const high = await refused([['X-A', 'secret-م']]);
+  assert.match(high, /^Invalid header "X-A": the value has a character that a header cannot carry/); assert.match(high, /U\+0645/);
+  assert.ok(!/secret|control|line break/.test(high), high);
+  const emoji = await refused([['X-A', 'a😀']]);
+  assert.match(emoji, /U\+1F600/);
+  const brk = await refused([['X-Foo', 'visible\r\nX-Injected: yes']]);
+  assert.match(brk, /^Invalid header "X-Foo": the value has a line break or another control character/); assert.ok(!/visible|Injected/.test(brk), brk);
+  const name = await refused([['Bad Name', 'x']]);
+  assert.match(name, /^Invalid header "Bad\?Name": the name has a character that is not allowed in a header name/);
+  assert.match(await refused([['', 'x']]), /^Invalid header "": the name is empty/);
+  const latin = await executeRequest(post([['X-A', 'café']])); // Latin-1 is sent, as before
+  assert.strictEqual(latin.ok, true); assert.strictEqual(JSON.parse(latin.body).headers['x-a'], 'café');
+});
+
+test('issue 43: a redirect that switches to GET still goes through when the request carried a matching Content-Length', async () => {
+  const r = await executeRequest(spec({ method: 'POST', url: base + '/redirect', headers: [['Content-Length', '5']], body: { mode: 'raw', raw: 'hello' } }));
+  assert.strictEqual(r.ok, true, JSON.stringify(r)); assert.strictEqual(JSON.parse(r.body).method, 'GET');
+});
