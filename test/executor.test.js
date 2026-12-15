@@ -441,7 +441,10 @@ test('issue 46: liftUrlCredentials decodes them and keeps the rest of the URL as
   assert.deepStrictEqual(authOf(m), ['basic', 'u', '100%']);
   m = lift({ url: 'http://{{u}}:{{p}}@h.test/' }, { u: 'bob', p: 's3cret' });
   assert.strictEqual(m.url, 'http://h.test/'); assert.deepStrictEqual(authOf(m), ['basic', 'bob', 's3cret']);
-  for (const url of ['http://h.test/a@b', 'http://h.test/?q=a:b@c', 'http://@h.test/', 'http://h.test/#u:p@x', '']) {
+  for (const url of ['http://h.test/a@b', 'http://h.test/?q=a:b@c', 'http://@h.test/', 'http://h.test/#u:p@x', '',
+    // review of PR 79: without a host after the "@" the URL is not valid, and taking the credentials out would make it a request to evil.test
+    'http://u:p@/evil.test/x', 'http://x@/evil.test/api', 'https://u:p@', 'http://u:p@?q=1', 'http://u:p@#f', 'http://u:p@\\evil.test/',
+    'http://u:p@h.test:99999/', 'http://\n@h.test/']) { // not a URL at all / credentials the parser does not see: left for the refusal
     const before = R46.resolveModel(R46.normalizeRequest({ url }), {});
     assert.strictEqual(R46.liftUrlCredentials(before), before, url + ' has no credentials: the model comes back untouched');
   }
@@ -485,4 +488,23 @@ test('issue 46: a redirect to an address with credentials is refused without rep
   assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'BAD_REDIRECT'); assert.strictEqual(r.sent, true);
   assert.ok(!r.error.includes('hunter2'), r.error);
   assert.match(r.error, /user name or password/);
+});
+
+test('issue 46 (review): whatever liftUrlCredentials changes still goes to the host the URL named', () => {
+  const parts = ['u', 'p', ':', '@', '/', '\\', '?', '#', 'h.test', 'evil.test', '%40', '%2F', '[::1]', ':8080', '', ' ', '{{v}}'];
+  let seed = 46; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  let lifted = 0;
+  for (let i = 0; i < 20000; i++) {
+    let url = rnd(2) ? 'http://' : 'https://';
+    for (let k = rnd(7) + 1; k > 0; k--) url += parts[rnd(parts.length)];
+    const before = R46.resolveModel(R46.normalizeRequest({ url }), {});
+    const after = R46.liftUrlCredentials(before);
+    if (after === before) continue;
+    lifted++;
+    const a = new URL(before.url), b = new URL(after.url);
+    assert.strictEqual(b.host, a.host, url); assert.strictEqual(b.protocol, a.protocol, url);
+    assert.strictEqual(b.username + b.password, '', url);
+    assert.strictEqual(b.pathname + b.search + b.hash, a.pathname + a.search + a.hash, url);
+  }
+  assert.ok(lifted > 200, 'the generator does produce URLs with credentials (' + lifted + ')');
 });

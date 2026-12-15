@@ -383,6 +383,13 @@ test('issue 46: credentials in the URL move to the Auth tab', () => {
   assert.strictEqual(m.warnings.length, 1); assert.match(m.warnings[0], /URL/); assert.ok(!m.warnings[0].includes('hunter2'));
   m = parseCurl("curl -H 'Authorization: Bearer T' https://user:hunter2@x.test/");
   assert.strictEqual(m.url, 'https://x.test/'); assert.strictEqual(m.auth.type, 'bearer');
+  // a name alone stays in the URL (often a token: the MCP server masks it there); the app sends it as Basic auth all the same
+  for (const cmd of ['curl https://ghp_token123@x.test/a', 'curl https://user:@x.test/a']) {
+    m = parseCurl(cmd);
+    assert.strictEqual(m.url, cmd.slice(5)); assert.strictEqual(m.auth.type, 'none'); assert.deepStrictEqual(m.warnings, []);
+  }
+  m = parseCurl('curl http://u:p@/evil.test/x'); // no host after the @: left alone, never turned into a request to evil.test
+  assert.strictEqual(m.url, 'http://u:p@/evil.test/x'); assert.strictEqual(m.auth.type, 'none');
   m = parseCurl('curl https://x.test/a@b?c=d:e@f'); // an @ after the host is not credentials
   assert.strictEqual(m.url, 'https://x.test/a@b?c=d:e@f'); assert.strictEqual(m.auth.type, 'none');
   const out = toCurl(resolveModel(normalizeRequest(parseCurl('curl https://user:hunter2@x.test/a')), {}));
