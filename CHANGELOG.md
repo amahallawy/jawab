@@ -27,6 +27,21 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Leftovers of a writer that was killed mid-save no longer make saves
+  fail.** This applies to the desktop app, the VS Code extension and the
+  MCP server, which share the data folder. (#82)
+  - A lock left by a process that has exited is removed at once. Before,
+    the next save waited 5 seconds and failed.
+  - A save waits until any other lock turns stale (10 seconds) before it
+    gives up, so a stale lock no longer costs a failed save.
+  - A lock that is a folder, or whose date is in the future, no longer
+    blocks saves until it is removed by hand. An empty folder is removed;
+    a folder with files in it is renamed to `<name>.json.lock.stale-<time>`
+    with its files kept.
+  - Temporary `*.tmp` files of a writer that has exited, or older than 10
+    minutes, are removed when the app, the extension or the MCP server
+    starts.
+
 - **Four more inputs no longer take seconds to minutes.** Each took time
   growing with the square of its size; now each takes well under a tenth
   of a second at the sizes measured in the issue. Results for ordinary input are

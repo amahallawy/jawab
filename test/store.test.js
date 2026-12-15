@@ -232,3 +232,94 @@ test('issue 49: two stores in one process never write through the same temporary
   assert.strictEqual(tmps.length, 6);
   assert.strictEqual(new Set(tmps).size, 6, tmps.join(' '));
 });
+
+/* ---- leftovers of a killed writer (issue 82) ---- */
+
+/** The id of a process that has exited. */
+function deadPid() { return require('node:child_process').spawnSync(process.execPath, ['-e', '']).pid; }
+/** Run a conditional save of history and resolve the time it took; fails the test when the save fails. */
+async function timedSave(s) {
+  const { rev } = await s.readWithRev('history');
+  const t0 = Date.now();
+  await s.write('history', { entries: [{ id: 'saved' }] }, { expectedRev: rev });
+  return Date.now() - t0;
+}
+
+test('a lock left by a process that has exited is broken at once (issue 82)', async () => {
+  const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
+  fs.writeFileSync(lock, String(deadPid())); // just created: by age alone it would hold for 10 s
+  const ms = await timedSave(s);
+  assert.ok(ms < 1000, 'took ' + ms + ' ms');
+  assert.ok(!fs.existsSync(lock));
+  assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'saved' }] });
+});
+
+test('a lock without an owner that turns stale while a save waits does not fail the save (issue 82)', async () => {
+  const dir = tmp(), s = createStore(dir, { lockStaleMs: 600 }), lock = path.join(dir, 'history.json.lock');
+  fs.writeFileSync(lock, ''); // an older version's lock, or a writer killed before it wrote its id; never released
+  const ms = await timedSave(s);
+  assert.ok(ms >= 500 && ms < 3000, 'took ' + ms + ' ms');
+  assert.ok(!fs.existsSync(lock));
+});
+
+test('a lock that a live owner releases is waited for, not broken (issue 82)', async () => {
+  const dir = tmp(), s = createStore(dir, { lockStaleMs: 5000 }), lock = path.join(dir, 'history.json.lock');
+  fs.writeFileSync(lock, String(process.pid));
+  setTimeout(() => fs.unlinkSync(lock), 300);
+  const ms = await timedSave(s);
+  assert.ok(ms >= 250, 'waited ' + ms + ' ms');
+});
+
+test('a lock that is a directory does not block saves; its content is kept (issue 82)', async () => {
+  const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
+  fs.mkdirSync(lock);
+  let ms = await timedSave(s);
+  assert.ok(ms < 1000, 'empty directory: took ' + ms + ' ms');
+  assert.ok(!fs.existsSync(lock));
+
+  fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'keep.txt'), 'mine');
+  ms = await timedSave(s);
+  assert.ok(ms < 1000, 'directory with a file: took ' + ms + ' ms');
+  assert.ok(!fs.existsSync(lock));
+  const aside = fs.readdirSync(dir).filter((n) => n.startsWith('history.json.lock.stale-'));
+  assert.strictEqual(aside.length, 1, fs.readdirSync(dir).join(' '));
+  assert.strictEqual(fs.readFileSync(path.join(dir, aside[0], 'keep.txt'), 'utf8'), 'mine');
+});
+
+test('a lock dated in the future turns stale after a bounded time (issue 82)', async () => {
+  const dir = tmp(), s = createStore(dir, { lockStaleMs: 600 }), lock = path.join(dir, 'history.json.lock');
+  fs.writeFileSync(lock, '');
+  const later = new Date(Date.now() + 3600e3);
+  fs.utimesSync(lock, later, later);
+  const ms = await timedSave(s);
+  assert.ok(ms < 3000, 'took ' + ms + ' ms');
+  assert.ok(!fs.existsSync(lock));
+});
+
+test('sweepTemp removes temporary files of dead writers and old ones, nothing else (issue 82)', async () => {
+  const dir = tmp(), dead = deadPid();
+  const put = (n, ageMs) => { const p = path.join(dir, n); fs.writeFileSync(p, '{}'); if (ageMs) { const t = new Date(Date.now() - ageMs); fs.utimesSync(p, t, t); } };
+  put('history.json.' + dead + '.1.tmp');                 // dead writer: removed
+  put('collections.json.' + dead + '.7.tmp');             // dead writer: removed
+  put('workspace.json.' + process.pid + '.99.tmp', 3600e3); // live id, an hour old (an id reused after a crash): removed
+  put('environments.json.' + process.pid + '.98.tmp');    // live writer, just now: kept
+  put('environments.json.' + process.pid + '.97.tmp', -3600e3); // dated an hour ahead: removed
+  put('notes.json.' + dead + '.1.tmp');                   // not one of our documents: kept
+  put('history.json.tmp');                                // not our naming: kept
+  put('history.json');                                    // the document: kept
+  fs.mkdirSync(path.join(dir, 'history.json.' + dead + '.2.tmp')); // a directory: kept
+  const s = createStore(dir);
+  const removed = (await s.sweepTemp()).sort();
+  const left = fs.readdirSync(dir).sort();
+  assert.deepStrictEqual(left, ['environments.json.' + process.pid + '.98.tmp', 'history.json', 'history.json.' + dead + '.2.tmp', 'history.json.tmp', 'notes.json.' + dead + '.1.tmp'].sort());
+  assert.ok(removed.every((n) => !left.includes(n)), removed.join(' '));
+  assert.deepStrictEqual(await createStore(path.join(dir, 'missing')).sweepTemp(), []);
+});
+
+test('createStore sweeps leftover temporary files by itself (issue 82)', async () => {
+  const dir = tmp(), leftover = path.join(dir, 'history.json.' + deadPid() + '.1.tmp');
+  fs.writeFileSync(leftover, '{}');
+  createStore(dir);
+  for (let i = 0; i < 50 && fs.existsSync(leftover); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(!fs.existsSync(leftover));
+});
