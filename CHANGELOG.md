@@ -6,6 +6,22 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Requests now say `User-Agent: Jawab/<version>` instead of `node`.** A
+  `User-Agent` row of your own in the Headers tab replaces it, also an
+  empty one. This applies to the desktop app, the VS Code extension and
+  the MCP server. A server that treats clients differently by
+  `User-Agent` may answer differently than before. (#45)
+- **The Headers tab lists what every request carries.** Under "Sent with
+  every request" it shows `User-Agent`, `Accept: */*`,
+  `Accept-Language: *`, `Accept-Encoding: gzip, deflate` and
+  `Sec-Fetch-Mode: cors`. They were always sent but shown nowhere. A row
+  of your own replaces any of them except `Sec-Fetch-Mode`, which the
+  network layer always sets. "Copy as cURL" still exports only the
+  headers of the request itself, so cURL sends its own `User-Agent` and
+  `Accept`. (#45)
+
 ### Fixed
 
 - **Text in Latin-1 or Windows-1252 is shown as text, not as base64.** A
