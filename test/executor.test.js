@@ -249,7 +249,6 @@ test('issue 43: a Content-Length that does not match the body is refused with bo
   assert.match(await refused([['Content-Length', '3']]), /^The Content-Length header says 3, but the body is 5 bytes/);
   assert.match(await refused([['Content-Length', '9']]), /says 9, but the body is 5 bytes/);
   assert.match(await refused([['Content-Length', '1']], { mode: 'raw', raw: 'م' }), /says 1, but the body is 2 bytes/); // bytes, not characters
-  assert.match(await refused([['Content-Length', '5'], ['content-length', '6']]), /says 6, but the body is 5 bytes/);
   assert.match(await refused([['Content-Length', 'abc']]), /^The Content-Length header is not a whole number/);
   assert.match(await refused([['Content-Length', '']]), /is not a whole number/);
   assert.match(await refused([['Content-Length', '7']], { mode: 'urlencoded', fields: [{ key: 'a', value: 'م' }] }), /says 7, but the body is 8 bytes/);
@@ -269,10 +268,12 @@ test('issue 43: a Content-Length on a request without a body is left to the netw
 
 test('issue 43: the message for a header that cannot be sent says what is wrong, and never shows the value', async () => {
   const high = await refused([['X-A', 'secret-م']]);
-  assert.match(high, /^Invalid header "X-A": the value has a character that a header cannot carry/); assert.match(high, /U\+0645/);
-  assert.ok(!/secret|control|line break/.test(high), high);
-  const emoji = await refused([['X-A', 'a😀']]);
-  assert.match(emoji, /U\+1F600/);
+  assert.match(high, /^Invalid header "X-A": the value has a character outside Latin-1/);
+  assert.ok(!/secret|control|line break|م|645/.test(high), 'not even which character: ' + high);
+  assert.match(await refused([['X-A', 'a😀']]), /outside Latin-1/);
+  for (const v of ['a\u0001b', 'a\u007f', '\u000b5']) assert.match(await refused([['X-A', v]]), /^Invalid header "X-A": the value has a line break or another control character/); // fetch fails on these after Headers took them
+  const tab = await executeRequest(post([['X-A', 'a\tb']]));
+  assert.strictEqual(tab.ok, true, JSON.stringify(tab));
   const brk = await refused([['X-Foo', 'visible\r\nX-Injected: yes']]);
   assert.match(brk, /^Invalid header "X-Foo": the value has a line break or another control character/); assert.ok(!/visible|Injected/.test(brk), brk);
   const name = await refused([['Bad Name', 'x']]);
@@ -285,4 +286,37 @@ test('issue 43: the message for a header that cannot be sent says what is wrong,
 test('issue 43: a redirect that switches to GET still goes through when the request carried a matching Content-Length', async () => {
   const r = await executeRequest(spec({ method: 'POST', url: base + '/redirect', headers: [['Content-Length', '5']], body: { mode: 'raw', raw: 'hello' } }));
   assert.strictEqual(r.ok, true, JSON.stringify(r)); assert.strictEqual(JSON.parse(r.body).method, 'GET');
+});
+
+test('issue 43: a Host that names the URL\'s host in another form passes; an empty one is refused', async () => {
+  const u = new URL(base);
+  const plain = await executeRequest(spec({ url: 'http://127.0.0.1:' + u.port + '/echo', headers: [['Host', '127.0.0.1:0' + u.port]] })); // same port, written differently
+  assert.strictEqual(plain.ok, true, JSON.stringify(plain));
+
+  const s80 = (h) => { try { return new URL('http://' + h).host; } catch { return null; } };
+  assert.strictEqual(s80('a.test:80'), 'a.test'); // the form the check relies on: a default port written out is the same host
+  for (const v of ['', 'other.test:' + u.port, u.hostname, u.host + '/x', 'user@' + u.host]) assert.match(await refused([['Host', v]]), /^The Host header cannot be set/, JSON.stringify(v));
+
+});
+
+test('issue 43: a redirect to another host is followed when the request carried a Host header for the first one', async () => {
+  const other = http.createServer((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ host: req.headers.host })); });
+  await new Promise((r) => other.listen(0, '127.0.0.1', r));
+  const hop = http.createServer((req, res) => { res.statusCode = 307; res.setHeader('location', 'http://127.0.0.1:' + other.address().port + '/'); res.end(); });
+  await new Promise((r) => hop.listen(0, '127.0.0.1', r));
+  try {
+    const first = '127.0.0.1:' + hop.address().port;
+    const r = await executeRequest(spec({ method: 'POST', url: 'http://' + first + '/', headers: [['Host', first], ['Content-Length', '5']], body: { mode: 'raw', raw: 'hello' } }));
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(JSON.parse(r.body).host, '127.0.0.1:' + other.address().port);
+  } finally { other.close(); hop.close(); }
+});
+
+test('issue 43: Connection or Content-Length set twice is refused; a Content-Length that is not a number is refused without a body too', async () => {
+  assert.match(await refused([['Connection', 'close'], ['connection', 'close']]), /^The Connection header is set more than once/);
+  assert.match(await refused([['Content-Length', '5'], ['Content-Length', '5']]), /^The Content-Length header is set more than once/);
+  const r = await executeRequest(spec({ url: base + '/echo', headers: [['Content-Length', 'abc']] }));
+  assert.deepStrictEqual([r.ok, r.code, r.sent], [false, 'BAD_REQUEST', undefined], JSON.stringify(r));
+  assert.match(r.error, /is not a whole number/);
+  assert.match(await refused([['Content-Length', '9'.repeat(26)]]), /says 99999999999999999999\.\.\., but the body is 5 bytes/);
 });
