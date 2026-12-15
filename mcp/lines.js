@@ -24,13 +24,31 @@ function idValue(text) {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+/** One leading member of the outermost object: "jsonrpc", "id" or "method" with a plain string or integer value. */
+const MEMBER = new RegExp('\\s*"(jsonrpc|id|method)"\\s*:\\s*' + ID_VALUE + '\\s*,', 'y');
+
+/** The first members of a JSON object, as long as they are "jsonrpc", "id" or "method": { name: raw value text }. */
+function leadingMembers(head) {
+  const text = String(head), out = {};
+  const open = /^\s*\{/.exec(text);
+  if (!open) return out;
+  MEMBER.lastIndex = open[0].length;
+  for (let m = MEMBER.exec(text); m && !(m[1] in out); m = MEMBER.exec(text)) out[m[1]] = m[2];
+  return out;
+}
+
 /**
- * The id of a JSON-RPC request line, read from its start: '{"jsonrpc":"2.0","id":7,...' (only "jsonrpc" and "method"
- * with a plain string may come before it, so the "id" is a key of the outermost object). Null otherwise.
+ * The id to answer a dropped line with, from its first and last bytes, or null: no answer. Only a message shown to be a
+ * request gets one: "method" among its first members. A response (with "result" or "error" instead) carries an id from
+ * the server's own numbering, so answering it would confuse the client; a notification has no id. The id is then among
+ * those first members (the Python SDK writes jsonrpc, id, method, params) or the last member of the line (the JavaScript
+ * SDK writes method, params, jsonrpc, id).
  */
-function requestIdAtStart(head) {
-  const m = new RegExp('^\\s*\\{(?:\\s*"(?:jsonrpc|method)"\\s*:\\s*"(?:[^"\\\\]|\\\\.)*"\\s*,)*\\s*"id"\\s*:\\s*' + ID_VALUE + '\\s*[,}]').exec(String(head));
-  return m ? idValue(m[1]) : null;
+function requestIdOf(head, tail) {
+  const m = leadingMembers(head);
+  if (m.method === undefined || m.method[0] !== '"') return null;
+  if (m.id !== undefined) return idValue(m.id);
+  return requestIdAtEnd(tail);
 }
 
 /**
@@ -49,8 +67,7 @@ function requestIdAtEnd(tail) {
 
 /**
  * A Transform that passes on complete lines of at most opts.limit bytes (default MAX_LINE_BYTES), each as one chunk
- * with its line break, and drops longer ones, calling opts.onOversized({ id, bytes }) for each (id: requestIdAtStart or
- * requestIdAtEnd of the line, or null). A last line without a line break is passed on (or dropped) at the end of the input.
+ * with its line break, and drops longer ones, calling opts.onOversized({ id, bytes }) for each (id: see requestIdOf). A last line without a line break is passed on (or dropped) at the end of the input.
  */
 function createLineLimit(opts) {
   const limit = (opts && opts.limit) || MAX_LINE_BYTES;
@@ -59,25 +76,29 @@ function createLineLimit(opts) {
   let dropping = false, dropped = 0, head = '', tail = Buffer.alloc(0); // a line over the limit: its size, first and last bytes
 
   function keepTail(buf) {
+    if (buf.length >= TAIL_BYTES) { tail = Buffer.from(buf.subarray(buf.length - TAIL_BYTES)); return; }
     tail = Buffer.concat([tail, buf]);
     if (tail.length > TAIL_BYTES) tail = tail.subarray(tail.length - TAIL_BYTES);
   }
   function add(buf) {
     if (dropping) { dropped += buf.length; keepTail(buf); return; }
     parts.push(buf); length += buf.length;
-    if (length > limit) { // over the limit: stop holding it
+    if (length > limit) { // over the limit: stop holding it; keep only its first and last bytes (no copy of the whole)
       dropping = true; dropped = length;
-      head = Buffer.concat(parts, length).subarray(0, HEAD_BYTES).toString('utf8');
+      const first = [];
+      for (let i = 0, n = 0; i < parts.length && n < HEAD_BYTES; i++) { first.push(parts[i].subarray(0, HEAD_BYTES - n)); n += first[first.length - 1].length; }
+      head = Buffer.concat(first).toString('utf8');
+      let from = parts.length;
+      for (let n = 0; from > 0 && n < TAIL_BYTES; ) n += parts[--from].length;
       tail = Buffer.alloc(0);
-      for (const p of parts) keepTail(p);
+      for (let i = from; i < parts.length; i++) keepTail(parts[i]);
       parts = []; length = 0;
     }
   }
   /** At a line break (withBreak) or the end of the input. */
   function endLine(push, withBreak) {
     if (dropping) {
-      const atStart = requestIdAtStart(head);
-      onOversized({ id: atStart !== null ? atStart : requestIdAtEnd(tail.toString('utf8')), bytes: dropped - (withBreak ? 1 : 0) }); // the message, not its line break
+      onOversized({ id: requestIdOf(head, tail.toString('utf8')), bytes: dropped - (withBreak ? 1 : 0) }); // the message, not its line break
       dropping = false; dropped = 0; head = ''; tail = Buffer.alloc(0);
     } else if (push) push(Buffer.concat(parts, length));
     parts = []; length = 0;
@@ -102,4 +123,4 @@ function createLineLimit(opts) {
   });
 }
 
-module.exports = { createLineLimit, requestIdAtStart, requestIdAtEnd, MAX_LINE_BYTES };
+module.exports = { createLineLimit, requestIdOf, requestIdAtEnd, MAX_LINE_BYTES };

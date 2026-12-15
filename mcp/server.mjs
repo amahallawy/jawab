@@ -199,11 +199,12 @@ log(`config:   ${configPath}`);
 const input = process.stdin.pipe(createLineLimit({
   onOversized: ({ id, bytes }) => {
     const mb = (bytes / 1048576).toFixed(1);
-    log(`refused a message of ${mb} MB (the limit is 10 MB)${id === null ? '; it had no request id, so no answer was sent' : ''}`);
+    log(`refused a message of ${mb} MB (the limit is 10 MB)${id === null ? '; it is not a request with an id, so no answer was sent' : ''}`);
     if (id === null) return;
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32600, message: `Request too large: ${mb} MB; the MCP server accepts at most 10 MB per message. Nothing was done.` } }) + '\n');
   },
 }));
+process.stdin.on('error', (e) => input.destroy(e)); // pipe() does not pass errors on: the transport listens on input
 const transport = new StdioServerTransport(input, process.stdout);
 await server.connect(transport);
 log('ready');

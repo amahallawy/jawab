@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createLineLimit, requestIdAtStart, requestIdAtEnd, MAX_LINE_BYTES } = require('../mcp/lines');
+const { createLineLimit, requestIdOf, requestIdAtEnd, MAX_LINE_BYTES } = require('../mcp/lines');
 
 /* One input line above the limit no longer ends the MCP server (issue 86). */
 
@@ -37,8 +37,16 @@ test('lines up to the limit pass unchanged, one complete line at a time, whateve
     for (let i = 0; i < whole.length; i += size) chunks.push(whole.slice(i, i + size));
     const r = await run(chunks, 64);
     assert.strictEqual(r.text, whole, 'chunk size ' + size);
+    assert.strictEqual(r.pushes, 4, 'one complete line per chunk passed on, chunk size ' + size);
     assert.deepStrictEqual(r.refused, []);
   }
+});
+
+test('the limit counts the line break: limit - 1 bytes and a line break pass, limit bytes and a line break do not (issue 86)', async () => {
+  const ok = 'a'.repeat(99), over = 'b'.repeat(100);
+  const r = await run([ok + '\n' + over + '\n'], 100);
+  assert.strictEqual(r.text, ok + '\n');
+  assert.deepStrictEqual(r.refused.map((x) => x.bytes), [100]);
 });
 
 test('a line above the limit is dropped without being held, and reported with its id; the next line passes (issue 86)', async () => {
@@ -93,6 +101,8 @@ test('the MCP server refuses a call above 10 MB with an error and answers the ne
     send({ jsonrpc: '2.0', method: 'notifications/initialized' });
     // the order an SDK client writes: method, params, jsonrpc, id
     server.stdin.write(JSON.stringify({ method: 'tools/call', params: { name: 'import_collection', arguments: { json: 'x'.repeat(11 * 1024 * 1024) } }, jsonrpc: '2.0', id: 2 }) + '\n');
+    // an oversized response (as an SDK client writes one: result first, id last) is dropped without an answer
+    server.stdin.write(JSON.stringify({ result: { x: 'r'.repeat(11 * 1024 * 1024) }, jsonrpc: '2.0', id: 9 }) + '\n');
     send({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
     const refused = await waitFor(2);
     assert.ok(refused && refused.error, 'the oversized call gets an error: ' + JSON.stringify(refused));
@@ -101,16 +111,25 @@ test('the MCP server refuses a call above 10 MB with an error and answers the ne
     const next = await waitFor(3);
     assert.ok(next && next.result && Array.isArray(next.result.tools) && next.result.tools.length > 10, 'the next call is answered');
     assert.strictEqual(exited, null, 'the server is still running');
+    assert.ok(!replies().some((m) => m.id === 9), 'the oversized response got no answer');
     assert.match(err, /refused a message of 11\.0 MB/);
   } finally { server.kill(); }
 });
 
-test('requestIdAtStart reads the id written before the parameters, as the Python SDK does (issue 86)', () => {
-  assert.strictEqual(requestIdAtStart('{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"x":'), 9);
-  assert.strictEqual(requestIdAtStart(' { "id" : "q-1" , "method":'), 'q-1');
-  assert.strictEqual(requestIdAtStart('{"method":"tools/call","jsonrpc":"2.0","id":10,"params":'), 10);
-  assert.strictEqual(requestIdAtStart('{"method":"tools/call","params":{"id":5,'), null, 'an id inside params is not the request id');
-  assert.strictEqual(requestIdAtStart('{"jsonrpc":"2.0","method":"notifications/x","params":'), null);
+test('requestIdOf answers requests only, with the id at the start (Python SDK) or the end (JavaScript SDK) (issue 86)', () => {
+  const end = '...},"jsonrpc":"2.0","id":7}';
+  assert.strictEqual(requestIdOf('{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"x":', end), 9, 'id first');
+  assert.strictEqual(requestIdOf(' { "id" : "q-1" , "method":"tools/call", "params":', ''), 'q-1');
+  assert.strictEqual(requestIdOf('{"method":"tools/call","jsonrpc":"2.0","id":10,"params":', end), 10);
+  assert.strictEqual(requestIdOf('{"method":"tools/call","params":{"id":5,', end), 7, 'id last; an id inside params is not taken');
+  assert.strictEqual(requestIdOf('{"method":"tools/call","params":{"id":5,', '...,"x":{"id":5}}'), null);
+  assert.strictEqual(requestIdOf('{"jsonrpc":"2.0","method":"notifications/x","params":', '..."p":1}}'), null, 'a notification');
+  // responses carry an id from the server's own numbering: never answered
+  assert.strictEqual(requestIdOf('{"result":{"content":', '...},"jsonrpc":"2.0","id":1}'), null);
+  assert.strictEqual(requestIdOf('{"jsonrpc":"2.0","id":5,"result":{"x":', ''), null);
+  assert.strictEqual(requestIdOf('{"jsonrpc":"2.0","id":5,"error":{"code":', ''), null);
+  assert.strictEqual(requestIdOf('not json at all', '...,"id":5}'), null, 'not JSON-RPC');
+  assert.strictEqual(requestIdOf('{"method":5,"id":3,', ''), null, 'a method that is not a string');
 });
 
 test('an oversized line with its id first is reported with that id (issue 86)', async () => {
