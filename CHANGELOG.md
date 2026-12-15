@@ -27,6 +27,17 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **A URL with `user:password@` in front of the host can be sent.** The
+  app now sends the name and password as Basic auth, as curl does, and
+  leaves them out of the address. Before, Send failed, and the error
+  repeated the whole URL, password included, in the response pane and in
+  history. The Headers tab shows the resulting `Authorization` header,
+  and "Copy as cURL" exports it. An `Authorization` row of your own, or
+  an Auth tab setting that sends that header, is used instead. Importing
+  a cURL command with such a URL moves the name and password to the Auth
+  tab. A redirect to an address with a name or password in it is not
+  followed, and the message does not repeat them. The MCP server still
+  refuses these URLs when it sends or saves a request. (#46)
 - **Text in Latin-1 or Windows-1252 is shown as text, not as base64.** A
   response with a text type (`text/html`, `text/plain`, JSON, XML and the
   like) that names no charset and is not valid UTF-8, for example `café`

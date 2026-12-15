@@ -368,3 +368,24 @@ test('toCurl: a field name with half of a surrogate pair does not throw', () => 
   const back = parseCurl(toCurl(resolveModel(model, {})));
   assert.deepStrictEqual(back.body.urlencoded.map((r) => [r.key, r.value]), [['bad\ufffd', 'v']]); // as the app sends it
 });
+
+test('issue 46: credentials in the URL move to the Auth tab', () => {
+  let m = parseCurl('curl https://user:hunter2@x.test/a?b=1');
+  assert.strictEqual(m.url, 'https://x.test/a?b=1');
+  assert.deepStrictEqual(m.auth, { type: 'basic', username: 'user', password: 'hunter2' });
+  assert.deepStrictEqual(m.warnings, []);
+  m = parseCurl('curl user:p%40ss@x.test/a'); // no scheme, percent-encoded as curl reads it
+  assert.strictEqual(m.url, 'x.test/a');
+  assert.deepStrictEqual(m.auth, { type: 'basic', username: 'user', password: 'p@ss' });
+  m = parseCurl('curl -u real:one https://user:hunter2@x.test/'); // -u wins in curl
+  assert.strictEqual(m.url, 'https://x.test/');
+  assert.deepStrictEqual(m.auth, { type: 'basic', username: 'real', password: 'one' });
+  assert.strictEqual(m.warnings.length, 1); assert.match(m.warnings[0], /URL/); assert.ok(!m.warnings[0].includes('hunter2'));
+  m = parseCurl("curl -H 'Authorization: Bearer T' https://user:hunter2@x.test/");
+  assert.strictEqual(m.url, 'https://x.test/'); assert.strictEqual(m.auth.type, 'bearer');
+  m = parseCurl('curl https://x.test/a@b?c=d:e@f'); // an @ after the host is not credentials
+  assert.strictEqual(m.url, 'https://x.test/a@b?c=d:e@f'); assert.strictEqual(m.auth.type, 'none');
+  const out = toCurl(resolveModel(normalizeRequest(parseCurl('curl https://user:hunter2@x.test/a')), {}));
+  assert.ok(out.includes("'https://x.test/a'"), out);
+  assert.ok(out.includes('Authorization: Basic ' + Buffer.from('user:hunter2').toString('base64')), out);
+});

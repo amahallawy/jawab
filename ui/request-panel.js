@@ -63,7 +63,7 @@ var ReqUI = (function () {
   function refreshAutoHeaders() {
     if (!autoBox) return;
     clear(autoBox);
-    var resolved = resolveModel(App.req, App.vars());
+    var resolved = liftUrlCredentials(resolveModel(App.req, App.vars())); // as Send does: credentials in the URL show as their Basic header
     function rows(title, list, tip) {
       if (!list.length) return;
       autoBox.appendChild(h('div', { class: 'auto-title', text: title }));

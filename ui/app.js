@@ -13,7 +13,7 @@
     if (inflight) { window.api.cancelRequest(inflight); return; }
     var vars = App.vars();
     var unresolved = collectUnresolved(App.req, vars);
-    var resolved = resolveModel(App.req, vars);
+    var resolved = liftUrlCredentials(resolveModel(App.req, vars)); // user:password@ in the URL goes out as Basic auth
     if (!resolved.url) { toast('Enter a URL first', 'error'); document.getElementById('url-input').focus(); return; }
     var problem = bodyError(resolved); // e.g. GraphQL variables that are not valid JSON
     if (problem) { ReqUI.selectTab('Body'); GqlUI.refreshError(); toast(problem, 'error'); return; }
@@ -84,7 +84,7 @@
   }
 
   function onCopyCurl() {
-    var resolved = resolveModel(App.req, App.vars());
+    var resolved = liftUrlCredentials(resolveModel(App.req, App.vars()));
     if (!resolved.url) { toast('Enter a URL first', 'error'); return; }
     var problem = bodyError(resolved);
     if (problem) { toast(problem, 'error'); return; }
