@@ -173,3 +173,70 @@ test('F7 MCP marks (modifiedBy / modifiedAt / previousHost) survive sanitizeColl
   T.clearMcpMarks(a);
   assert.deepStrictEqual(Object.keys(a).sort(), ['id', 'name', 'request', 'type']);
 });
+
+/* ---------------------------------------------------------- issue 47: the nesting limit */
+// A collection with `n` folders nested inside each other (ids p1..pn with the prefix) and one request in the deepest.
+function chain(n, prefix = 'p') {
+  const col = { id: prefix + 'col', name: 'Chain ' + prefix, items: [] };
+  let cur = col;
+  for (let i = 1; i <= n; i++) { const f = { type: 'folder', id: prefix + i, name: 'F' + i, items: [] }; cur.items.push(f); cur = f; }
+  cur.items.push({ type: 'request', id: prefix + 'req', name: 'Bottom', request: req('GET', 'http://h/bottom') });
+  return col;
+}
+const folderLevels = (n) => (n.items || []).reduce((d, x) => Math.max(d, x.type === 'folder' ? 1 + folderLevels(x) : 0), 0);
+
+test('issue 47: a tree at exactly the limit survives load, export and import', () => {
+  assert.strictEqual(T.MAX_FOLDER_LEVELS, 39);
+  const c = [chain(T.MAX_FOLDER_LEVELS)];
+  const loaded = T.sanitizeCollections(JSON.parse(JSON.stringify(c)));
+  assert.deepStrictEqual(loaded, c, 'nothing is dropped when collections load');
+  const imp = T.importDoc(JSON.parse(JSON.stringify(T.exportDoc(loaded[0]))));
+  assert.strictEqual(imp.ok, true, imp.error);
+  assert.strictEqual(folderLevels(imp.collection), 39); assert.strictEqual(T.countRequests(imp.collection), 1);
+});
+
+test('issue 47: nothing can be put deeper than the limit', () => {
+  const c = [chain(39)];
+  const before = JSON.stringify(c);
+  const folder = () => ({ type: 'folder', id: T.newId('f'), name: 'One more', items: [] });
+  assert.strictEqual(T.tooDeep(c, 'p39', folder()), true);
+  assert.strictEqual(T.insertNode(c, 'p39', folder()), false, 'a 40th folder level is refused');
+  assert.strictEqual(T.insertNode(c, 'p38', { type: 'folder', id: 'x', name: 'X', items: [folder()] }), false, 'so is a folder that holds one, a level higher');
+  assert.strictEqual(JSON.stringify(c), before);
+  assert.strictEqual(T.tooDeep(c, 'p39', { type: 'request', id: 'r', name: 'R', request: req('GET', 'http://h/') }), false);
+  assert.strictEqual(T.insertNode(c, 'p39', { type: 'request', id: 'r', name: 'R', request: req('GET', 'http://h/') }), true, 'a request still fits in the deepest folder');
+  assert.strictEqual(T.insertNode(c, 'p38', folder()), true, 'and a folder one level higher');
+  assert.deepStrictEqual(T.sanitizeCollections(JSON.parse(JSON.stringify(c))), c);
+  assert.match(T.TOO_DEEP, /39/);
+});
+
+test('issue 47: a move that would nest too deeply is refused, so nothing disappears at the next load', () => {
+  // the steps of the issue: 25 nested folders, duplicate the top one, move the copy into the deepest
+  const c = [chain(25)];
+  const copy = T.duplicateNode(c, 'p1');
+  assert.strictEqual(T.countRequests(c[0]), 2);
+  const before = JSON.stringify(c);
+  assert.strictEqual(T.canMove(c, copy.id, 'p25'), false);
+  assert.strictEqual(T.tooDeep(c, 'p25', copy), true);
+  assert.strictEqual(T.moveNode(c, copy.id, 'p25'), false);
+  assert.strictEqual(JSON.stringify(c), before, 'a refused move changes nothing');
+  assert.strictEqual(T.countRequests(T.sanitizeCollections(JSON.parse(before))[0]), 2, 'both requests are still there after a load');
+  // the copy is 25 levels high: it fits under 14 levels (14 + 25 = 39) and not under 15
+  assert.strictEqual(T.canMove(c, copy.id, 'p15'), false);
+  assert.strictEqual(T.canMove(c, copy.id, 'p14'), true);
+  assert.strictEqual(T.moveNode(c, copy.id, 'p14'), true);
+  const after = T.sanitizeCollections(JSON.parse(JSON.stringify(c)));
+  assert.deepStrictEqual(after, c); assert.strictEqual(T.countRequests(after[0]), 2); assert.strictEqual(folderLevels(after[0]), 39);
+  const imp = T.importDoc(JSON.parse(JSON.stringify(T.exportDoc(c[0]))));
+  assert.strictEqual(imp.ok, true, imp.error);
+});
+
+test('issue 47: moves that do not go deeper stay possible, also inside a tree at the limit', () => {
+  const c = [chain(39), chain(3, 'q')];
+  assert.strictEqual(T.moveNode(c, 'preq', 'p10'), true, 'a request moves anywhere');
+  assert.strictEqual(T.moveNode(c, 'p39', 'p38', 0), true, 'reordering inside the same folder');
+  assert.strictEqual(T.moveNode(c, 'p30', 'p10'), true, 'moving up');
+  assert.strictEqual(T.moveNode(c, 'q1', 'qcol', 0), true);
+  assert.strictEqual(T.canMove(c, 'qcol', null), true, 'collections reorder at the top level whatever they hold');
+  assert.strictEqual(T.tooDeep(c, null, c[0]), false);
+});

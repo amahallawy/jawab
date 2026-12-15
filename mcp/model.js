@@ -122,11 +122,14 @@ function resolveParent(collections, ref, createFolders) {
   for (let k = parts.length - 1; k >= 1; k--) {
     const hits = nodesAtPath(collections, parts.slice(0, k).join('/')).filter(isContainer);
     if (hits.length === 1) {
-      let cur = hits[0];
+      // built as one chain and inserted in one step, so a path that would nest too deeply (issue 47) creates nothing
+      let top = null, cur = null;
       for (const name of parts.slice(k)) {
         const f = { type: 'folder', id: T.newId('f'), name: name.slice(0, 200), items: [] };
-        cur.items.push(f); cur = f;
+        if (cur) cur.items.push(f); else top = f;
+        cur = f;
       }
+      if (!T.insertNode(collections, hits[0].id, top)) throw new ToolError(T.tooDeep(collections, hits[0].id, top) ? `Cannot create folders for "${r}": ${T.TOO_DEEP}` : `Cannot create folders for "${r}"`);
       return cur;
     }
   }
