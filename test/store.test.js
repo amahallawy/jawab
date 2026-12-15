@@ -235,8 +235,13 @@ test('issue 49: two stores in one process never write through the same temporary
 
 /* ---- leftovers of a killed writer (issue 82) ---- */
 
-/** The id of a process that has exited. */
-function deadPid() { return require('node:child_process').spawnSync(process.execPath, ['-e', '']).pid; }
+/**
+ * A process id no process has: 2147483644 is never handed out by Windows (ids stay far lower) and is refused (ESRCH) on
+ * other systems. Not the id of a process that has just exited: Windows reuses such an id quickly, and on a busy CI runner
+ * a live process had it seconds later, so its locks were judged by age (10 s each) and the stress test below ran until
+ * the job's 15 minute limit.
+ */
+function deadPid() { return 2147483644; }
 /** Lock file content as a writer on this computer writes it, with fields overridden. */
 function owner(pid, over) { return JSON.stringify(Object.assign({ pid, platform: process.platform, host: os.hostname() }, over)); }
 /** Run a conditional save of history and resolve the time it took; fails the test when the save fails. */
@@ -339,7 +344,7 @@ test('createStore sweeps leftover temporary files by itself (issue 82)', async (
   assert.ok(!fs.existsSync(leftover));
 });
 
-test('several processes saving while stale locks keep appearing: no save is lost, none fails (issue 82)', async () => {
+test('several processes saving while stale locks keep appearing: no save is lost, none fails (issue 82)', { timeout: 120000 }, async () => {
   const { spawn } = require('node:child_process');
   const WORKERS = 6, PER = 25; // a quick regression check: the race is rare, see the next test for the exact case
   const dir = tmp(), lock = path.join(dir, 'history.json.lock'), dead = deadPid();
@@ -503,7 +508,7 @@ test('the rename budget is 6 s, and stays well below the stale-lock age (issue 8
   assert.ok(ms >= 550 && ms < 2000, 'took ' + ms + ' ms');
 });
 
-test('a save waits for another process to close the data file (Windows) (issue 83)', { skip: process.platform !== 'win32' && 'renaming over an open file only fails on Windows' }, async () => {
+test('a save waits for another process to close the data file (Windows) (issue 83)', { timeout: 30000, skip: process.platform !== 'win32' && 'renaming over an open file only fails on Windows' }, async () => {
   const dir = tmp(), s = createStore(dir), file = path.join(dir, 'history.json');
   await s.write('history', { entries: [] });
   const { spawn } = require('node:child_process');
