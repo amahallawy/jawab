@@ -431,7 +431,8 @@ test('the temporary-file age limit grows with the lock wait (issue 82)', async (
   const t = new Date(Date.now() - 120e3); fs.utimesSync(p, t, t); // two minutes old
   assert.deepStrictEqual(await createStore(dir, { lockStaleMs: 60e3 }).sweepTemp(), []); // a save may wait 90 s: keep 180 s
   assert.ok(fs.existsSync(p));
-  assert.deepStrictEqual(await createStore(dir).sweepTemp(), [path.basename(p)]);
+  await createStore(dir).sweepTemp(); // the default limit: removed (by this call or by the sweep createStore starts itself)
+  assert.ok(!fs.existsSync(p));
 });
 
 /* ---- a data file another program keeps open (issue 83) ---- */
