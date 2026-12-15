@@ -579,7 +579,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
         await checkSavedUploads(model, config, vars, null);
         node = { type: 'request', id: T.newId('r'), name: cleanName(a.name === undefined ? R.requestTitle(model) : a.name, 'request'), request: model };
         markMcp(node, null, vars);
-        if (!T.insertNode(cols, parent.id, node)) throw new ToolError('Could not insert the request there');
+        if (!T.insertNode(cols, parent.id, node)) throw new ToolError(T.tooDeep(cols, parent.id, node) ? T.TOO_DEEP : 'Could not insert the request there');
         created = true;
       }
       return { id: node.id, name: node.name, path: pathOf(cols, node.id), created };
@@ -600,7 +600,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
     return data.mutate('collections', (doc) => {
       const parent = resolveParent(doc.collections, a.parent, false);
       const f = { type: 'folder', id: T.newId('f'), name, items: [] };
-      if (!T.insertNode(doc.collections, parent.id, f)) throw new ToolError('Could not create the folder there');
+      if (!T.insertNode(doc.collections, parent.id, f)) throw new ToolError(T.tooDeep(doc.collections, parent.id, f) ? T.TOO_DEEP : 'Could not create the folder there');
       return { id: f.id, name, path: pathOf(doc.collections, f.id) };
     });
   }
@@ -625,6 +625,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
         let why = 'Collections cannot be moved into another collection or folder.';
         if (parentId === null) why = 'Only whole collections can be placed at the top level; give a parent collection/folder for this item.';
         else if (target.id === node.id || T.isDescendant(cols, node.id, target.id)) why = 'Cannot move an item into itself or one of its own descendants.';
+        else if (T.tooDeep(cols, parentId, node)) why = T.TOO_DEEP;
         throw new ToolError(why);
       }
       if (!T.moveNode(cols, node.id, parentId, a.index)) throw new ToolError('The move was not possible');
@@ -824,7 +825,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
         const parent = resolveParent(doc.collections, a.save.parent, a.save.createFolders === true);
         const node = { type: 'request', id: T.newId('r'), name: cleanName(a.save.name === undefined ? R.requestTitle(stored) : a.save.name, 'request'), request: clone(stored) };
         markMcp(node, null, vars);
-        T.insertNode(doc.collections, parent.id, node);
+        if (!T.insertNode(doc.collections, parent.id, node)) throw new ToolError(T.tooDeep(doc.collections, parent.id, node) ? T.TOO_DEEP : 'Could not insert the request there');
         return { id: node.id, name: node.name, path: pathOf(doc.collections, node.id) };
       });
     }

@@ -27,6 +27,16 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Folders can no longer be nested deeper than the app keeps.** A
+  collection holds up to 39 levels of folders; anything deeper was
+  dropped without a word the next time collections loaded, and an export
+  of such a collection could not be imported again. Moving a folder by
+  drag and drop had no such check, so a request moved too deep was gone
+  after a restart. A move, a new folder or a save that would go deeper
+  is now refused with a message, and nothing changes. The MCP server's
+  `move_item`, `create_folder`, `save_request` and `import_curl` refuse
+  the same way, and a folder path that would be too deep creates no
+  folders at all. (#47)
 - **A URL with `user:password@` in front of the host can be sent.** The
   app now sends the name and password as Basic auth, as curl does, and
   leaves them out of the address. Before, Send failed, and the error

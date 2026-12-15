@@ -950,3 +950,27 @@ test('issue 44: a secret echoed inside a body that is decoded as Windows-1252 or
     assert.ok(!/Geheim|sswÃ/.test(text), ct + ' leaked: ' + text);
   }
 });
+
+test('issue 47: the MCP server refuses to nest folders deeper than the app keeps', async () => {
+  await S.ok('create_collection', { name: 'Deep47' });
+  const path = (n) => 'Deep47/' + Array.from({ length: n }, (_, i) => 'd' + (i + 1)).join('/');
+  // 39 levels of folders are fine, made in one go
+  const saved = await S.ok('save_request', { name: 'Bottom', parent: path(39), createFolders: true, request: { url: base + '/echo' } });
+  assert.strictEqual(saved.path, path(39) + '/Bottom');
+  // a 40th level is refused, whichever tool asks, and nothing is left behind
+  assert.match(await S.fail('create_folder', { parent: path(39), name: 'd40' }), /39 levels/);
+  assert.match(await S.fail('save_request', { name: 'Too deep', parent: path(39) + '/d40', createFolders: true, request: { url: base + '/echo' } }), /39 levels/);
+  assert.match(await S.fail('import_curl', { command: 'curl ' + base + '/echo', save: { parent: path(39) + '/d40/d41', createFolders: true } }), /39 levels/);
+  await S.ok('create_folder', { parent: 'Deep47', name: 'side' });
+  await S.ok('create_folder', { parent: 'Deep47/side', name: 'inner' });
+  assert.match(await S.fail('move_item', { path: 'Deep47/side', parent: path(38) }), /39 levels/);
+  const col = S.disk('collections').collections.find((c) => c.name === 'Deep47');
+  let levels = 0, cur = col;
+  for (;;) { const f = cur.items.find((n) => n.type === 'folder' && n.name === 'd' + (levels + 1)); if (!f) break; levels++; cur = f; }
+  assert.strictEqual(levels, 39);
+  assert.deepStrictEqual(cur.items.map((n) => n.name), ['Bottom'], 'the deepest folder holds only the request');
+  assert.ok(col.items.some((n) => n.name === 'side'), 'the folder that could not be moved is where it was');
+  // what fits still works
+  await S.ok('move_item', { path: 'Deep47/side/inner', parent: path(38) });
+  await S.ok('delete_item', { path: 'Deep47' });
+});

@@ -80,7 +80,7 @@ var Collections = (function () {
   }
   function newFolder(parentId) {
     var f = { type: 'folder', id: newId('f'), name: 'New folder', items: [] };
-    if (!insertNode(App.collections, parentId, f)) return;
+    if (!insertNode(App.collections, parentId, f)) { if (tooDeep(App.collections, parentId, f)) toast(TOO_DEEP, 'error'); return; }
     setOpen(parentId, true);
     renamingId = f.id;
     changed();
@@ -146,7 +146,9 @@ var Collections = (function () {
     } else {
       parentId = t.parent ? t.parent.id : null; index = t.index + (zone === 'after' ? 1 : 0);
     }
-    return canMove(App.collections, dragId, parentId) ? { parentId: parentId, index: index, zone: zone } : null;
+    if (canMove(App.collections, dragId, parentId)) return { parentId: parentId, index: index, zone: zone };
+    // too deep: still a place to drop, so that letting go there can say why nothing moved (a silent "no" looks like a broken drag)
+    return tooDeep(App.collections, parentId, d.node) && parentId !== dragId && !isDescendant(App.collections, dragId, parentId) ? { refused: TOO_DEEP } : null;
   }
   function clearDropMarks() {
     [].forEach.call(listEl.querySelectorAll('.drop-before, .drop-after, .drop-inside'), function (el) {
@@ -208,7 +210,7 @@ var Collections = (function () {
       if (!t) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
-      row.classList.add('drop-' + t.zone);
+      if (!t.refused) row.classList.add('drop-' + t.zone);
     });
     row.addEventListener('dragleave', function (e) { if (!row.contains(e.relatedTarget)) row.classList.remove('drop-before', 'drop-after', 'drop-inside'); });
     row.addEventListener('drop', function (e) {
@@ -216,6 +218,7 @@ var Collections = (function () {
       clearDropMarks(); dragId = null;
       if (!t) return;
       e.preventDefault();
+      if (t.refused) { toast(t.refused, 'error'); return; }
       if (moveNode(App.collections, id, t.parentId, t.index)) {
         if (t.parentId) setOpen(t.parentId, true);
         changed();
@@ -310,7 +313,7 @@ var Collections = (function () {
           if (selected === null || (!pendingNew || selected !== pendingNew.id) && !findNode(App.collections, selected)) { err.textContent = 'Choose where to save it.'; return false; }
           if (pendingNew && selected === pendingNew.id) App.collections.push(pendingNew);
           var node = { type: 'request', id: newId('r'), name: name.slice(0, 200), request: JSON.parse(JSON.stringify(App.req)) };
-          if (!insertNode(App.collections, selected, node)) { err.textContent = 'Could not save there.'; return false; }
+          if (!insertNode(App.collections, selected, node)) { err.textContent = tooDeep(App.collections, selected, node) ? TOO_DEEP : 'Could not save there.'; return false; }
           setOpen(selected, true);
           reveal(node.id);
           Store.set('lastSaveTarget', selected);
