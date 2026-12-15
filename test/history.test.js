@@ -65,3 +65,52 @@ test('requestTitle', () => {
   assert.strictEqual(R.requestTitle({ method: 'GET', url: '' }), 'GET New request');
   assert.strictEqual(R.requestTitle({ method: 'GET', url: 'http://host.com' }), 'GET http://host.com');
 });
+
+/* Issue 42: the history limit is in UTF-8 bytes, like the store's. */
+test('addEntry trims by UTF-8 bytes, so a history of non-ASCII entries can still be saved', async () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { createStore, MAX_BYTES } = require('../lib/store');
+  const body = 'نص عربي '.repeat(4900); // about 39,000 characters, about 72,000 bytes
+  let list = [];
+  for (let i = 0; i < 300; i++) list = H.addEntry(list, { id: 'h' + i, ts: i, request: { method: 'POST', url: 'http://h.test/' + i, body: { mode: 'raw', raw: body } }, status: 200 }, H.HISTORY_CAP);
+  const bytes = Buffer.byteLength(JSON.stringify({ entries: list }), 'utf8');
+  assert.ok(bytes <= 15 * 1024 * 1024, 'history is ' + bytes + ' bytes');
+  assert.ok(bytes < MAX_BYTES);
+  assert.ok(list.length < 300 && list.length > 150, 'kept ' + list.length); // the oldest were dropped
+  assert.strictEqual(list[0].id, 'h299'); // newest first, newest kept
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-hist-'));
+  try {
+    const s = createStore(dir);
+    await s.write('history', { entries: list });
+    assert.strictEqual((await s.read('history')).entries.length, list.length);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); } // 15 MB: not left behind
+});
+test('addEntry: the byte limit counts every kind of character as UTF-8 does, and one entry is always kept', () => {
+  const mk = (id, text) => ({ id, t: text });
+  const size = (l) => Buffer.byteLength(JSON.stringify(l), 'utf8');
+  for (const text of ['a'.repeat(1000), 'é'.repeat(1000), '日'.repeat(1000), '😀'.repeat(1000), '\ud83d'.repeat(1000), 'a"\\\n\u0001'.repeat(300)]) {
+    let list = [];
+    for (let i = 0; i < 20; i++) list = H.addEntry(list, mk('e' + i, text), 300, 10000);
+    assert.ok(size(list) <= 10000, JSON.stringify(text.slice(0, 2)) + ': ' + size(list));
+    const one = size([mk('e19', text)]);
+    assert.strictEqual(list.length, Math.max(1, Math.floor((10000 - 1) / (one - 1))), JSON.stringify(text.slice(0, 2))); // as many as fit, no fewer
+    assert.strictEqual(list[0].id, 'e19');
+  }
+  assert.strictEqual(H.addEntry([], mk('big', 'x'.repeat(50000)), 300, 10000).length, 1);
+});
+test('addEntry stays fast on a full history', () => {
+  let list = [];
+  const t0 = Date.now();
+  for (let i = 0; i < 400; i++) list = H.addEntry(list, { id: 'h' + i, body: 'x'.repeat(60000) }, 300, 15 * 1024 * 1024);
+  const bytes = Buffer.byteLength(JSON.stringify(list), 'utf8');
+  assert.ok(bytes <= 15 * 1024 * 1024 && bytes > 15 * 1024 * 1024 - 61000, 'bytes ' + bytes); // full, to within one entry
+  assert.strictEqual(list[0].id, 'h399');
+  assert.ok(Date.now() - t0 < 5000, 'took ' + (Date.now() - t0) + ' ms');
+});
+test('trimHistory applies the same two limits to a merged list', () => {
+  const list = Array.from({ length: 400 }, (_, i) => ({ id: 'm' + i, t: 'ع'.repeat(100) }));
+  assert.strictEqual(H.trimHistory(list, 300).length, 300);
+  const t = H.trimHistory(list, 300, 5000);
+  assert.ok(Buffer.byteLength(JSON.stringify(t), 'utf8') <= 5000 && t.length > 1 && t[0].id === 'm0');
+  assert.deepStrictEqual(H.trimHistory(null, 300), []);
+});
