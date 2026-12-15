@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-15
+
 ### Changed
 
 - **Requests now say `User-Agent: Jawab/<version>` instead of `node`.** A
