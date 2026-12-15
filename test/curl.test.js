@@ -396,3 +396,45 @@ test('issue 46: credentials in the URL move to the Auth tab', () => {
   assert.ok(out.includes("'https://x.test/a'"), out);
   assert.ok(out.includes('Authorization: Basic ' + Buffer.from('user:hunter2').toString('base64')), out);
 });
+
+/* ---- inputs that took quadratic time (issue 58) ---- */
+
+/** Run fn, fail when it takes longer than ms (issue 58: these inputs took seconds before the fix). */
+function within58(ms, fn) {
+  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
+  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
+  return out;
+}
+/** A small seeded generator, so a failing case can be replayed. */
+function rng58(seed) { return (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 12) % n; }; }
+
+test('-F file path: many ";type=" before a line break parse in linear time, path unchanged (issue 58)', () => {
+  const p = 'a' + ';type='.repeat(80000) + '\nx';
+  const m = within58(1000, () => parseCurl("curl http://h -F 'f=@" + p + "'"));
+  assert.strictEqual(m.body.formdata[0].path, p);
+});
+
+test('-H Authorization: Bearer, many spaces then line breaks, parses in linear time and stays a header (issue 58)', () => {
+  const v = 'Bearer' + ' '.repeat(40000) + '\nx\ny';
+  const m = within58(1000, () => parseCurl("curl http://h -H 'Authorization: " + v + "'"));
+  assert.strictEqual(m.auth.type, 'none');
+  assert.strictEqual(hdr(m, 'Authorization'), v);
+});
+
+test('-F file path and Bearer token: same result as the old patterns on generated input (issue 58)', () => {
+  const rnd = rng58(58);
+  const parts = ['a', 'b', ' ', '\t', ';', '=', ';type=', ';TYPE=', ';filename=', ';headers=', ';Headers=x', 'type=', '\n', '\r', '\r\n', '\u2028', '\u2029', '\u00a0'];
+  const gen = () => { let s = ''; const n = 1 + rnd(9); for (let i = 0; i < n; i++) s += parts[rnd(parts.length)]; return s; };
+  for (let i = 0; i < 4000; i++) {
+    const p = 'f' + gen();
+    const m = parseCurl("curl http://h -F 'f=@" + p + "'");
+    assert.strictEqual(m.body.formdata[0].path, p.replace(/;(type|filename|headers)=.*$/i, ''), JSON.stringify(p));
+
+    const v = ['Bearer', 'bearer', 'BEARER', 'Bearerx'][rnd(4)] + gen() + 'z';
+    const h = parseCurl("curl http://h -H 'Authorization: " + v + "'");
+    const tv = v.trim();
+    const old = /^Bearer\s+(.+)$/i.exec(tv);
+    if (old) assert.deepStrictEqual(h.auth, { type: 'bearer', token: old[1] }, JSON.stringify(v));
+    else assert.notStrictEqual(h.auth.type, 'bearer', JSON.stringify(v));
+  }
+});

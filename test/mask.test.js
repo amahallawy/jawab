@@ -261,3 +261,36 @@ test('issue 48: the one-pass replacement gives what replacing span by span gave'
   assert.ok(total > 1000 && touching > 100 && atStart > 20 && atEnd > 20, 'the generator covers touching spans and both ends: ' + JSON.stringify({ total, touching, atStart, atEnd }));
   assert.strictEqual(M._replaceSpans('abc', []), 'abc');
 });
+
+/* ---- inputs that took quadratic time (issue 58) ---- */
+
+/** Run fn, fail when it takes longer than ms (issue 58: these inputs took seconds before the fix). */
+function within58(ms, fn) {
+  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
+  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
+  return out;
+}
+/** A small seeded generator, so a failing case can be replayed. */
+function rng58(seed) { return (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 12) % n; }; }
+
+test('collectSecretValues: "Bearer", many spaces, then line breaks takes linear time (issue 58)', () => {
+  const v = 'Bearer' + ' '.repeat(40000) + '\nx\ny';
+  const out = within58(1000, () => M.collectSecretValues({ headers: [['Authorization', v]] }));
+  assert.deepStrictEqual(out, [v]);
+});
+
+test('collectSecretValues: the scheme payload is the same as the old pattern on generated input (issue 58)', () => {
+  const rnd = rng58(5858);
+  const schemes = ['Bearer', 'basic', 'TOKEN', 'Digest', 'negotiate', 'Tokens', 'Bearerx', 'x'];
+  const parts = ['abcd', 'e', ' ', '  ', '\t', '\n', '\r', '\r\n', '\u2028', '\u2029', '\u00a0', '\ufeff', '='];
+  for (let i = 0; i < 4000; i++) {
+    let v = (rnd(3) ? '' : ' ') + schemes[rnd(schemes.length)];
+    const n = rnd(8); for (let j = 0; j < n; j++) v += parts[rnd(parts.length)];
+    const expected = [];
+    const add = (x) => { if (x.length >= 4 && expected.indexOf(x) < 0) expected.push(x); };
+    add(v);
+    const old = /^(?:bearer|basic|token|digest|negotiate)\s+(.+)$/i.exec(v.trim());
+    if (old) add(old[1]);
+    assert.deepStrictEqual(M.collectSecretValues({ headers: [['Authorization', v]] }), expected, JSON.stringify(v));
+  }
+});
