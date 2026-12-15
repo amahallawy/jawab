@@ -129,7 +129,9 @@ var App = {
   setEnvironments: function (ed) {
     ed = ed || {};
     App.envs = Array.isArray(ed.envs) ? ed.envs.filter(function (e) { return e && typeof e.id === 'string' && Array.isArray(e.vars); }) : [];
-    App.globals = Array.isArray(ed.globals) ? ed.globals : [];
+    // rows that are not objects (a hand-edited file) are left out: the variable editor threw on a null row (issue 49)
+    App.envs.forEach(function (e) { e.vars = cleanVarRows(e.vars); });
+    App.globals = cleanVarRows(ed.globals);
     App.activeEnv = App.envs.some(function (e) { return e.id === ed.activeEnv; }) ? ed.activeEnv : '';
   },
   parseHistory: function (hd) {

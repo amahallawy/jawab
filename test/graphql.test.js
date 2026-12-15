@@ -274,3 +274,23 @@ test('cURL import of a GraphQL body keeps big numbers in the variables', () => {
   assert.strictEqual(g.variables, '{\n  "id": 12345678901234567890\n}');
   assert.strictEqual(G.buildGraphqlPayload(g).text, '{"query":"q","variables":{"id":12345678901234567890}}');
 });
+
+test('issue 49: fields, arguments, input fields and enum values without a name are left out, not listed as "undefined"', () => {
+  const G = require('../lib/graphql');
+  const str = { kind: 'SCALAR', name: 'String' };
+  const r = G.parseIntrospection({ __schema: { queryType: { name: 'Query' }, types: [
+    { kind: 'OBJECT', name: 'Query', fields: [
+      { name: 'ok', type: str, args: [{ name: 'a', type: str }, { type: str }, { name: 7, type: str }, { name: '', type: str }] },
+      { type: str }, { name: null, type: str }, { name: '', type: str }, { name: 42, type: str }
+    ] },
+    { kind: 'INPUT_OBJECT', name: 'In', inputFields: [{ name: 'x', type: str }, { type: str }] },
+    { kind: 'ENUM', name: 'E', enumValues: [{ name: 'A' }, {}, { name: null }] },
+    str
+  ] } });
+  assert.strictEqual(r.ok, true, r.error);
+  assert.deepStrictEqual(r.schema.types.Query.fields.map((f) => f.name), ['ok']);
+  assert.deepStrictEqual(r.schema.types.Query.fields[0].args.map((a) => a.name), ['a']);
+  assert.deepStrictEqual(r.schema.types.In.inputFields.map((f) => f.name), ['x']);
+  assert.deepStrictEqual(r.schema.types.E.enumValues.map((v) => v.name), ['A']);
+  assert.ok(!JSON.stringify(r.schema).includes('undefined') && !JSON.stringify(r.schema).includes('"null"'));
+});

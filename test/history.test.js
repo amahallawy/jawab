@@ -114,3 +114,9 @@ test('trimHistory applies the same two limits to a merged list', () => {
   assert.ok(Buffer.byteLength(JSON.stringify(t), 'utf8') <= 5000 && t.length > 1 && t[0].id === 'm0');
   assert.deepStrictEqual(H.trimHistory(null, 300), []);
 });
+
+test('issue 49: isoTime gives the ISO text of a timestamp, or null when it is not a date', () => {
+  assert.strictEqual(H.isoTime(0), '1970-01-01T00:00:00.000Z');
+  assert.strictEqual(H.isoTime(1765800000000), new Date(1765800000000).toISOString());
+  for (const ts of [8.64e15 + 1, -8.64e15 - 1, 1e300, Infinity, -Infinity, NaN, '1765800000000', null, undefined, {}]) assert.strictEqual(H.isoTime(ts), null, String(ts));
+});

@@ -220,3 +220,15 @@ test('a modification time in the future does not hold a corrupt file for the who
   assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
   assert.strictEqual(corruptIn(dir).length, 1);
 });
+
+test('issue 49: two stores in one process never write through the same temporary file', async () => {
+  const dir = tmp(), a = createStore(dir), b = createStore(dir);
+  const seen = [], real = fs.promises.rename;
+  fs.promises.rename = function (from, to) { seen.push(path.basename(String(from))); return real.call(fs.promises, from, to); };
+  try {
+    for (let i = 0; i < 3; i++) { await a.writeWithRev('history', { entries: [] }); await b.writeWithRev('history', { entries: [] }); }
+  } finally { fs.promises.rename = real; }
+  const tmps = seen.filter((n) => /\.tmp$/.test(n));
+  assert.strictEqual(tmps.length, 6);
+  assert.strictEqual(new Set(tmps).size, 6, tmps.join(' '));
+});

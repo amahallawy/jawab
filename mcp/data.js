@@ -2,6 +2,7 @@
 /* Access to the app's shared documents with optimistic concurrency: read -> modify -> write(expectedRev), retried on CONFLICT. */
 const { createStore } = require('../lib/store');
 const T = require('../lib/tree');
+const V = require('../lib/vars');
 
 const MCP_NAMES = ['collections', 'environments', 'history']; // the MCP server never touches "workspace"
 const MAX_ATTEMPTS = 5;
@@ -14,8 +15,10 @@ function shape(name, doc) {
   const d = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc : {};
   if (name === 'collections') return { ...d, collections: T.sanitizeCollections(d.collections) };
   if (name === 'environments') {
-    const envs = (Array.isArray(d.envs) ? d.envs : []).filter((e) => e && typeof e.id === 'string' && Array.isArray(e.vars));
-    return { ...d, envs, globals: Array.isArray(d.globals) ? d.globals : [], activeEnv: envs.some((e) => e.id === d.activeEnv) ? d.activeEnv : '' };
+    // rows that are not objects (a hand-edited file) are left out, as in the app: set_variable threw on a null row (issue 49)
+    const envs = (Array.isArray(d.envs) ? d.envs : []).filter((e) => e && typeof e.id === 'string' && Array.isArray(e.vars))
+      .map((e) => (V.cleanVarRows(e.vars) === e.vars ? e : { ...e, vars: V.cleanVarRows(e.vars) }));
+    return { ...d, envs, globals: V.cleanVarRows(d.globals), activeEnv: envs.some((e) => e.id === d.activeEnv) ? d.activeEnv : '' };
   }
   return { ...d, entries: (Array.isArray(d.entries) ? d.entries : []).filter((e) => e && typeof e.id === 'string' && typeof e.ts === 'number' && e.request && typeof e.request === 'object') };
 }

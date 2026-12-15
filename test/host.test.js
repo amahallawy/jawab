@@ -220,3 +220,35 @@ test('storeWrite: the size limit is in UTF-8 bytes, and the refusal is the plain
   assert.deepStrictEqual(await h.call('storeWrite', { name: 'history', data: { entries: [arabic] } }), { ok: true });
   await assert.rejects(() => h.call('storeWrite', { name: 'history', data: { entries: [arabic, arabic] } }), /^Error: Document too large$/); // 24 MB in 12 million characters
 });
+
+test('issue 49: storeWrite refuses a document that is not saved as a JSON object or list', async () => {
+  const dir = tmpDir(), h = hostIn(dir);
+  try {
+    await h.call('storeRead', 'history');
+    for (const data of [new Date(), { toJSON() { return 'text'; } }, { toJSON() { return 5; } }, new String('x'), { toJSON() { return null; } }]) {
+      await assert.rejects(h.call('storeWrite', { name: 'history', data }), /object or array/);
+    }
+    assert.strictEqual(fs.existsSync(path.join(dir, 'history.json')), false, 'nothing was written');
+    assert.deepStrictEqual(await h.call('storeWrite', { name: 'history', data: { entries: [] } }), { ok: true });
+    assert.deepStrictEqual(await h.call('storeRead', 'history'), { entries: [] });
+    assert.strictEqual(fs.readdirSync(dir).some((n) => /corrupt/i.test(n)), false, 'and the next read does not set the file aside');
+  } finally { h.dispose(); }
+});
+
+test('issue 49: a request id that is still in flight is refused, so the first request stays cancellable', async () => {
+  const server = http.createServer(() => { /* never answers */ });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const h = hostIn(tmpDir()), url = 'http://127.0.0.1:' + server.address().port + '/slow';
+  try {
+    const first = h.call('sendRequest', { requestId: 'dup', spec: spec({ url }) });
+    await new Promise((r) => setTimeout(r, 50));
+    await assert.rejects(h.call('sendRequest', { requestId: 'dup', spec: spec({ url }) }), /requestId is already in use/);
+    assert.strictEqual(await h.call('cancelRequest', { requestId: 'dup' }), true, 'the first request can still be cancelled');
+    assert.strictEqual((await first).code, 'CANCELLED');
+    // once it is over, the id is free again
+    const again = h.call('sendRequest', { requestId: 'dup', spec: spec({ url }) });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(await h.call('cancelRequest', { requestId: 'dup' }), true);
+    assert.strictEqual((await again).code, 'CANCELLED');
+  } finally { h.dispose(); server.closeAllConnections(); server.close(); }
+});

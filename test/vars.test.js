@@ -59,3 +59,15 @@ test('variable names: spaces around the name are ignored, spaces inside are kept
   assert.deepStrictEqual(findUnresolved('{{ x }}{{x}}{{ y z }}{{}}{{ }}{{a}}', vars), ['x', 'y z']);
   assert.deepStrictEqual(mcpVarNames('{{ x }}{{x}}{{ y z }}{{}}{{ }}{{{q}}}'), ['x', 'y z', 'q']);
 });
+
+test('issue 49: cleanVarRows keeps the rows that are objects and drops the rest', () => {
+  const { cleanVarRows } = require('../lib/vars');
+  const a = { key: 'a', value: '1', enabled: true }, b = { key: 'b' };
+  const rows = [a, null, 'text', 7, [a], undefined, b];
+  const out = cleanVarRows(rows);
+  assert.deepStrictEqual(out, [a, b]); assert.strictEqual(out[0], a, 'the rows themselves are kept, not copied');
+  const fine = [a, b];
+  assert.strictEqual(cleanVarRows(fine), fine, 'a list that is already fine comes back as it is');
+  for (const v of [null, undefined, 'x', {}, 3]) assert.deepStrictEqual(cleanVarRows(v), []);
+  assert.deepStrictEqual(buildVarMap(cleanVarRows([null, a])), { a: '1' });
+});

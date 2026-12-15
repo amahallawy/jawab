@@ -792,7 +792,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
     const shown = doc.entries.map((e) => {
       const mk = M.maskHistoryEntry(e);
       const o = {
-        id: mk.id, time: new Date(mk.ts).toISOString(), source: mk.source || 'app', method: mk.request.method, url: scrub(String(mk.request.url === undefined ? '' : mk.request.url)),
+        id: mk.id, time: H.isoTime(mk.ts), source: mk.source || 'app', method: mk.request.method, url: scrub(String(mk.request.url === undefined ? '' : mk.request.url)),
         status: mk.status === undefined ? null : mk.status, timeMs: mk.timeMs, sizeBytes: mk.sizeBytes,
       };
       if (mk.error) o.error = scrub(String(mk.error));
