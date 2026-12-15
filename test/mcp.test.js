@@ -588,6 +588,13 @@ test('F1 history: a failed send stores a code + fixed text (no error text); list
   for (const m of [m1, m2]) for (const f of REAL_VARIANTS('Sup3r/Secret+Pw=')) assert.ok(!m.includes(f), 'leaked in: ' + m);
   const m3 = await s.fail('send_request', { url: `${base}/echo`, headers: { 'X-A': 'bad\r\nvalue' } });
   assert.ok(m3.startsWith('Invalid header "X-A"') && !/bad|value:/.test(m3.replace('The value is not shown.', '')), m3);
+  // issue 43: the message for a value a header cannot carry does not say which character of a secret it was
+  await s.ok('set_variable', { environment: 'globals', name: 'db_pwd3', value: 'tok\u0645XYZsecret' });
+  const m4 = await s.fail('send_request', { url: `${base}/echo`, headers: { 'X-Custom': '{{db_pwd3}}' } });
+  assert.match(m4, /^Invalid header "X-Custom": the value has a character outside Latin-1/);
+  assert.ok(!/tok|XYZ|\u0645|645/.test(m4), 'leaked in: ' + m4);
+  const m5 = await s.fail('send_request', { url: `${base}/echo`, method: 'POST', body: { mode: 'raw', raw: 'x' }, headers: { Expect: '100-continue' } });
+  assert.match(m5, /^The Expect header cannot be set/);
   assert.strictEqual(hits.length, 0, 'nothing was sent');
   assert.strictEqual((await readStore(s, 'history')).entries.length, 0, 'refusals leave no history entry');
   const tmp = http.createServer(); await new Promise((r) => tmp.listen(0, '127.0.0.1', r)); const dead = tmp.address().port; await new Promise((r) => tmp.close(r)); // a port nothing listens on

@@ -6,6 +6,27 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Headers the app cannot send as written are refused with a clear
+  message, before anything is sent.** A `Host` header that names another
+  host than the URL used to be replaced by the URL's host without a word;
+  it is now refused, and the message names the host that would be sent.
+  `Keep-Alive`, `Expect`, `Upgrade` and `Transfer-Encoding` failed with
+  texts such as "fetch failed: invalid keep-alive header"; the message now
+  names the header and says it cannot be set. `Connection` is accepted as
+  `close` or `keep-alive` only, and once. A `Content-Length` that does not
+  match the body is refused with both numbers; one that was too small used
+  to send a request the server waited on until the timeout. With a
+  multipart body any `Content-Length` is refused, because that length is
+  only known when the body is sent. A header value with a character
+  outside Latin-1 (Arabic, emoji) or with a control character is reported
+  as that, instead of a message about line breaks or a bare "fetch
+  failed". The result of such a request no longer says it was sent, and
+  the MCP server does not record it; the app's history still lists it as a
+  failed request. These headers still cannot be sent: to send the request,
+  remove the header. (#43)
+
 ## [0.5.3] — 2026-12-15
 
 ### Fixed
