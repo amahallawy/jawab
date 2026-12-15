@@ -52,7 +52,7 @@ var GqlUI = (function () {
   /* ---------------------------------------------------------- schema fetch */
   function fetchSchema() {
     if (fetching) return;
-    var resolved = resolveModel(App.req, App.vars());
+    var resolved = liftUrlCredentials(resolveModel(App.req, App.vars()));
     var key = schemaKey(resolved.url);
     if (!resolved.url || !key) { toast('Enter a URL first', 'error'); return; }
     var m = JSON.parse(JSON.stringify(resolved));

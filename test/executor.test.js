@@ -33,6 +33,7 @@ test.before(async () => {
         res.setHeader('set-cookie', ['a=1; Path=/; HttpOnly', 'b=2; Secure', 'c=3']);
         return res.end('ok');
       }
+      if (u.pathname === '/goto') { res.statusCode = 302; res.setHeader('location', u.searchParams.get('to')); return res.end(); }
       if (u.pathname === '/redirect') { res.statusCode = 302; res.setHeader('location', '/echo?from=redirect'); return res.end(); }
       if (u.pathname === '/slow') return; // never answers
       if (u.pathname === '/stream') { // 3 MB, written in 64 KB chunks with back-pressure; remembers whether the client walked away early
@@ -408,4 +409,102 @@ test('issue 45: networkHeaders leaves out what the user set, keeps the fixed one
   assert.deepStrictEqual(['0.5.3', ' v1.0.0-beta.1 ', '', undefined, 7, 'a b', '1\r\nX: y', 'x'.repeat(41)].map(R.userAgent), ['Jawab/0.5.3', 'Jawab/1.0.0-beta.1', 'Jawab', 'Jawab', 'Jawab', 'Jawab', 'Jawab', 'Jawab']);
   const spec1 = R.buildSpec(R.resolveModel(R.normalizeRequest({ url: 'http://a.test/' }), {}));
   assert.deepStrictEqual(spec1.headers, [], 'the defaults are not part of the spec, so not of a cURL export either');
+});
+
+/* ---------------------------------------------------------- issue 46: user:password@ in the URL */
+const R46 = require('../lib/request');
+const lift = (o, vars) => R46.liftUrlCredentials(R46.resolveModel(R46.normalizeRequest(o), vars || {}));
+const basic = (s) => 'Basic ' + Buffer.from(s).toString('base64');
+const authOf = (m) => [m.auth.type, m.auth.username, m.auth.password];
+
+test('issue 46: credentials in the URL are sent as Basic auth and leave the URL', async () => {
+  const m = lift({ url: `http://user:hunter2@${base.slice(7)}/echo?a=1` });
+  assert.strictEqual(m.url, `${base}/echo?a=1`);
+  const sp = R46.buildSpec(m);
+  assert.deepStrictEqual(sp.authHeaders, ['Authorization'], 'left behind on a redirect to another origin, like the Auth tab\'s header');
+  const r = await executeRequest(sp);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(JSON.parse(r.body).headers.authorization, basic('user:hunter2'));
+  assert.strictEqual(r.finalUrl, `${base}/echo?a=1`);
+  assert.ok(!JSON.stringify(r).includes('hunter2'));
+});
+
+test('issue 46: liftUrlCredentials decodes them and keeps the rest of the URL as written', () => {
+  let m = lift({ url: 'https://us%40er:p%3Aw%2F@h.test:8443/a@b?x=1#f' });
+  assert.strictEqual(m.url, 'https://h.test:8443/a@b?x=1#f');
+  assert.deepStrictEqual(authOf(m), ['basic', 'us@er', 'p:w/']);
+  m = lift({ url: 'http://a@b:c@h.test/' }); // the last @ of the authority ends the credentials
+  assert.strictEqual(m.url, 'http://h.test/'); assert.deepStrictEqual(authOf(m), ['basic', 'a@b', 'c']);
+  m = lift({ url: 'tok@h.test/x' }); // a name alone, no scheme typed
+  assert.strictEqual(m.url, 'http://h.test/x'); assert.deepStrictEqual(authOf(m), ['basic', 'tok', '']);
+  m = lift({ url: 'http://u:100%@h.test/' }); // not valid percent-encoding: taken as written
+  assert.deepStrictEqual(authOf(m), ['basic', 'u', '100%']);
+  m = lift({ url: 'http://{{u}}:{{p}}@h.test/' }, { u: 'bob', p: 's3cret' });
+  assert.strictEqual(m.url, 'http://h.test/'); assert.deepStrictEqual(authOf(m), ['basic', 'bob', 's3cret']);
+  for (const url of ['http://h.test/a@b', 'http://h.test/?q=a:b@c', 'http://@h.test/', 'http://h.test/#u:p@x', '',
+    // review of PR 79: without a host after the "@" the URL is not valid, and taking the credentials out would make it a request to evil.test
+    'http://u:p@/evil.test/x', 'http://x@/evil.test/api', 'https://u:p@', 'http://u:p@?q=1', 'http://u:p@#f', 'http://u:p@\\evil.test/',
+    'http://u:p@h.test:99999/', 'http://\n@h.test/']) { // not a URL at all / credentials the parser does not see: left for the refusal
+    const before = R46.resolveModel(R46.normalizeRequest({ url }), {});
+    assert.strictEqual(R46.liftUrlCredentials(before), before, url + ' has no credentials: the model comes back untouched');
+  }
+  const input = R46.resolveModel(R46.normalizeRequest({ url: 'http://u:p@h.test/' }), {});
+  R46.liftUrlCredentials(input);
+  assert.strictEqual(input.url, 'http://u:p@h.test/'); assert.strictEqual(input.auth.type, 'none');
+});
+
+test('issue 46: the Auth tab or an Authorization row wins over credentials in the URL, as -u does in curl', () => {
+  const hdrs = (m) => R46.buildSpec(m).headers;
+  let m = lift({ url: 'http://u:p@h.test/', auth: { type: 'bearer', token: 'T' } });
+  assert.strictEqual(m.url, 'http://h.test/'); assert.deepStrictEqual(hdrs(m), [['Authorization', 'Bearer T']]);
+  m = lift({ url: 'http://u:p@h.test/', auth: { type: 'basic', username: 'real', password: 'one' } });
+  assert.deepStrictEqual(hdrs(m), [['Authorization', basic('real:one')]]);
+  m = lift({ url: 'http://u:p@h.test/', headers: [{ key: 'authorization', value: 'Digest x', enabled: true }] });
+  assert.strictEqual(m.url, 'http://h.test/'); assert.deepStrictEqual(hdrs(m), [['authorization', 'Digest x']]);
+  m = lift({ url: 'http://u:p@h.test/', headers: [{ key: 'Authorization', value: 'off', enabled: false }] }); // a switched-off row does not count
+  assert.deepStrictEqual(hdrs(m), [['Authorization', basic('u:p')]]);
+  m = lift({ url: 'http://u:p@h.test/', auth: { type: 'bearer', token: '' } }); // an Auth tab that sends nothing does not count either
+  assert.deepStrictEqual(hdrs(m), [['Authorization', basic('u:p')]]);
+  // an API key under another name or in the query does not replace them: both go out
+  m = lift({ url: 'http://u:p@h.test/', auth: { type: 'apikey', keyName: 'X-Key', keyValue: 'k' } });
+  assert.deepStrictEqual(hdrs(m), [['Authorization', basic('u:p')], ['X-Key', 'k']]);
+  m = lift({ url: 'http://u:p@h.test/', auth: { type: 'apikey', keyName: 'key', keyValue: 'k', keyIn: 'query' } });
+  const sp = R46.buildSpec(m);
+  assert.strictEqual(sp.url, 'http://h.test/?key=k'); assert.deepStrictEqual(sp.headers, [['Authorization', basic('u:p')]]);
+});
+
+test('issue 46: a URL with credentials that still reaches the network layer is refused without repeating them', async () => {
+  for (const url of [`http://user:hunter2@${base.slice(7)}/echo`, `http:///user:hunter2@${base.slice(7)}/echo`, `http://hunter2@${base.slice(7)}/echo`]) {
+    const r = await executeRequest(spec({ url }));
+    assert.strictEqual(r.ok, false, url); assert.strictEqual(r.code, 'BAD_REQUEST'); assert.strictEqual(r.sent, undefined);
+    assert.ok(!r.error.includes('hunter2'), r.error);
+    assert.match(r.error, /user name or password/); assert.match(r.error, /No request was made/);
+  }
+});
+
+test('issue 46: a redirect to an address with credentials is refused without repeating them', async () => {
+  const to = `http://user:hunter2@${base.slice(7)}/echo`;
+  const r = await executeRequest(spec({ url: `${base}/goto?to=${encodeURIComponent(to)}` }));
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'BAD_REDIRECT'); assert.strictEqual(r.sent, true);
+  assert.ok(!r.error.includes('hunter2'), r.error);
+  assert.match(r.error, /user name or password/);
+});
+
+test('issue 46 (review): whatever liftUrlCredentials changes still goes to the host the URL named', () => {
+  const parts = ['u', 'p', ':', '@', '/', '\\', '?', '#', 'h.test', 'evil.test', '%40', '%2F', '[::1]', ':8080', '', ' ', '{{v}}'];
+  let seed = 46; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  let lifted = 0;
+  for (let i = 0; i < 20000; i++) {
+    let url = rnd(2) ? 'http://' : 'https://';
+    for (let k = rnd(7) + 1; k > 0; k--) url += parts[rnd(parts.length)];
+    const before = R46.resolveModel(R46.normalizeRequest({ url }), {});
+    const after = R46.liftUrlCredentials(before);
+    if (after === before) continue;
+    lifted++;
+    const a = new URL(before.url), b = new URL(after.url);
+    assert.strictEqual(b.host, a.host, url); assert.strictEqual(b.protocol, a.protocol, url);
+    assert.strictEqual(b.username + b.password, '', url);
+    assert.strictEqual(b.pathname + b.search + b.hash, a.pathname + a.search + a.hash, url);
+  }
+  assert.ok(lifted > 200, 'the generator does produce URLs with credentials (' + lifted + ')');
 });

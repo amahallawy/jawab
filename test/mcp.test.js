@@ -405,6 +405,16 @@ test('import_curl / to_curl: parsed model masked, cURL output masked, optional s
   assert.ok(keepVars.curl.includes('{{api_token}}') && !keepVars.curl.includes('S3CRET'));
   assert.deepStrictEqual(keepVars.unresolvedVariables, ['unknown']);
   assert.match(await S.fail('import_curl', { command: '   ' }), /Could not parse/);
+  // Issue 46: user:password@ in the URL moves to the Auth tab, where the password is masked like one given with -u ...
+  const withPw = await S.call('import_curl', { command: `curl http://bob:url-pw-4646@127.0.0.1:${new URL(base).port}/echo` });
+  assert.ok(!withPw.isError && !everything(withPw).includes('url-pw-4646'));
+  assert.deepStrictEqual([withPw.structuredContent.request.auth.type, withPw.structuredContent.request.auth.username, withPw.structuredContent.request.auth.password], ['basic', 'bob', MASK]);
+  assert.strictEqual(withPw.structuredContent.request.url, `${base}/echo`);
+  // ... and a name alone, often a token, stays in the URL, where it is masked as before
+  const tokenOnly = await S.call('import_curl', { command: `curl http://ghpTOKEN4646@127.0.0.1:${new URL(base).port}/echo` });
+  assert.ok(!tokenOnly.isError && !everything(tokenOnly).includes('ghpTOKEN4646'));
+  assert.strictEqual(tokenOnly.structuredContent.request.auth.type, 'none');
+  assert.ok(tokenOnly.structuredContent.request.url.includes(MASK + '@'));
   // Issue 35: a method the app cannot send is reported, not silently turned into GET.
   const dav = (await S.ok('import_curl', { command: `curl -X PROPFIND '${base}/echo'` }));
   assert.strictEqual(dav.request.method, 'GET');

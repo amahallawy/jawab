@@ -368,3 +368,31 @@ test('toCurl: a field name with half of a surrogate pair does not throw', () => 
   const back = parseCurl(toCurl(resolveModel(model, {})));
   assert.deepStrictEqual(back.body.urlencoded.map((r) => [r.key, r.value]), [['bad\ufffd', 'v']]); // as the app sends it
 });
+
+test('issue 46: credentials in the URL move to the Auth tab', () => {
+  let m = parseCurl('curl https://user:hunter2@x.test/a?b=1');
+  assert.strictEqual(m.url, 'https://x.test/a?b=1');
+  assert.deepStrictEqual(m.auth, { type: 'basic', username: 'user', password: 'hunter2' });
+  assert.deepStrictEqual(m.warnings, []);
+  m = parseCurl('curl user:p%40ss@x.test/a'); // no scheme, percent-encoded as curl reads it
+  assert.strictEqual(m.url, 'x.test/a');
+  assert.deepStrictEqual(m.auth, { type: 'basic', username: 'user', password: 'p@ss' });
+  m = parseCurl('curl -u real:one https://user:hunter2@x.test/'); // -u wins in curl
+  assert.strictEqual(m.url, 'https://x.test/');
+  assert.deepStrictEqual(m.auth, { type: 'basic', username: 'real', password: 'one' });
+  assert.strictEqual(m.warnings.length, 1); assert.match(m.warnings[0], /URL/); assert.ok(!m.warnings[0].includes('hunter2'));
+  m = parseCurl("curl -H 'Authorization: Bearer T' https://user:hunter2@x.test/");
+  assert.strictEqual(m.url, 'https://x.test/'); assert.strictEqual(m.auth.type, 'bearer');
+  // a name alone stays in the URL (often a token: the MCP server masks it there); the app sends it as Basic auth all the same
+  for (const cmd of ['curl https://ghp_token123@x.test/a', 'curl https://user:@x.test/a']) {
+    m = parseCurl(cmd);
+    assert.strictEqual(m.url, cmd.slice(5)); assert.strictEqual(m.auth.type, 'none'); assert.deepStrictEqual(m.warnings, []);
+  }
+  m = parseCurl('curl http://u:p@/evil.test/x'); // no host after the @: left alone, never turned into a request to evil.test
+  assert.strictEqual(m.url, 'http://u:p@/evil.test/x'); assert.strictEqual(m.auth.type, 'none');
+  m = parseCurl('curl https://x.test/a@b?c=d:e@f'); // an @ after the host is not credentials
+  assert.strictEqual(m.url, 'https://x.test/a@b?c=d:e@f'); assert.strictEqual(m.auth.type, 'none');
+  const out = toCurl(resolveModel(normalizeRequest(parseCurl('curl https://user:hunter2@x.test/a')), {}));
+  assert.ok(out.includes("'https://x.test/a'"), out);
+  assert.ok(out.includes('Authorization: Basic ' + Buffer.from('user:hunter2').toString('base64')), out);
+});
