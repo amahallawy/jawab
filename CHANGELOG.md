@@ -27,6 +27,12 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **An update check or download that gets no answer no longer blocks
+  updates until a restart.** A check now gives up after 60 seconds, and
+  a download after 2 minutes without any progress, with a message;
+  "Check for updates" and "Try again" then work again. What is downloaded
+  and installed, and how, is unchanged. (#85)
+
 - **Live reload works again after the data folder is deleted, moved away
   (for example to the Recycle Bin) or renamed, and created again.**
   Changes another writer (the MCP server, another window) made were not

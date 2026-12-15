@@ -160,3 +160,86 @@ test('fileSettings: a byte order mark does not turn "off" back on', () => {
   s.set(true);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { checkForUpdates: true, other: 1 }); // other keys kept
 });
+
+/* ---- a check or download that never answers (issue 85) ---- */
+
+const sleep85 = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('the default limits: 60 s for a check, 2 minutes without download progress (issue 85)', () => {
+  const { UPDATE_TIMEOUTS } = require('../lib/updates');
+  assert.deepStrictEqual(UPDATE_TIMEOUTS, { checkMs: 60000, downloadStallMs: 120000 });
+});
+
+test('a check that never answers ends with a message, and the next check works (issue 85)', async () => {
+  let answerFirst;
+  let n = 0;
+  const up = fakeUpdater({ check: () => { n++; return n === 1 ? new Promise((r) => { answerFirst = r; }) : Promise.resolve({ version: '0.6.0' }); } });
+  const seen = [];
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { checkMs: 200 }, onState: (s) => seen.push(s.status) });
+  const t0 = Date.now();
+  const r = await u.check(true);
+  assert.ok(Date.now() - t0 >= 190, 'gave up too early');
+  assert.deepStrictEqual([r.status, r.error, r.manual, r.latest], ['error', 'No answer from the update server after 0.2 s.', true, null]);
+  const again = await u.check(true);
+  assert.deepStrictEqual([again.status, again.latest], ['available', '0.6.0']);
+  answerFirst({ version: '0.5.0' }); // the abandoned check answers late
+  await sleep85(20);
+  assert.deepStrictEqual([u.state().status, u.state().latest], ['available', '0.6.0'], 'a late answer changes nothing');
+  assert.deepStrictEqual(seen, ['checking', 'error', 'checking', 'available']);
+});
+
+test('an abandoned check that fails late changes nothing either (issue 85)', async () => {
+  let failFirst, n = 0;
+  const up = fakeUpdater({ check: () => { n++; return n === 1 ? new Promise((_, rej) => { failFirst = rej; }) : Promise.resolve(null); } });
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { checkMs: 100 } });
+  assert.strictEqual((await u.check(false)).status, 'error');
+  assert.strictEqual((await u.check(false)).status, 'none');
+  failFirst(new Error('late'));
+  await sleep85(20);
+  assert.deepStrictEqual([u.state().status, u.state().error], ['none', null]);
+});
+
+test('a download that stops reporting progress ends with a message; checking and downloading again work (issue 85)', async () => {
+  let finishFirst, n = 0;
+  const up = fakeUpdater({
+    download: (onPercent) => {
+      n++;
+      if (n === 1) { onPercent(30); return new Promise((r) => { finishFirst = r; }); } // 30 %, then nothing
+      onPercent(100); return Promise.resolve();
+    },
+  });
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { downloadStallMs: 250 } });
+  await u.check(false);
+  const t0 = Date.now();
+  const r = await u.download();
+  assert.ok(Date.now() - t0 >= 240, 'gave up too early');
+  assert.deepStrictEqual([r.status, r.latest, r.percent, r.manual, r.error], ['error', '0.5.0', 30, true, 'The download stopped: no progress for 0.3 s.']);
+  assert.strictEqual(u.install(), false, 'nothing to install');
+  assert.strictEqual((await u.check(true)).status, 'available', '"Try again" checks again');
+  assert.strictEqual((await u.download()).status, 'ready');
+  finishFirst(); // the abandoned download finishes late
+  await sleep85(20);
+  assert.strictEqual(u.state().status, 'ready');
+});
+
+test('a slow download that keeps reporting progress is not stopped (issue 85)', async () => {
+  const up = fakeUpdater({
+    download: async (onPercent) => { for (let p = 10; p <= 100; p += 10) { await sleep85(60); onPercent(p); } }, // 600 ms in all
+  });
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { downloadStallMs: 200 } });
+  await u.check(false);
+  assert.strictEqual((await u.download()).status, 'ready');
+});
+
+test('an abandoned download that fails late does not replace a newer state (issue 85)', async () => {
+  let failFirst, n = 0;
+  const up = fakeUpdater({ download: () => { n++; return n === 1 ? new Promise((_, rej) => { failFirst = rej; }) : Promise.resolve(); } });
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { downloadStallMs: 100 } });
+  await u.check(false);
+  assert.strictEqual((await u.download()).status, 'error');
+  await u.check(true);
+  assert.strictEqual((await u.download()).status, 'ready');
+  failFirst(new Error('late failure'));
+  await sleep85(20);
+  assert.strictEqual(u.state().status, 'ready');
+});
