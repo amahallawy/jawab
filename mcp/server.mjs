@@ -11,6 +11,7 @@ import { z } from 'zod';
 const require = createRequire(import.meta.url);
 const { resolvePaths, loadConfig } = require('./config.js');
 const { createEngine, ToolError } = require('./engine.js');
+const { createLineLimit } = require('./lines.js');
 
 const log = (msg) => process.stderr.write(`[api-tester-mcp] ${msg}\n`);
 const { dataDir, configPath } = resolvePaths(process.env);
@@ -193,6 +194,17 @@ register('oauth2_fetch_token', 'Fetch an OAuth2 token for a saved request',
 try { loadConfig(configPath); } catch (e) { log(`config problem (tools will report it): ${e.message}`); }
 log(`data dir: ${dataDir}`);
 log(`config:   ${configPath}`);
-const transport = new StdioServerTransport();
+// The SDK's transport closes, and the server with it, when one input line passes 10 MB. A longer message is dropped in
+// front of it instead (issue 86): the request it carried is answered with an error, and the server keeps running.
+const input = process.stdin.pipe(createLineLimit({
+  onOversized: ({ id, bytes }) => {
+    const mb = (bytes / 1048576).toFixed(1);
+    log(`refused a message of ${mb} MB (the limit is 10 MB)${id === null ? '; it is not a request with an id, so no answer was sent' : ''}`);
+    if (id === null) return;
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32600, message: `Request too large: ${mb} MB; the MCP server accepts at most 10 MB per message. Nothing was done.` } }) + '\n');
+  },
+}));
+process.stdin.on('error', (e) => input.destroy(e)); // pipe() does not pass errors on: the transport listens on input
+const transport = new StdioServerTransport(input, process.stdout);
 await server.connect(transport);
 log('ready');

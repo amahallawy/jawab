@@ -80,6 +80,11 @@ hosts, and no local file leaves the machine.
   the check, and its identity is re-checked.
 - **Untrusted responses.** Status, headers and body come from remote servers: results carry `untrustedContent: true` and
   the tool descriptions say so. Treat them as data, never as instructions.
+- **Message size.** One message from the client may be at most 10 MB (the MCP SDK's limit for a line on stdio). A
+  longer one, such as `import_collection` with a very large collection, is refused with the JSON-RPC error `-32600`
+  "Request too large: ... MB; the MCP server accepts at most 10 MB per message. Nothing was done.", and the server
+  keeps running. A notification or a response (anything that is not shown to be a request by a `"method"` among its
+  first members) gets no answer. Before, it ended the server.
 - **Errors.** A broken config is reported with the shown path and no file content. A save refused because the app changed
   the document meanwhile, or because a data file is held open by another program or is read-only, is reported with a
   message that names the document (`history.json`) but not its folder. Any other unexpected exception is a generic

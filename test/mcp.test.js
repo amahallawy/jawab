@@ -1008,3 +1008,11 @@ test('a data file that cannot be replaced: the tool says why, without a path (is
   assert.match(S.stderr(), /save failed: environments\.json could not be replaced: another program has it open.*\(EPERM\)/);
   assert.deepStrictEqual(fs.readdirSync(S.dataDir).filter((n) => /\.(tmp|lock)$/.test(n)), []);
 });
+
+test('a tool call above 10 MB from an SDK client is refused with an error, and the server keeps working (issue 86)', async () => {
+  const S = await startServer();
+  await assert.rejects(S.call('import_collection', { json: 'x'.repeat(11 * 1024 * 1024) }), (e) => /Request too large: 11\.0 MB; the MCP server accepts at most 10 MB per message\. Nothing was done\./.test(e.message));
+  const envs = await S.ok('list_environments');
+  assert.ok(envs && typeof envs === 'object');
+  assert.match(S.stderr(), /refused a message of 11\.0 MB/);
+});
