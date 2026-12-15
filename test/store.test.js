@@ -409,3 +409,27 @@ test('a waiter that judged a lock stale leaves alone the lock another writer too
     assert.ok(ms >= 250, 'B did not wait for A: ' + ms + ' ms');
   } finally { fs.promises.open = realOpen; }
 });
+
+test('a break lock left by a killed process does not stop a stale lock from being broken (issue 82)', async () => {
+  const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock'), brk = lock + '.break';
+  fs.writeFileSync(lock, owner(deadPid()));
+  fs.writeFileSync(brk, ''); const old = new Date(Date.now() - 60e3); fs.utimesSync(brk, old, old); // killed long ago
+  let ms = await timedSave(s);
+  assert.ok(ms < 1000, 'old break lock: took ' + ms + ' ms');
+  assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
+
+  fs.writeFileSync(lock, owner(deadPid()));
+  fs.writeFileSync(brk, ''); // just left by a breaker killed now: expires after 2 s
+  ms = await timedSave(s);
+  assert.ok(ms >= 1500 && ms < 5000, 'fresh break lock: took ' + ms + ' ms');
+  assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
+});
+
+test('the temporary-file age limit grows with the lock wait (issue 82)', async () => {
+  const dir = tmp(), p = path.join(dir, 'history.json.' + deadPid() + '.1.tmp');
+  fs.writeFileSync(p, '{}');
+  const t = new Date(Date.now() - 120e3); fs.utimesSync(p, t, t); // two minutes old
+  assert.deepStrictEqual(await createStore(dir, { lockStaleMs: 60e3 }).sweepTemp(), []); // a save may wait 90 s: keep 180 s
+  assert.ok(fs.existsSync(p));
+  assert.deepStrictEqual(await createStore(dir).sweepTemp(), [path.basename(p)]);
+});
