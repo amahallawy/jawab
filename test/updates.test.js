@@ -213,7 +213,7 @@ test('a download that stops reporting progress ends with a message; checking and
   const t0 = Date.now();
   const r = await u.download();
   assert.ok(Date.now() - t0 >= 240, 'gave up too early');
-  assert.deepStrictEqual([r.status, r.latest, r.percent, r.manual, r.error], ['error', '0.5.0', 30, true, 'The download stopped: no progress for 0.3 s.']);
+  assert.deepStrictEqual([r.status, r.latest, r.percent, r.manual, r.error], ['error', '0.5.0', 30, true, 'No progress for 0.3 s.']);
   assert.strictEqual(u.install(), false, 'nothing to install');
   assert.strictEqual((await u.check(true)).status, 'available', '"Try again" checks again');
   assert.strictEqual((await u.download()).status, 'ready');
@@ -222,13 +222,43 @@ test('a download that stops reporting progress ends with a message; checking and
   assert.strictEqual(u.state().status, 'ready');
 });
 
-test('a slow download that keeps reporting progress is not stopped (issue 85)', async () => {
-  const up = fakeUpdater({
-    download: async (onPercent) => { for (let p = 10; p <= 100; p += 10) { await sleep85(60); onPercent(p); } }, // 600 ms in all
-  });
-  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { downloadStallMs: 200 } });
+test('a slow download that keeps reporting progress is not stopped, even without a new whole percent (issue 85)', async () => {
+  // 1.2 s in all, a report every 100 ms against a 400 ms limit; the percent only moves at the end
+  const up = fakeUpdater({ download: async (onPercent) => { for (let i = 1; i <= 12; i++) { await sleep85(100); onPercent(i < 12 ? 10 + i / 100 : 100); } } });
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { downloadStallMs: 400 } });
   await u.check(false);
   assert.strictEqual((await u.download()).status, 'ready');
+});
+
+test('a download given up on that finishes after all is shown as ready to install (issue 85)', async () => {
+  let finish, progress;
+  const up = fakeUpdater({ download: (onPercent) => { progress = onPercent; onPercent(20); return new Promise((r) => { finish = r; }); } });
+  const seen = [];
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { downloadStallMs: 150 }, onState: (s) => seen.push(s.status + ':' + s.percent) });
+  await u.check(false);
+  assert.strictEqual((await u.download()).status, 'error');
+  progress(60); // late progress of the abandoned download: not shown
+  assert.strictEqual(u.state().percent, 20);
+  finish(); // the transfer resumed and completed: electron-updater would install it when the app closes
+  await sleep85(20);
+  assert.deepStrictEqual([u.state().status, u.state().percent, u.state().error, u.state().latest], ['ready', 100, null, '0.5.0']);
+  assert.strictEqual(u.install(), true);
+  assert.deepStrictEqual(seen.slice(-2), ['error:20', 'ready:100']);
+});
+
+test('a download given up on that finishes after a check found another version leaves that offer alone (issue 85)', async () => {
+  let finish, n = 0;
+  const up = fakeUpdater({
+    check: async () => ({ version: ++n === 1 ? '0.5.0' : '0.6.0' }),
+    download: () => new Promise((r) => { finish = r; }),
+  });
+  const u = createUpdates({ version: '0.4.1', updater: up, timeouts: { downloadStallMs: 100 } });
+  await u.check(false);
+  assert.strictEqual((await u.download()).status, 'error');
+  assert.deepStrictEqual([(await u.check(true)).status, u.state().latest], ['available', '0.6.0']);
+  finish();
+  await sleep85(20);
+  assert.deepStrictEqual([u.state().status, u.state().latest], ['available', '0.6.0']);
 });
 
 test('an abandoned download that fails late does not replace a newer state (issue 85)', async () => {
