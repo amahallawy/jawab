@@ -167,3 +167,23 @@ test('no folder above the target exists: it says so and looks again later, and c
   w.close(); // the 30 s timer must not keep the process alive
   assert.deepStrictEqual(logged, ['Could not watch data: no folder above it exists; trying again in 30 s']);
 });
+
+test('after an error on the watch of the folder above, a folder moved away is still noticed (issue 84)', async () => {
+  const top = tmp(), dir = path.join(top, 'data'), seen = [];
+  fs.mkdirSync(dir);
+  const real = fs.watch, made = [];
+  fs.watch = function (...args) { const w = real.apply(this, args); made.push({ folder: path.resolve(String(args[0])), w }); return w; };
+  let w;
+  try { w = watchDir(dir, (name) => seen.push(name)); } finally { fs.watch = real; }
+  try {
+    const above = made.find((m) => m.folder === path.resolve(top));
+    assert.ok(above, 'the folder above is watched');
+    above.w.emit('error', Object.assign(new Error('simulated'), { code: 'EPERM' }));
+    await sleep(1300); // set up again after a second
+    seen.length = 0;
+    fs.renameSync(dir, path.join(top, 'data.old'));
+    await sleep(200);
+    fs.mkdirSync(dir);
+    assert.ok(await until(() => seen.includes(null), 3000), JSON.stringify(seen.slice(0, 5)));
+  } finally { w.close(); }
+});
