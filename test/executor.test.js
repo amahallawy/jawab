@@ -368,3 +368,44 @@ test('issue 44: a response cut by the size cap keeps its decoding (UTF-8 stays U
   const bin = await bytes('application/octet-stream', 'ff'.repeat(10), { maxResponseBytes: 6 }); // all the bytes read, not three fewer
   assert.deepStrictEqual([bin.truncated, bin.isBinary, bin.body, bin.sizeBytes], [true, true, Buffer.from('ff'.repeat(6), 'hex').toString('base64'), 6]);
 });
+
+/* Issue 45: what every request carries without being asked, and that the app's User-Agent can be replaced. */
+test('issue 45: the default headers are the app\'s User-Agent plus the ones the Headers tab lists as sent with every request', async () => {
+  const R = require('../lib/request');
+  const { USER_AGENT } = require('../lib/executor');
+  assert.strictEqual(USER_AGENT, 'Jawab/' + require('../package.json').version);
+  const r = await executeRequest(spec({ url: base + '/echo' }));
+  const got = JSON.parse(r.body).headers;
+  const listed = R.networkHeaders(R.normalizeRequest({}), require('../package.json').version);
+  assert.deepStrictEqual(listed.map((x) => x.key), ['User-Agent', 'Accept', 'Accept-Language', 'Accept-Encoding', 'Sec-Fetch-Mode']);
+  for (const x of listed) assert.strictEqual(got[x.key.toLowerCase()], x.value, x.key);
+  // nothing else goes out: a header the network layer starts adding has to be listed too
+  assert.deepStrictEqual(Object.keys(got).sort(), listed.map((x) => x.key.toLowerCase()).concat(['host', 'connection']).sort());
+});
+
+test('issue 45: a User-Agent row replaces the default, also an empty one, and the default goes along on a redirect', async () => {
+  const own = await executeRequest(spec({ url: base + '/echo', headers: [['user-agent', 'mine/1'], ['Accept', 'text/x'], ['Accept-Language', 'ar'], ['Accept-Encoding', 'identity']] }));
+  const h = JSON.parse(own.body).headers;
+  assert.deepStrictEqual([h['user-agent'], h.accept, h['accept-language'], h['accept-encoding']], ['mine/1', 'text/x', 'ar', 'identity']);
+  const empty = await executeRequest(spec({ url: base + '/echo', headers: [['User-Agent', '']] }));
+  assert.strictEqual(JSON.parse(empty.body).headers['user-agent'], '');
+  const hop = await executeRequest(spec({ url: base + '/redirect' }));
+  assert.strictEqual(JSON.parse(hop.body).headers['user-agent'], require('../lib/executor').USER_AGENT);
+});
+
+test('issue 45: networkHeaders leaves out what the user set, keeps the fixed one, and userAgent takes only a plain version', () => {
+  const R = require('../lib/request');
+  const m = R.normalizeRequest({ headers: [{ key: ' user-AGENT ', value: 'x', enabled: true }, { key: 'Accept', value: 'a', enabled: false }, { key: 'Sec-Fetch-Mode', value: 'navigate', enabled: true }, { key: 'accept-encoding', value: 'br', enabled: true }] });
+  assert.deepStrictEqual(R.networkHeaders(m, '1.2.3'), [{ key: 'Accept', value: '*/*' }, { key: 'Accept-Language', value: '*' }, { key: 'Sec-Fetch-Mode', value: 'cors', fixed: true }]);
+  assert.strictEqual(R.networkHeaders(R.normalizeRequest({}), '1.2.3')[0].value, 'Jawab/1.2.3');
+  // fetch offers Brotli over https only
+  const enc = (url) => R.networkHeaders(R.resolveModel(R.normalizeRequest({ url }), {}), '').find((x) => x.key === 'Accept-Encoding').value;
+  assert.deepStrictEqual(['https://a.test/', 'HTTPS://a.test', 'http://a.test/', 'a.test', ''].map(enc), ['br, gzip, deflate', 'br, gzip, deflate', 'gzip, deflate', 'gzip, deflate', 'gzip, deflate']);
+  // a header the Auth tab sends under one of these names replaces the default as well
+  const viaAuth = R.networkHeaders(R.resolveModel(R.normalizeRequest({ auth: { type: 'apikey', keyName: 'User-Agent', keyValue: 'from-auth', addTo: 'header' } }), {}), '1.2.3');
+  assert.ok(R.authParts(R.normalizeRequest({ auth: { type: 'apikey', keyName: 'User-Agent', keyValue: 'from-auth', addTo: 'header' } }).auth).header, 'the fixture sends a header');
+  assert.deepStrictEqual(viaAuth.map((x) => x.key), ['Accept', 'Accept-Language', 'Accept-Encoding', 'Sec-Fetch-Mode']);
+  assert.deepStrictEqual(['0.5.3', ' v1.0.0-beta.1 ', '', undefined, 7, 'a b', '1\r\nX: y', 'x'.repeat(41)].map(R.userAgent), ['Jawab/0.5.3', 'Jawab/1.0.0-beta.1', 'Jawab', 'Jawab', 'Jawab', 'Jawab', 'Jawab', 'Jawab']);
+  const spec1 = R.buildSpec(R.resolveModel(R.normalizeRequest({ url: 'http://a.test/' }), {}));
+  assert.deepStrictEqual(spec1.headers, [], 'the defaults are not part of the spec, so not of a cURL export either');
+});
