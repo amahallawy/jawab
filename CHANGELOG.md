@@ -15,12 +15,15 @@ All notable changes to Jawab are recorded here. The format follows
   `User-Agent` may answer differently than before. (#45)
 - **The Headers tab lists what every request carries.** Under "Sent with
   every request" it shows `User-Agent`, `Accept: */*`,
-  `Accept-Language: *`, `Accept-Encoding: gzip, deflate` and
-  `Sec-Fetch-Mode: cors`. They were always sent but shown nowhere. A row
-  of your own replaces any of them except `Sec-Fetch-Mode`, which the
-  network layer always sets. "Copy as cURL" still exports only the
-  headers of the request itself, so cURL sends its own `User-Agent` and
-  `Accept`. (#45)
+  `Accept-Language: *`, `Accept-Encoding` (`br, gzip, deflate` for an
+  https address, `gzip, deflate` otherwise) and `Sec-Fetch-Mode: cors`.
+  They were always sent but shown nowhere. A row of your own replaces any
+  of them except `Sec-Fetch-Mode`, which the network layer always sets.
+  Two cases are not shown: with a `Range` row the network layer sends
+  `Accept-Encoding: identity`, and with a conditional row such as
+  `If-None-Match` it adds `Cache-Control` and `Pragma: no-cache`. "Copy
+  as cURL" still exports only the headers of the request itself, so cURL
+  sends its own `User-Agent` and `Accept`. (#45)
 
 ### Fixed
 

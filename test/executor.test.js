@@ -398,6 +398,13 @@ test('issue 45: networkHeaders leaves out what the user set, keeps the fixed one
   const m = R.normalizeRequest({ headers: [{ key: ' user-AGENT ', value: 'x', enabled: true }, { key: 'Accept', value: 'a', enabled: false }, { key: 'Sec-Fetch-Mode', value: 'navigate', enabled: true }, { key: 'accept-encoding', value: 'br', enabled: true }] });
   assert.deepStrictEqual(R.networkHeaders(m, '1.2.3'), [{ key: 'Accept', value: '*/*' }, { key: 'Accept-Language', value: '*' }, { key: 'Sec-Fetch-Mode', value: 'cors', fixed: true }]);
   assert.strictEqual(R.networkHeaders(R.normalizeRequest({}), '1.2.3')[0].value, 'Jawab/1.2.3');
+  // fetch offers Brotli over https only
+  const enc = (url) => R.networkHeaders(R.resolveModel(R.normalizeRequest({ url }), {}), '').find((x) => x.key === 'Accept-Encoding').value;
+  assert.deepStrictEqual(['https://a.test/', 'HTTPS://a.test', 'http://a.test/', 'a.test', ''].map(enc), ['br, gzip, deflate', 'br, gzip, deflate', 'gzip, deflate', 'gzip, deflate', 'gzip, deflate']);
+  // a header the Auth tab sends under one of these names replaces the default as well
+  const viaAuth = R.networkHeaders(R.resolveModel(R.normalizeRequest({ auth: { type: 'apikey', keyName: 'User-Agent', keyValue: 'from-auth', addTo: 'header' } }), {}), '1.2.3');
+  assert.ok(R.authParts(R.normalizeRequest({ auth: { type: 'apikey', keyName: 'User-Agent', keyValue: 'from-auth', addTo: 'header' } }).auth).header, 'the fixture sends a header');
+  assert.deepStrictEqual(viaAuth.map((x) => x.key), ['Accept', 'Accept-Language', 'Accept-Encoding', 'Sec-Fetch-Mode']);
   assert.deepStrictEqual(['0.5.3', ' v1.0.0-beta.1 ', '', undefined, 7, 'a b', '1\r\nX: y', 'x'.repeat(41)].map(R.userAgent), ['Jawab/0.5.3', 'Jawab/1.0.0-beta.1', 'Jawab', 'Jawab', 'Jawab', 'Jawab', 'Jawab', 'Jawab']);
   const spec1 = R.buildSpec(R.resolveModel(R.normalizeRequest({ url: 'http://a.test/' }), {}));
   assert.deepStrictEqual(spec1.headers, [], 'the defaults are not part of the spec, so not of a cURL export either');
