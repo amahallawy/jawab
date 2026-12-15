@@ -431,5 +431,118 @@ test('the temporary-file age limit grows with the lock wait (issue 82)', async (
   const t = new Date(Date.now() - 120e3); fs.utimesSync(p, t, t); // two minutes old
   assert.deepStrictEqual(await createStore(dir, { lockStaleMs: 60e3 }).sweepTemp(), []); // a save may wait 90 s: keep 180 s
   assert.ok(fs.existsSync(p));
-  assert.deepStrictEqual(await createStore(dir).sweepTemp(), [path.basename(p)]);
+  await createStore(dir).sweepTemp(); // the default limit: removed (by this call or by the sweep createStore starts itself)
+  assert.ok(!fs.existsSync(p));
+});
+
+/* ---- a data file another program keeps open (issue 83) ---- */
+
+/** Replace fs.promises.rename for renames onto history.json with fn(attempt) until restore() is called. */
+function stubRename(fn) {
+  const real = fs.promises.rename;
+  let attempts = 0;
+  fs.promises.rename = async function (from, to) {
+    if (path.basename(String(to)) === 'history.json') { attempts++; const e = fn(attempts); if (e) throw e; }
+    return real.call(this, from, to);
+  };
+  return { attempts: () => attempts, restore: () => { fs.promises.rename = real; } };
+}
+const errno = (code) => Object.assign(new Error(code + ': simulated'), { code });
+
+test('a rename refused a few times (file in use) is retried and the save succeeds (issue 83)', async () => {
+  const dir = tmp(), s = createStore(dir);
+  await s.write('history', { entries: [] });
+  const stub = stubRename((n) => (n <= 3 ? errno(['EPERM', 'EBUSY', 'EACCES'][n - 1]) : null));
+  try {
+    await s.write('history', { entries: [{ id: 'x' }] }, { expectedRev: (await s.readWithRev('history')).rev });
+  } finally { stub.restore(); }
+  assert.strictEqual(stub.attempts(), 4);
+  assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'x' }] });
+  assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
+});
+
+test('a rename that is never allowed fails after the budget with IN_USE and a plain message, leaving the file as it was (issue 83)', async () => {
+  const dir = tmp(), s = createStore(dir, { renameBudgetMs: 300 });
+  await s.write('history', { entries: [{ id: 'old' }] });
+  const stub = stubRename(() => errno('EPERM'));
+  const t0 = Date.now();
+  let err;
+  try { await s.write('history', { entries: [{ id: 'new' }] }, { expectedRev: (await s.readWithRev('history')).rev }); } catch (e) { err = e; } finally { stub.restore(); }
+  const ms = Date.now() - t0;
+  assert.ok(err, 'the save should have failed');
+  assert.strictEqual(err.code, 'IN_USE');
+  assert.match(err.message, /^history\.json could not be replaced: another program has it open\. Tried for 0\.\d s\./);
+  assert.ok(!err.message.includes(dir), 'no path in the message: ' + err.message);
+  assert.strictEqual(err.cause && err.cause.code, 'EPERM');
+  assert.ok(ms >= 300 && ms < 2000, 'took ' + ms + ' ms');
+  assert.ok(stub.attempts() > 10, 'retried often: ' + stub.attempts());
+  assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'old' }] });
+  assert.deepStrictEqual(fs.readdirSync(dir), ['history.json'], 'no .tmp or .lock left');
+
+  const u = stubRename(() => errno('EPERM')); // an unconditional save fails the same way
+  try { await assert.rejects(s.write('history', { entries: [] }), { code: 'IN_USE' }); } finally { u.restore(); }
+});
+
+test('other rename errors are not retried (issue 83)', async () => {
+  const dir = tmp(), s = createStore(dir);
+  await s.write('history', { entries: [] });
+  const stub = stubRename(() => errno('EXDEV'));
+  try { await assert.rejects(s.write('history', { entries: [{ id: 'x' }] }), { code: 'EXDEV' }); } finally { stub.restore(); }
+  assert.strictEqual(stub.attempts(), 1);
+});
+
+test('the rename budget is 6 s, and stays well below the stale-lock age (issue 83)', async () => {
+  const { RENAME_BUDGET_MS } = require('../lib/store');
+  assert.strictEqual(RENAME_BUDGET_MS, 6000);
+  const dir = tmp(), s = createStore(dir, { lockStaleMs: 1000 }); // a shorter lock age caps the budget at 60 % of it
+  await s.write('history', { entries: [] });
+  const stub = stubRename(() => errno('EPERM'));
+  const t0 = Date.now();
+  try { await assert.rejects(s.write('history', { entries: [{ id: 'x' }] }), { code: 'IN_USE' }); } finally { stub.restore(); }
+  const ms = Date.now() - t0;
+  assert.ok(ms >= 550 && ms < 2000, 'took ' + ms + ' ms');
+});
+
+test('a save waits for another process to close the data file (Windows) (issue 83)', { skip: process.platform !== 'win32' && 'renaming over an open file only fails on Windows' }, async () => {
+  const dir = tmp(), s = createStore(dir), file = path.join(dir, 'history.json');
+  await s.write('history', { entries: [] });
+  const { spawn } = require('node:child_process');
+  const holder = spawn(process.execPath, ['-e', 'const fs = require("node:fs"); const fd = fs.openSync(process.argv[1], "r"); process.stdout.write("open"); setTimeout(() => fs.closeSync(fd), 700);', file], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((r) => holder.stdout.once('data', r));
+  const t0 = Date.now();
+  await s.write('history', { entries: [{ id: 'x' }] }, { expectedRev: (await s.readWithRev('history')).rev });
+  const ms = Date.now() - t0;
+  await new Promise((r) => holder.once('exit', r));
+  assert.ok(ms >= 300, 'the file was open, yet the rename went through after ' + ms + ' ms'); // the old budget gave up at about 400 ms
+  assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'x' }] });
+});
+
+test('a read-only data file fails the save at once with READ_ONLY (Windows) (issue 83)', { skip: process.platform !== 'win32' && 'a read-only file only blocks the rename on Windows' }, async () => {
+  const dir = tmp(), s = createStore(dir), file = path.join(dir, 'history.json');
+  await s.write('history', { entries: [{ id: 'old' }] });
+  fs.chmodSync(file, 0o444);
+  const t0 = Date.now();
+  try {
+    await assert.rejects(s.write('history', { entries: [{ id: 'new' }] }, { expectedRev: (await s.readWithRev('history')).rev }),
+      (e) => e.code === 'READ_ONLY' && /^history\.json could not be replaced: it is read-only\./.test(e.message) && !e.message.includes(dir));
+  } finally { fs.chmodSync(file, 0o666); }
+  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'old' }] });
+  assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
+});
+
+test('moving a corrupt file aside gives up after a short try when it is held open (issue 83)', async () => {
+  const dir = tmp(), s = createStore(dir, { settleMs: 50 }), file = path.join(dir, 'history.json');
+  fs.writeFileSync(file, '{ not json');
+  const old = new Date(Date.now() - 60e3); fs.utimesSync(file, old, old); // long settled
+  const real = fs.promises.rename;
+  let tries = 0;
+  fs.promises.rename = async function (from, to) { if (/\.corrupt-\d+$/.test(String(to))) { tries++; throw errno('EPERM'); } return real.call(this, from, to); };
+  const t0 = Date.now();
+  let r;
+  try { r = await s.readWithRev('history'); } finally { fs.promises.rename = real; }
+  const ms = Date.now() - t0;
+  assert.deepStrictEqual(r, { data: null, rev: null });
+  assert.ok(tries > 1 && ms >= 900 && ms < 3000, tries + ' tries in ' + ms + ' ms');
+  assert.ok(fs.existsSync(file), 'left in place');
 });

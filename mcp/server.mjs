@@ -92,6 +92,10 @@ function toolResult(obj) {
 function errorResult(e) {
   let msg;
   if (e instanceof ToolError || (e && e.code === 'CONFLICT')) msg = e.message;
+  else if (e && (e.code === 'IN_USE' || e.code === 'READ_ONLY')) { // the store's message names the document, not its folder
+    msg = e.message;
+    log(`save failed: ${e.message} (${e.cause && e.cause.code})`);
+  }
   else { msg = 'Internal error (details in the MCP server log).'; log(`unexpected error: ${e && e.stack ? e.stack : e}`); } // an fs / parser message can carry a path or a piece of file content
   return { isError: true, content: [{ type: 'text', text: msg }] };
 }

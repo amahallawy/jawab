@@ -27,6 +27,16 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **A save now waits up to 6 seconds for a data file another program has
+  open.** On Windows a data file cannot be replaced while any program has
+  it open, and a save gave up after about 0.4 seconds. With other
+  processes reading the file every 10 ms, 3 to 13 % of saves needed
+  longer, the longest 4.9 seconds. A file kept open for longer still
+  fails the save, now with a message that says another program has it
+  open; a read-only file fails at once and says so. Both name the file
+  and also reach MCP clients, which before saw only "Internal error".
+  (#83)
+
 - **Leftovers of a writer that was killed mid-save no longer make saves
   fail.** This applies to the desktop app, the VS Code extension and the
   MCP server, which share the data folder. (#82)
