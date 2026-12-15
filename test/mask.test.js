@@ -240,18 +240,24 @@ test('issue 48: a large body with many values under a secret-named key is masked
 
 test('issue 48: the one-pass replacement gives what replacing span by span gave', () => {
   const spanBySpan = (text, spans) => { spans.slice().sort((a, b) => b.start - a.start).forEach((s) => { text = text.slice(0, s.start) + s.text + text.slice(s.end); }); return text; };
-  let seed = 48; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed % n; };
+  // the high bits: the low ones of this kind of generator repeat every few calls
+  let seed = 48; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 12) % n; };
+  let touching = 0, atStart = 0, atEnd = 0, total = 0;
   for (let round = 0; round < 300; round++) {
     const text = Array.from({ length: rnd(60) }, () => 'abcdef"{}[],: '[rnd(14)]).join('');
     const spans = []; let at = 0;
-    while (at < text.length && spans.length < 12) { // sorted, not overlapping; some empty, some touching, some at either end
-      const start = at + rnd(4), end = Math.min(text.length, start + rnd(4));
-      if (start > text.length) break;
+    while (spans.length < 12) { // what the callers give: at least one character each, inside the text, not overlapping
+      const start = at + rnd(4), end = start + 1 + rnd(4);
+      if (end > text.length) break;
+      if (spans.length && start === at) touching++;
+      if (start === 0) atStart++;
+      if (end === text.length) atEnd++;
       spans.push({ start, end, text: ['', 'X', '"' + MASK + '"', 'longer replacement'][rnd(4)] });
-      at = end;
+      at = end; total++;
     }
     const shuffled = spans.slice().sort(() => rnd(3) - 1);
     assert.strictEqual(M._replaceSpans(text, shuffled.map((s) => ({ ...s }))), spanBySpan(text, spans), JSON.stringify({ text, spans }));
   }
+  assert.ok(total > 1000 && touching > 100 && atStart > 20 && atEnd > 20, 'the generator covers touching spans and both ends: ' + JSON.stringify({ total, touching, atStart, atEnd }));
   assert.strictEqual(M._replaceSpans('abc', []), 'abc');
 });
