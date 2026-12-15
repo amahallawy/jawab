@@ -974,3 +974,12 @@ test('issue 47: the MCP server refuses to nest folders deeper than the app keeps
   await S.ok('move_item', { path: 'Deep47/side/inner', parent: path(38) });
   await S.ok('delete_item', { path: 'Deep47' });
 });
+
+test('issue 49: stored environments with rows that are not objects are read without them', () => {
+  const { shape } = require('../mcp/data');
+  const row = { key: 'k', value: 'v', enabled: true };
+  const d = shape('environments', { envs: [{ id: 'e1', name: 'E', vars: [null, row, 'x'] }], globals: [null, row, 3], activeEnv: 'e1' });
+  assert.deepStrictEqual(d.globals, [row]);
+  assert.deepStrictEqual(d.envs[0].vars, [row]);
+  assert.strictEqual(d.envs[0].name, 'E'); assert.strictEqual(d.activeEnv, 'e1');
+});

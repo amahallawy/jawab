@@ -27,6 +27,25 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Six small robustness fixes from the 0.5.0 test pass.** None of them
+  lost data in normal use; most needed a hand-edited file or a second
+  writer. (#49)
+  - A collection, folder or request whose id is a word such as
+    `constructor` or `__proto__` is no longer dropped when collections
+    load.
+  - A row in `environments.json` that is not an object, for example
+    `null`, is left out on load. Before, Manage environments could fail
+    to open, and the MCP server's `set_variable` failed.
+  - The MCP server's `list_history` no longer fails on an entry whose
+    time is not a valid date; that entry's time is shown as `null`.
+  - GraphQL schema fields, arguments and enum values without a name are
+    left out of the schema browser; they were listed as "undefined".
+  - Two writers in one process can no longer pick the same temporary
+    file while saving.
+  - The bridge between the interface and the app refuses a document
+    that would not be saved as a JSON object or list, and a request id
+    that is still in use, which would have left the first request with
+    no way to cancel it.
 - **The MCP server reads, exports and saves a large body with many
   secret values without stalling.** Hiding the values under a
   secret-named key (`token`, `password` and the like) in a JSON body

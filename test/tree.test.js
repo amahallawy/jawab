@@ -240,3 +240,18 @@ test('issue 47: moves that do not go deeper stay possible, also inside a tree at
   assert.strictEqual(T.canMove(c, 'qcol', null), true, 'collections reorder at the top level whatever they hold');
   assert.strictEqual(T.tooDeep(c, null, c[0]), false);
 });
+
+test('issue 49: a collection, folder or request whose id is an Object.prototype name is kept on load', () => {
+  const names = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'];
+  const raw = names.map((id) => ({ id, name: 'C ' + id, items: [
+    { type: 'folder', id: id + '2', name: 'F', items: [] },
+    { type: 'request', id: 'r-' + id, name: 'R', request: req('GET', 'http://h/') }
+  ] }));
+  raw[0].items.push({ type: 'request', id: 'isPrototypeOf', name: 'Odd id', request: req('GET', 'http://h/') });
+  const out = T.sanitizeCollections(JSON.parse(JSON.stringify(raw)));
+  assert.deepStrictEqual(out.map((c) => c.id), names);
+  assert.deepStrictEqual(out[0].items.map((n) => n.id), ['constructor2', 'r-constructor', 'isPrototypeOf']);
+  // a repeated id is still dropped, also when it is one of these names
+  const twice = T.sanitizeCollections([{ id: 'constructor', name: 'A', items: [] }, { id: 'constructor', name: 'B', items: [] }]);
+  assert.deepStrictEqual(twice.map((c) => c.name), ['A']);
+});
