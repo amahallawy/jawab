@@ -507,3 +507,24 @@ test('a url.raw whose host differs from the host parts is noted', () => {
   assert.deepStrictEqual(n({ raw: 'https://h/x', host: 'h' }), []);
   assert.ok(timed(() => n({ raw: 'a://' + 'b'.repeat(200000), host: ['c'] })) < 1000);
 });
+
+test('overriddenGlobals lists the enabled incoming keys that an enabled global already has', () => {
+  const globals = [{ key: 'a', value: '1', enabled: true }, { key: ' b ', value: '2' }, { key: 'off', value: '3', enabled: false }, { key: 'c', value: '4', enabled: true }];
+  const vars = [{ key: 'a', value: 'x', enabled: true }, { key: 'b ', value: 'x', enabled: true }, { key: 'off', value: 'x', enabled: true },
+    { key: 'c', value: 'x', enabled: false }, { key: 'd', value: 'x', enabled: true }, { key: 'a', value: 'y', enabled: true }];
+  assert.deepStrictEqual(P.overriddenGlobals(globals, vars), ['a', 'b']);
+  assert.deepStrictEqual(globals.length, 4);
+});
+test('overriddenGlobals ignores non-string keys, odd rows and non-lists', () => {
+  assert.deepStrictEqual(P.overriddenGlobals([null, 3, { key: 5, enabled: true }, { key: '', enabled: true }, { enabled: true }], [null, { key: 5 }, { key: '' }, {}]), []);
+  [undefined, null, 'x', {}, 5].forEach((bad) => {
+    assert.deepStrictEqual(P.overriddenGlobals(bad, [{ key: 'a' }]), []);
+    assert.deepStrictEqual(P.overriddenGlobals([{ key: 'a' }], bad), []);
+  });
+  const many = Array.from({ length: 100000 }, (_, i) => ({ key: 'k' + i, enabled: true }));
+  assert.ok(timed(() => assert.strictEqual(P.overriddenGlobals(many, many).length, 100000)) < 1000);
+});
+test('shown is exported and cuts like the summary lines', () => {
+  assert.strictEqual(P.shown('x'.repeat(61)), 'x'.repeat(59) + '…');
+  assert.deepStrictEqual([P.shown('abc'), P.shown(5), P.shown(undefined)], ['abc', '', '']);
+});
