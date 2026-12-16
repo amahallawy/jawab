@@ -111,18 +111,123 @@ var Collections = (function () {
       if (r && r.saved) toast('Exported to ' + basename(r.path));
     }, function (e) { toast('Export failed: ' + ((e && e.message) || e), 'error'); });
   }
+  /* ---------------------------------------------------------- import */
+  var V1_ERROR = 'This is a Postman v1 collection. In Postman, export it as Collection v2.1 and import that.';
+  var NOT_RECOGNISED = 'Not a Jawab or Postman file.';
+  var MAX_KEPT_NAMES = 10;
+
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function line(text) { return h('div', { text: text, style: 'margin-top:8px' }); }
+  /** Names taken from the file as one line of text: each cut like the other names, at most MAX_KEPT_NAMES, then "and N more". */
+  function nameList(names) {
+    return names.slice(0, MAX_KEPT_NAMES).map(shown).join(', ') + (names.length > MAX_KEPT_NAMES ? ', and ' + (names.length - MAX_KEPT_NAMES) + ' more' : '');
+  }
+  function failed(message) { toast('Import failed: ' + message, 'error'); }
+
+  /** The environment was added to App.envs; make it active only when none is, save, and refresh what shows variables. True when it became active. */
+  function addEnvironment(env) {
+    var madeActive = App.activeEnv === '';
+    App.envs.push(env);
+    if (madeActive) App.activeEnv = env.id;
+    afterVariablesChanged();
+    return madeActive;
+  }
+  function afterVariablesChanged() {
+    App.saveEnvs();
+    Envs.reload();
+    ReqUI.refreshUrlTooltip();
+    App.touch();
+  }
+  /** One sentence saying whether the new environment is the active one (and if not, which is). */
+  function activeLine(env, madeActive) {
+    var count = plural(env.vars.length, 'variable', 'variables');
+    var name = shown(env.name);
+    if (madeActive) return line('Environment "' + name + '" added (' + count + ') and made active');
+    var active = App.env();
+    return line('Environment "' + name + '" added (' + count + '). "' + shown(active ? active.name : '') + '" is still the active environment: switch to "' + name + '" to use these values.');
+  }
+  /** When the added environment became the active one, the Globals it now overrides (Jawab reads Globals first, the environment on top). */
+  function overriddenLine(env, madeActive) {
+    var names = madeActive ? overriddenGlobals(App.globals, env.vars) : [];
+    return names.length ? line('These Globals are now overridden by it: ' + nameList(names)) : null;
+  }
+  /** The "Not imported" heading and its list, or nothing when there are no lines. */
+  function notImported(lines) {
+    if (!lines.length) return null;
+    return h('div', { style: 'margin-top:12px' },
+      h('div', { class: 'env-title', text: 'Not imported' }),
+      h('ul', {}, lines.map(function (t) { return h('li', { text: t }); })));
+  }
+  function showSummary(name, parts) {
+    openModal({ title: 'Imported "' + shown(name) + '" from Postman', content: h('div', {}, parts), actions: [{ label: 'OK', primary: true }] });
+  }
+
+  function importJawab(doc) {
+    var r = importDoc(doc);
+    if (!r.ok) { failed(r.error); return; }
+    App.collections.push(r.collection);
+    setOpen(r.collection.id, true);
+    changed();
+    toast('Imported "' + shown(r.collection.name) + '" (' + plural(countRequests(r.collection), 'request', 'requests') + ')');
+  }
+  function importPostmanCollection(doc) {
+    var r = convertPostmanCollection(doc);
+    if (!r.ok) { failed(r.error); return; }
+    var c = r.collection, notes = summarizeNotes(r.notes);
+    App.collections.push(c);
+    setOpen(c.id, true);
+    changed();
+    var madeActive = r.environment ? addEnvironment(r.environment) : false;
+    var active = App.env();
+    if (!notes.length && !r.environment && !active) { toast('Imported "' + shown(c.name) + '" (' + plural(r.counts.requests, 'request', 'requests') + ')'); return; }
+    showSummary(c.name, [
+      line(plural(r.counts.requests, 'request', 'requests') + ' in ' + plural(r.counts.folders, 'folder', 'folders')),
+      r.environment ? activeLine(r.environment, madeActive) : active ? line('Requests will use the active environment "' + shown(active.name) + '".') : null,
+      r.environment ? overriddenLine(r.environment, madeActive) : null,
+      notImported(notes)
+    ]);
+  }
+  function importPostmanEnvironment(doc) {
+    var r = convertPostmanEnvironment(doc);
+    if (!r.ok) { failed(r.error); return; }
+    var env = r.environment;
+    if (r.scope === 'globals') { importPostmanGlobals(env); return; }
+    var madeActive = addEnvironment(env);
+    var count = plural(env.vars.length, 'variable', 'variables');
+    showSummary(env.name, [
+      line(r.emptyValues ? count + ', ' + r.emptyValues + (r.emptyValues === 1 ? ' with an empty value' : ' with empty values') : count),
+      activeLine(env, madeActive),
+      overriddenLine(env, madeActive)
+    ]);
+  }
+  function importPostmanGlobals(env) {
+    var merged = mergeGlobals(App.globals, env.vars);
+    App.globals = merged.rows;
+    afterVariablesChanged();
+    showSummary(env.name, [
+      line(plural(merged.added, 'variable', 'variables') + ' added to Globals'),
+      merged.kept.length ? line('Already in Globals and left as they were: ' + nameList(merged.kept)) : null
+    ]);
+  }
+
+  /** Imports a file the person picked: {name, text}. Nothing in it is run, and none of its text is set as HTML. */
+  function importFile(f) {
+    var doc;
+    try { doc = JSON.parse(f.text); } catch (e) { failed(f.name + ' is not valid JSON'); return; }
+    try {
+      var kind = detectImport(doc);
+      if (kind === 'jawab') importJawab(doc);
+      else if (kind === 'postman-collection') importPostmanCollection(doc);
+      else if (kind === 'postman-environment' || kind === 'postman-globals') importPostmanEnvironment(doc);
+      else failed(kind === 'postman-v1' ? V1_ERROR : NOT_RECOGNISED);
+    } catch (e) {
+      failed((e && e.message) || e); // an unexpected exception must not abort silently
+    }
+  }
   function importCollection() {
     window.api.openTextFile().then(function (f) {
-      if (!f) return;
-      var doc;
-      try { doc = JSON.parse(f.text); } catch (e) { toast('Import failed: ' + f.name + ' is not valid JSON', 'error'); return; }
-      var r = importDoc(doc);
-      if (!r.ok) { toast('Import failed: ' + r.error, 'error'); return; }
-      App.collections.push(r.collection);
-      setOpen(r.collection.id, true);
-      changed();
-      toast('Imported "' + r.collection.name + '" (' + countRequests(r.collection) + ' requests)');
-    }, function (e) { toast('Import failed: ' + ((e && e.message) || e), 'error'); });
+      if (f) importFile(f);
+    }, function (e) { failed((e && e.message) || e); });
   }
 
   /* ---------------------------------------------------------- drag and drop */
@@ -343,5 +448,5 @@ var Collections = (function () {
     render();
   }
 
-  return { init: init, render: render, changed: changed, open: openRequest, openSaveDialog: openSaveDialog, setQuery: function (q) { query = q; render(); } };
+  return { init: init, render: render, changed: changed, importFile: importFile, open: openRequest, openSaveDialog: openSaveDialog, setQuery: function (q) { query = q; render(); } };
 })();

@@ -71,8 +71,48 @@ over the old one once. Running from source never checks for updates.
 - Requests with headers, query params, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining
 - Response extraction into variables, history, cookies
-- cURL import and export, GraphQL with schema fetch
+- cURL and Postman import, cURL export, GraphQL with schema fetch
 - MCP server with a host allow-list and secret masking (see [`mcp/README.md`](mcp/README.md))
+
+## Coming from Postman
+
+You can bring your Postman collections and environments into Jawab. This
+works in the desktop app and in the VS Code extension.
+
+1. In Postman, export the collection as "Collection v2.1".
+2. Export each environment you use.
+3. In Jawab, open the **Collections** tab and click **Import**. Do this once
+   for each file, and import the environment first.
+
+**What comes across:** folders and requests, in the same order; headers and
+query parameters; raw, form, URL-encoded and GraphQL bodies; Bearer, Basic,
+API key and OAuth 2 (client credentials) auth; and variables. A request that
+uses its folder's or collection's auth gets a copy of it.
+
+**What does not:** scripts, saved example responses, descriptions, binary file
+bodies, auth types other than the four above, OAuth 2 grants other than
+client credentials, requests whose method Jawab cannot send (they are
+skipped), Postman's built-in variables such as `{{$guid}}` (left as text),
+variables set on a folder or a single request, and per-request protocol
+settings other than "follow redirects". A file field in a form-data body
+needs its file chosen again. Jawab lists what it did not import after each
+import, so you can see what to check.
+
+Some things to know:
+
+- Postman exports the initial value of a variable, not the value you typed on
+  your own PC. Secrets, such as tokens and passwords, may arrive empty. Fill
+  them in after the import.
+- A collection's own variables become a new environment with the collection's
+  name. Jawab has one active environment at a time. If you used both a
+  collection's variables and a Postman environment, copy the few collection
+  variables into the environment you use.
+- A Postman globals file adds its variables to Jawab's Globals. A variable
+  that already exists there is not changed.
+- When an imported environment becomes the active one, its values take
+  priority over Globals with the same name, and Jawab lists those names.
+- A path variable such as `/users/:id` that has a value is written into the
+  URL. One without a value stays as `:id` and is listed.
 
 ## Run from source
 

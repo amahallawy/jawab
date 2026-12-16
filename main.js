@@ -1,5 +1,5 @@
 'use strict';
-/* global Sidebar, Data -- window globals used by the smoke-test functions below, which run in the renderer */
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests -- window globals used by the smoke-test functions below, which run in the renderer */
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -227,6 +227,9 @@ function runSmoke(win) {
       } else gql.notes.push('introspection sent as POST with the Bearer token and a JSON Content-Type');
       if (gql.problems.length) gql.problems.forEach((p) => errors.push('graphql: ' + p));
       else console.log('  GraphQL checks: ' + gql.notes.join('; '));
+      const imp = await wc.executeJavaScript(`(${smokeImport.toString()})()`);
+      if (imp.problems.length) imp.problems.forEach((p) => errors.push('import: ' + p));
+      else console.log('  Import checks: ' + imp.notes.join('; '));
       const external = await smokeExternal(wc, createStore(dataDir)); // a second store instance = another process writing the files
       if (external.problems.length) external.problems.forEach((p) => errors.push('external: ' + p));
       else console.log('  External-change checks: ' + external.notes.join('; '));
@@ -595,6 +598,129 @@ async function smokeGraphql(port) {
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
   }
+  return { problems, notes };
+}
+
+// Runs inside the renderer, after smokeGraphql: Collections.importFile with small inline Postman documents (never files).
+// Puts App.envs, App.globals, App.activeEnv and App.collections back as it found them, so the steps after it see what they expect.
+async function smokeImport() {
+  const problems = [], notes = [];
+  const $ = (id) => document.getElementById(id);
+  const dialog = () => document.querySelector('#modal-root .modal');
+  const dialogText = () => (dialog() ? dialog().textContent : null);
+  const closeDialog = () => { const ok = document.querySelector('#modal-root .modal-foot .btn.primary'); if (ok) ok.click(); };
+  const toastText = () => $('toast').textContent;
+  const toastIsError = () => $('toast').classList.contains('error');
+  const doImport = (doc) => Collections.importFile({ name: 'smoke.json', text: JSON.stringify(doc) });
+  const before = { envs: App.envs.length, active: App.activeEnv, cols: App.collections.length, globals: App.globals, expanded: Object.assign({}, App.expanded) };
+  const req = (name, method, url) => ({ name, request: { method, url: { raw: url } } });
+  try {
+    if (dialog()) { problems.push('a dialog was already open'); closeDialog(); }
+
+    // 1) an environment file: added, secret flag kept, activated only when none is active, dialog names it
+    const act = { id: 'smoke_act', name: 'Smoke active', vars: [{ key: 'host', value: 'a', enabled: true }] };
+    App.envs.push(act); App.activeEnv = act.id;
+    doImport({ name: 'Smoke staging', values: [{ key: 'host', value: 'h', type: 'default', enabled: true }, { key: 'tok', value: '', type: 'secret', enabled: true }], _postman_variable_scope: 'environment' });
+    const staging = App.envs.find((e) => e.name === 'Smoke staging');
+    if (App.envs.length !== before.envs + 2 || !staging) problems.push('environment file: App.envs did not gain "Smoke staging"');
+    else {
+      const tok = staging.vars.find((v) => v.key === 'tok');
+      if (staging.vars.length !== 2 || !tok || tok.secret !== true || staging.vars.some((v) => v.key === 'host' && v.secret)) problems.push('environment rows wrong: ' + JSON.stringify(staging.vars));
+      if (App.activeEnv !== act.id) problems.push('an environment file replaced the active environment');
+      const t = dialogText();
+      if (!t || !t.includes('Smoke staging') || !t.includes('2 variables, 1 with an empty value') || !t.includes('"Smoke active" is still the active environment')) problems.push('environment dialog text: ' + t);
+      else notes.push('environment file: added, secret kept, not made active over an active one, dialog names it');
+    }
+    closeDialog();
+    App.activeEnv = '';
+    App.globals = [{ key: 'host', value: 'g', enabled: true }, { key: 'off', value: 'g', enabled: false }];
+    doImport({ name: 'Smoke prod', values: [{ key: 'host', value: 'p' }, { key: 'off', value: 'p' }], _postman_variable_scope: 'environment' });
+    const prod = App.envs.find((e) => e.name === 'Smoke prod');
+    if (!prod || App.activeEnv !== prod.id) problems.push('with no active environment, the imported one was not made active');
+    else if (!/and made active/.test(dialogText() || '') || !(dialogText() || '').includes('These Globals are now overridden by it: host') || /overridden by it: host, off/.test(dialogText() || '')) problems.push('made-active dialog text: ' + dialogText());
+    else if ($('env-select').value !== prod.id) problems.push('the environment selector does not show the imported environment');
+    else notes.push('made active when none was, and the selector shows it');
+    closeDialog();
+
+    // 1b) a globals file: added rows, an existing one is kept
+    const longKey = 'g'.repeat(70);
+    App.globals = [{ key: 'gkeep', value: 'mine', enabled: true }, { key: longKey, value: 'mine', enabled: true }];
+    doImport({ name: 'Smoke globals', values: [{ key: 'gkeep', value: 'theirs' }, { key: longKey, value: 'theirs' }, { key: 'gnew', value: '1' }], _postman_variable_scope: 'globals' });
+    const gt = dialogText() || '';
+    if (App.globals.length !== 3 || App.globals[0].value !== 'mine' || !App.globals.some((g) => g.key === 'gnew') || !gt.includes('1 variable added to Globals') || !gt.includes('left as they were: gkeep, ' + 'g'.repeat(59) + '…') || gt.includes('g'.repeat(60))) problems.push('globals import wrong: ' + JSON.stringify(App.globals) + ' / ' + gt);
+    else notes.push('globals: added the new row, kept the existing one');
+    closeDialog();
+    App.globals = before.globals;
+
+    // 2) a collection with a folder, two requests, collection bearer auth, a variable and a PURGE request
+    const envsBefore = App.envs.length, colsBefore = App.collections.length;
+    doImport({
+      info: { name: 'Smoke API', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{t}}', type: 'string' }] },
+      variable: [{ key: 't', value: 'abc' }],
+      item: [{ name: 'Folder', item: [req('One', 'GET', 'http://x/1'), req('Two', 'GET', 'http://x/2')] }, req('Purge it', 'PURGE', 'http://x/purge')]
+    });
+    const col = App.collections.find((c) => c.name === 'Smoke API');
+    const folder = col && col.items.find((n) => n.type === 'folder');
+    const one = folder && folder.items.find((n) => n.name === 'One');
+    if (App.collections.length !== colsBefore + 1 || !col || !folder || folder.items.length !== 2 || col.items.length !== 1) problems.push('collection tree wrong: ' + JSON.stringify(col));
+    else if (!one || !one.request.auth || one.request.auth.type !== 'bearer') problems.push('request auth: ' + JSON.stringify(one && one.request.auth));
+    if (App.envs.length !== envsBefore + 1 || !App.envs.some((e) => e.name === 'Smoke API')) problems.push('no environment named after the collection was added');
+    const skipped = summarizeNotes([{ kind: 'method', name: 'Purge it', detail: 'PURGE' }])[0];
+    const ct = dialogText() || '';
+    if (!ct.includes(skipped) || !ct.includes('Not imported') || !ct.includes('2 requests in 1 folder') || !ct.includes('Environment "Smoke API" added (1 variable)')) problems.push('collection dialog text: ' + ct);
+    else notes.push('collection: tree, bearer auth, environment and the "Not imported" line');
+    closeDialog();
+
+    // 2b) a collection variable that is also a Global, with no environment active: made active, the overridden Global is named
+    App.activeEnv = '';
+    App.globals = [{ key: 't', value: 'g', enabled: true }];
+    doImport({ info: { name: 'Smoke API 2' }, variable: [{ key: 't', value: 'x' }], item: [req('Three', 'GET', 'http://x/3')] });
+    const col2 = App.envs.find((e) => e.name === 'Smoke API 2');
+    if (!col2 || App.activeEnv !== col2.id || !(dialogText() || '').includes('These Globals are now overridden by it: t')) problems.push('collection overriding a Global: ' + dialogText());
+    else notes.push('collection environment made active; overridden Global named');
+    closeDialog();
+    App.globals = before.globals;
+
+    // 3) nothing to report and no variables: with an active environment the dialog names it; with none, a toast and no dialog
+    const named = App.envs.find((e) => e.name === 'Smoke prod');
+    App.activeEnv = named.id;
+    doImport({ info: { name: 'Plain' }, item: [req('Only', 'GET', 'http://x/only')] });
+    if (!dialog() || !dialogText().includes('Requests will use the active environment "Smoke prod".')) problems.push('no dialog naming the active environment for a collection without variables: ' + dialogText());
+    else notes.push('plain collection with an active environment: the dialog names it');
+    closeDialog();
+    App.activeEnv = '';
+    doImport({ info: { name: 'Plain' }, item: [req('Only', 'GET', 'http://x/only')] });
+    if (dialog()) { problems.push('a dialog was shown for a collection with nothing to report'); closeDialog(); }
+    if (toastText() !== 'Imported "Plain" (1 request)' || toastIsError()) problems.push('plain collection toast: "' + toastText() + '"');
+    else notes.push('plain collection, no active environment: toast only');
+
+    // 4) not a Postman or Jawab file, and a v1 collection
+    const n4 = App.collections.length;
+    doImport([]);
+    if (App.collections.length !== n4 || dialog() || toastText() !== 'Import failed: Not a Jawab or Postman file.' || !toastIsError()) problems.push('[] import: "' + toastText() + '"');
+    else notes.push('[] refused with the exact toast');
+    doImport({ requests: [], order: [] });
+    if (App.collections.length !== n4 || toastText() !== 'Import failed: This is a Postman v1 collection. In Postman, export it as Collection v2.1 and import that.') problems.push('v1 import: "' + toastText() + '"');
+
+    // 5) a Jawab export, imported as before
+    const src = App.collections[0], n5 = App.collections.length;
+    doImport(exportDoc(src));
+    if (App.collections.length !== n5 + 1 || App.collections[n5].name !== src.name || dialog() || toastText() !== 'Imported "' + src.name + '" (' + countRequests(src) + (countRequests(src) === 1 ? ' request)' : ' requests)')) problems.push('Jawab export import: "' + toastText() + '" ' + App.collections.length);
+    else notes.push('Jawab export imported as before');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  // leave things as found: later steps expect the earlier envs, active environment and collections
+  closeDialog();
+  App.envs.length = before.envs;
+  App.activeEnv = before.active;
+  App.globals = before.globals;
+  App.collections.length = before.cols;
+  App.expanded = before.expanded;
+  Envs.reload(); Collections.render(); ReqUI.refreshUrlTooltip();
+  App.saveEnvs(); App.saveCollections(); App.saveWorkspace();
+  await Data.flush();
   return { problems, notes };
 }
 
