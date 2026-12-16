@@ -385,3 +385,25 @@ test('collection variables beyond 20000 rows are cut at 20000', () => {
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.environment.vars.length, 20000);
 });
+
+const timed = (fn) => { const t = Date.now(); fn(); return Date.now() - t; };
+test('a 200,000-character url.protocol converts quickly (no backtracking regex)', () => {
+  const doc = col([rq('r', { url: { protocol: '/'.repeat(200000) + 'x', host: ['h'] } })]);
+  let r;
+  assert.ok(timed(() => { r = P.convertPostmanCollection(doc); }) < 500);
+  assert.strictEqual(first(r).request.url, 'h');
+  const ok = P.convertPostmanCollection(col([rq('r', { url: { protocol: 'https:', host: ['h'] } }), rq('s', { url: { protocol: '//', host: ['h'] } })]));
+  assert.deepStrictEqual(ok.collection.items.map((n) => n.request.url), ['https://h', 'h']);
+});
+test('a few huge fields each convert in under a second', () => {
+  const big = 200000, cases = {
+    protocol: { url: { protocol: '/'.repeat(big) + 'x', host: ['h'] } },
+    url: { url: 'http://h/' + 'a'.repeat(big), } ,
+    urlWithVars: { url: { raw: 'http://h/' + ':'.repeat(big), variable: [{ key: 'a', value: '1' }] } },
+    header: { url: 'http://h', header: [{ key: 'k', value: 'v'.repeat(big) }] },
+    body: { method: 'POST', url: 'http://h', body: { mode: 'raw', raw: '{{$'.repeat(big) } },
+    path: { url: { host: ['h'], path: [':'.repeat(big)], variable: [{ key: '', value: '1' }] } }
+  };
+  Object.keys(cases).forEach((k) => assert.ok(timed(() => assert.strictEqual(P.convertPostmanCollection(col([rq('r', cases[k])])).ok, true)) < 1000, k));
+  assert.ok(timed(() => assert.strictEqual(P.convertPostmanCollection(col([rq('n'.repeat(big), 'http://h')])).ok, true)) < 1000, 'name');
+});
