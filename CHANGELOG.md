@@ -17,7 +17,7 @@ All notable changes to Jawab are recorded here. The format follows
   globals file adds its variables to Globals and leaves existing ones as they
   were. After an import, a summary lists what was not imported, such as
   scripts, saved responses, unsupported auth types and binary bodies. It works
-  in the desktop app and in the VS Code extension. (#96)
+  in the desktop app and in the VS Code extension. (#96, #100)
 
 ### Security
 
