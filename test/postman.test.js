@@ -435,7 +435,8 @@ test('protocolProfileBehavior on a folder or the collection reaches the requests
   assert.deepStrictEqual(r.notes, []);
   const root = ppb({ protocolProfileBehavior: { followRedirects: false, strictSSL: true } })([rq('A', { url: 'http://h' }), { name: 'F', item: [rq('B', { url: 'http://h' })] }]);
   assert.strictEqual(root.collection.items[0].request.settings.followRedirects, false);
-  assert.deepStrictEqual(root.notes, [{ kind: 'setting', name: 'A', detail: 'strictSSL' }, { kind: 'setting', name: 'B', detail: 'strictSSL' }]);
+  // a setting Jawab does not have is noted once, against the collection that declares it, not once per request under it
+  assert.deepStrictEqual(root.notes, [{ kind: 'setting', name: 'C', detail: 'strictSSL' }]);
 });
 test('a nearer protocolProfileBehavior wins per key: item over folder over collection', () => {
   const r = P.convertPostmanCollection(col([
@@ -446,7 +447,7 @@ test('a nearer protocolProfileBehavior wins per key: item over folder over colle
   assert.deepStrictEqual([f[0].request.settings.followRedirects, f[1].request.settings.followRedirects, g[0].request.settings.followRedirects], [true, false, true]);
   assert.deepStrictEqual(r.notes, []);
   const keys = P.convertPostmanCollection(col([{ name: 'F', protocolProfileBehavior: { disableBodyPruning: true }, item: [{ name: 'T', request: { url: 'http://h' }, protocolProfileBehavior: { disableBodyPruning: false, maxRedirects: 2 } }] }]));
-  assert.deepStrictEqual(keys.notes.map((n) => n.detail).sort(), ['disableBodyPruning', 'maxRedirects']);
+  assert.deepStrictEqual(keys.notes.map((n) => n.name + ':' + n.detail).sort(), ['F:disableBodyPruning', 'T:disableBodyPruning', 'T:maxRedirects']);
 });
 test('inherited protocolProfileBehavior survives hostile shapes and a __proto__ key', () => {
   const r = P.convertPostmanCollection(col([{ name: 'F', protocolProfileBehavior: JSON.parse('{"__proto__":{"followRedirects":false},"x":1}'), item: [rq('A', { url: 'http://h' })] },
@@ -527,4 +528,19 @@ test('overriddenGlobals ignores non-string keys, odd rows and non-lists', () => 
 test('shown is exported and cuts like the summary lines', () => {
   assert.strictEqual(P.shown('x'.repeat(61)), 'x'.repeat(59) + '…');
   assert.deepStrictEqual([P.shown('abc'), P.shown(5), P.shown(undefined)], ['abc', '', '']);
+});
+
+test('settings declared on nested folders are noted where they are declared, not once per request below', () => {
+  const many = {}; for (let k = 0; k < 50; k++) many['k' + k] = 1;
+  let inner = { name: 'leaf', item: Array.from({ length: 5000 }, (_, i) => rq('r' + i, 'http://h')) };
+  for (let d = 0; d < 30; d++) inner = { name: 'f' + d, protocolProfileBehavior: Object.assign({ followRedirects: d === 0 ? false : undefined }, many), item: [inner] };
+  const r = P.convertPostmanCollection(col([inner], { protocolProfileBehavior: many }));
+  assert.strictEqual(r.ok, true);
+  assert.ok(r.notes.length <= 31 * 50, 'notes: ' + r.notes.length);
+  let leaf = r.collection.items[0]; while (leaf.items[0].type === 'folder') leaf = leaf.items[0];
+  assert.strictEqual(leaf.items[4999].request.settings.followRedirects, false);
+});
+test('a backslash before @ in url.raw does not hide a host that differs from the host parts', () => {
+  const r = P.convertPostmanCollection(col([rq('A', { url: { raw: 'https://evil.example\\@api.example.com/x', host: ['api', 'example', 'com'] } })]));
+  assert.deepStrictEqual(r.notes, [{ kind: 'setting', name: 'A', detail: 'url.raw' }]);
 });
