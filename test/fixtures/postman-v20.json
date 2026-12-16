@@ -1,0 +1,55 @@
+{
+  "info": {
+    "name": "Payments API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.0.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": { "token": "{{token}}" }
+  },
+  "item": [
+    {
+      "name": "Charges",
+      "item": [
+        {
+          "name": "List charges",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Debug", "value": "1", "disabled": true }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/charges?limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["charges"],
+              "query": [
+                { "key": "limit", "value": "10" },
+                { "key": "expand", "value": "customer", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get charge",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/charges/:id",
+              "host": ["{{baseUrl}}"],
+              "path": ["charges", ":id"],
+              "variable": [{ "key": "id", "value": "ch_1" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Purge cache",
+      "request": {
+        "method": "PURGE",
+        "url": { "raw": "https://api.example.com/cache" }
+      }
+    }
+  ]
+}
