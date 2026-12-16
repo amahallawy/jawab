@@ -6,6 +6,19 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Import from Postman.** The Import button on the Collections tab now
+  accepts Postman collections (v2.0 and v2.1), Postman environments and
+  Postman globals files, as well as Jawab's own files. It works out which one
+  it was given. A collection keeps its folders, requests, bodies, auth and
+  variables. Its own variables become a new environment with the collection's
+  name; that environment becomes the active one only if none is active. A
+  globals file adds its variables to Globals and leaves existing ones as they
+  were. After an import, a summary lists what was not imported, such as
+  scripts, saved responses, unsupported auth types and binary bodies. It works
+  in the desktop app and in the VS Code extension. (#96)
+
 ### Security
 
 - **The update library now uses a patched `semver`.** Advisory
