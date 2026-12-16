@@ -214,3 +214,83 @@ test('hostile auth settings do not throw, ignore prototype keys and survive sani
   assert.deepStrictEqual([authOf(r, 1).username, authOf(r, 1).password], ['', '7']);
   assert.strictEqual(authOf(r, 2).keyIn, 'header');
 });
+
+test('collection variables become an environment named after the collection', () => {
+  const r = P.convertPostmanCollection(col([], { info: { name: 'Payments API' }, variable: [{ key: 'baseUrl', value: 'https://api.example.com' }, { id: 'old', value: 3 }, { key: ' ', value: 'x' }, { key: 'k', value: 's', type: 'secret', disabled: true }] }));
+  assert.strictEqual(r.environment.name, 'Payments API');
+  assert.match(r.environment.id, /^env_/);
+  assert.deepStrictEqual(r.environment.vars, [{ key: 'baseUrl', value: 'https://api.example.com', enabled: true }, { key: 'old', value: '3', enabled: true }, { key: 'k', value: 's', enabled: false, secret: true }]);
+});
+test('a collection with no variables makes no environment', () => {
+  assert.strictEqual(P.convertPostmanCollection(col([])).environment, null);
+  assert.strictEqual(P.convertPostmanCollection(col([], { variable: [{ key: '', value: 'x' }] })).environment, null);
+});
+test('scripts, saved responses, descriptions, scoped and dynamic variables are noted', () => {
+  const r = P.convertPostmanCollection(col([{ name: 'A', description: 'd', variable: [{ key: 'v', value: '1' }], event: [{ listen: 'test', script: { exec: ['x'] } }], response: [{}, {}],
+    request: { method: 'POST', url: 'http://h/{{$guid}}', header: [{ key: 'X', value: '{{ $timestamp }}' }], body: { mode: 'raw', raw: '{{$guid}} {{name}}' } } }]));
+  const kinds = r.notes.map((n) => n.kind + ':' + n.detail).sort();
+  assert.deepStrictEqual(kinds, ['description:', 'dynamic-var:$guid', 'dynamic-var:$timestamp', 'response:', 'response:', 'scoped-var:', 'script:']);
+  assert.strictEqual(first(r).request.url, 'http://h/{{$guid}}');
+});
+test('an environment file becomes an environment and counts empty values', () => {
+  const r = P.convertPostmanEnvironment(fx('postman-env.json'));
+  assert.deepStrictEqual([r.ok, r.scope, r.environment.name, r.emptyValues], [true, 'environment', 'Staging', 1]);
+  assert.deepStrictEqual(r.environment.vars, [{ key: 'baseUrl', value: 'https://staging.api.example.com', enabled: true }, { key: 'token', value: '', enabled: true, secret: true }, { key: 'debug', value: '1', enabled: false }]);
+});
+test('a globals file is marked as globals; hostile rows do not throw', () => {
+  const r = P.convertPostmanEnvironment({ name: 'My Globals', _postman_variable_scope: 'globals', values: [null, 3, { key: 'a', value: { x: 1 } }, { key: 'b', value: 2 }] });
+  assert.deepStrictEqual([r.scope, r.environment.vars], ['globals', [{ key: 'a', value: '', enabled: true }, { key: 'b', value: '2', enabled: true }]]);
+  assert.strictEqual(P.convertPostmanEnvironment({ name: '', values: [] }).environment.name, 'Imported environment');
+});
+test('mergeGlobals adds new names and keeps existing ones', () => {
+  const existing = [{ key: 'a', value: 'mine', enabled: true }];
+  const m = P.mergeGlobals(existing, [{ key: ' a ', value: 'theirs', enabled: true }, { key: 'b', value: '2', enabled: true }]);
+  assert.deepStrictEqual(m, { rows: [{ key: 'a', value: 'mine', enabled: true }, { key: 'b', value: '2', enabled: true }], added: 1, kept: ['a'] });
+  assert.strictEqual(existing.length, 1);
+});
+test('mergeGlobals skips a repeated incoming key and ignores odd existing rows', () => {
+  const odd = [null, { value: 'no key' }, { key: 5, value: 'n' }];
+  const m = P.mergeGlobals(odd, [{ key: 'x', value: '1', enabled: true }, { key: 'x ', value: '2', enabled: true }]);
+  assert.deepStrictEqual([m.rows.length, m.added, m.kept], [4, 1, ['x']]);
+  assert.deepStrictEqual(m.rows.slice(0, 3), odd);
+});
+test('environment files: too many rows are refused, wrong shapes are not a Postman file, long names are cut', () => {
+  assert.deepStrictEqual(P.convertPostmanEnvironment({ name: 'E', values: new Array(20001).fill({ key: 'k' }) }), { ok: false, error: 'too many variables' });
+  assert.deepStrictEqual(P.convertPostmanEnvironment({ name: 'E' }), { ok: false, error: 'Not a Jawab or Postman file.' });
+  assert.deepStrictEqual(P.convertPostmanEnvironment(null), { ok: false, error: 'Not a Jawab or Postman file.' });
+  assert.strictEqual(P.convertPostmanEnvironment({ name: 'n'.repeat(500), values: [] }).environment.name.length, 200);
+  assert.deepStrictEqual(P.convertPostmanEnvironment({ name: 'E', values: [] }).notes, []);
+});
+test('a script note is made once per request, folder and collection; descriptions count once', () => {
+  const ev = [{ listen: 'prerequest' }, { listen: 'test' }, { listen: 'other' }, null];
+  const r = P.convertPostmanCollection(col([
+    { name: 'F', event: ev, description: { content: 'folder text' }, variable: [{ key: 'v' }], item: [{ name: 'R', event: ev, description: 'a', request: { url: 'http://h', description: 'b' } }] }
+  ], { event: ev, info: { name: 'C', description: { content: 'about' } } }));
+  const count = (kind, name) => r.notes.filter((n) => n.kind === kind && n.name === name).length;
+  assert.deepStrictEqual([count('script', ''), count('script', 'F'), count('script', 'R'), count('description', ''), count('description', 'F'), count('description', 'R'), count('scoped-var', 'F')], [1, 1, 1, 1, 1, 1, 1]);
+  assert.strictEqual(r.notes.length, 7);
+});
+test('dynamic variables are found in every part, once per name per request', () => {
+  const nn = (request) => P.convertPostmanCollection(col([rq('A', request)])).notes.filter((n) => n.kind === 'dynamic-var').map((n) => n.detail);
+  assert.deepStrictEqual(nn({ method: 'POST', url: 'http://h/{{$a}}?{{$a}}', header: [{ key: 'k', value: '{{$b}}' }], body: { mode: 'urlencoded', urlencoded: [{ key: 'x', value: '{{$c}}' }] } }), ['$a', '$b', '$c']);
+  assert.deepStrictEqual(nn({ method: 'POST', url: 'http://h', body: { mode: 'formdata', formdata: [{ key: 'x', value: '{{$d}}' }] } }), ['$d']);
+  assert.deepStrictEqual(nn({ method: 'POST', url: 'http://h', body: { mode: 'graphql', graphql: { query: '{{$e}}', variables: '{"v":"{{$f}}"}' } } }), ['$e', '$f']);
+  assert.deepStrictEqual(nn({ method: 'GET', url: 'http://h/{{name}}/{{$1x}}/{ {$g}}' }), []);
+});
+test('hostile scripts, responses, descriptions and variable lists do not throw and survive sanitizeCollections', () => {
+  const weird = [null, 3, 'x', [], {}, { listen: 5 }, { listen: ['test'] }];
+  const mk = (i) => ({ name: 'N' + i, event: weird[i % weird.length], response: weird[(i + 1) % weird.length], description: weird[(i + 2) % weird.length], variable: weird[(i + 3) % weird.length], request: { method: 'GET', url: 'http://h', description: weird[i % weird.length] } });
+  const items = weird.map((w, i) => mk(i)).concat([{ name: 'F', item: [], event: 'x', description: 7, variable: { a: 1 } }]);
+  const r = P.convertPostmanCollection(col(items, { event: { listen: 'test' }, variable: 'nope', info: { name: 'C', description: 5 } }));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.environment, null);
+  assert.deepStrictEqual(T.sanitizeCollections([r.collection]), [r.collection]);
+  const env = P.convertPostmanCollection(col([], { variable: [null, 4, [], { key: { a: 1 }, id: ['x'] }, { key: 'ok', value: { a: 1 } }] }));
+  assert.deepStrictEqual(env.environment.vars, [{ key: 'ok', value: '', enabled: true }]);
+});
+test('collection variables beyond 20000 rows are cut at 20000', () => {
+  const variable = []; for (let i = 0; i < 20005; i++) variable.push({ key: 'k' + i, value: 'v' });
+  const r = P.convertPostmanCollection(col([], { variable }));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.environment.vars.length, 20000);
+});
