@@ -111,18 +111,108 @@ var Collections = (function () {
       if (r && r.saved) toast('Exported to ' + basename(r.path));
     }, function (e) { toast('Export failed: ' + ((e && e.message) || e), 'error'); });
   }
+  /* ---------------------------------------------------------- import */
+  var V1_ERROR = 'This is a Postman v1 collection. In Postman, export it as Collection v2.1 and import that.';
+  var NOT_RECOGNISED = 'Not a Jawab or Postman file.';
+  var MAX_KEPT_NAMES = 10;
+
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function line(text) { return h('div', { text: text, style: 'margin-top:8px' }); }
+  function failed(message) { toast('Import failed: ' + message, 'error'); }
+
+  /** The environment was added to App.envs; make it active only when none is, save, and refresh what shows variables. True when it became active. */
+  function addEnvironment(env) {
+    var madeActive = App.activeEnv === '';
+    App.envs.push(env);
+    if (madeActive) App.activeEnv = env.id;
+    afterVariablesChanged();
+    return madeActive;
+  }
+  function afterVariablesChanged() {
+    App.saveEnvs();
+    Envs.reload();
+    ReqUI.refreshUrlTooltip();
+    App.touch();
+  }
+  /** One sentence saying whether the new environment is the active one (and if not, which is). */
+  function activeLine(env, madeActive) {
+    var count = plural(env.vars.length, 'variable', 'variables');
+    if (madeActive) return line('Environment "' + env.name + '" added (' + count + ') and made active');
+    var active = App.env();
+    return line('Environment "' + env.name + '" added (' + count + '). "' + (active ? active.name : '') + '" is still the active environment: switch to "' + env.name + '" to use these values.');
+  }
+  /** The "Not imported" heading and its list, or nothing when there are no lines. */
+  function notImported(lines) {
+    if (!lines.length) return null;
+    return h('div', { style: 'margin-top:12px' },
+      h('div', { class: 'env-title', text: 'Not imported' }),
+      h('ul', {}, lines.map(function (t) { return h('li', { text: t }); })));
+  }
+  function showSummary(name, parts) {
+    openModal({ title: 'Imported "' + name + '" from Postman', content: h('div', {}, parts), actions: [{ label: 'OK', primary: true }] });
+  }
+
+  function importJawab(doc) {
+    var r = importDoc(doc);
+    if (!r.ok) { failed(r.error); return; }
+    App.collections.push(r.collection);
+    setOpen(r.collection.id, true);
+    changed();
+    toast('Imported "' + r.collection.name + '" (' + countRequests(r.collection) + ' requests)');
+  }
+  function importPostmanCollection(doc) {
+    var r = convertPostmanCollection(doc);
+    if (!r.ok) { failed(r.error); return; }
+    var c = r.collection, notes = summarizeNotes(r.notes);
+    App.collections.push(c);
+    setOpen(c.id, true);
+    changed();
+    var madeActive = r.environment ? addEnvironment(r.environment) : false;
+    if (!notes.length && !r.environment) { toast('Imported "' + c.name + '" (' + plural(r.counts.requests, 'request', 'requests') + ')'); return; }
+    showSummary(c.name, [
+      line(plural(r.counts.requests, 'request', 'requests') + ' in ' + plural(r.counts.folders, 'folder', 'folders')),
+      r.environment ? activeLine(r.environment, madeActive) : null,
+      notImported(notes)
+    ]);
+  }
+  function importPostmanEnvironment(doc) {
+    var r = convertPostmanEnvironment(doc);
+    if (!r.ok) { failed(r.error); return; }
+    var env = r.environment;
+    if (r.scope === 'globals') { importPostmanGlobals(env); return; }
+    var madeActive = addEnvironment(env);
+    var count = plural(env.vars.length, 'variable', 'variables');
+    showSummary(env.name, [
+      line(r.emptyValues ? count + ', ' + r.emptyValues + (r.emptyValues === 1 ? ' with an empty value' : ' with empty values') : count),
+      activeLine(env, madeActive)
+    ]);
+  }
+  function importPostmanGlobals(env) {
+    var merged = mergeGlobals(App.globals, env.vars);
+    App.globals = merged.rows;
+    afterVariablesChanged();
+    var kept = merged.kept;
+    var names = kept.slice(0, MAX_KEPT_NAMES).join(', ') + (kept.length > MAX_KEPT_NAMES ? ', and ' + (kept.length - MAX_KEPT_NAMES) + ' more' : '');
+    showSummary(env.name, [
+      line(plural(merged.added, 'variable', 'variables') + ' added to Globals'),
+      kept.length ? line('Already in Globals and left as they were: ' + names) : null
+    ]);
+  }
+
+  /** Imports a file the person picked: {name, text}. Nothing in it is run, and none of its text is set as HTML. */
+  function importFile(f) {
+    var doc;
+    try { doc = JSON.parse(f.text); } catch (e) { failed(f.name + ' is not valid JSON'); return; }
+    var kind = detectImport(doc);
+    if (kind === 'jawab') importJawab(doc);
+    else if (kind === 'postman-collection') importPostmanCollection(doc);
+    else if (kind === 'postman-environment' || kind === 'postman-globals') importPostmanEnvironment(doc);
+    else failed(kind === 'postman-v1' ? V1_ERROR : NOT_RECOGNISED);
+  }
   function importCollection() {
     window.api.openTextFile().then(function (f) {
-      if (!f) return;
-      var doc;
-      try { doc = JSON.parse(f.text); } catch (e) { toast('Import failed: ' + f.name + ' is not valid JSON', 'error'); return; }
-      var r = importDoc(doc);
-      if (!r.ok) { toast('Import failed: ' + r.error, 'error'); return; }
-      App.collections.push(r.collection);
-      setOpen(r.collection.id, true);
-      changed();
-      toast('Imported "' + r.collection.name + '" (' + countRequests(r.collection) + ' requests)');
-    }, function (e) { toast('Import failed: ' + ((e && e.message) || e), 'error'); });
+      if (f) importFile(f);
+    }, function (e) { failed((e && e.message) || e); });
   }
 
   /* ---------------------------------------------------------- drag and drop */
@@ -343,5 +433,5 @@ var Collections = (function () {
     render();
   }
 
-  return { init: init, render: render, changed: changed, open: openRequest, openSaveDialog: openSaveDialog, setQuery: function (q) { query = q; render(); } };
+  return { init: init, render: render, changed: changed, importFile: importFile, open: openRequest, openSaveDialog: openSaveDialog, setQuery: function (q) { query = q; render(); } };
 })();
