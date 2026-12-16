@@ -71,6 +71,10 @@ Design: `docs/superpowers/specs/2026-12-16-postman-import-design.md`.
   `lib/mask.js` is not changed.
 - **A globals file adds to Jawab's globals**; a name that already exists is
   kept and listed.
+- **File paths in the imported file are not trusted.** A form-data file row
+  keeps its key and is noted, but its path is dropped, because on Send Jawab
+  would upload whatever is at that path on this machine. The person chooses
+  the file again.
 - **The converter respects the limits in `lib/tree.js`** (depth, item count,
   name length) and runs in time linear in the file's size.
 

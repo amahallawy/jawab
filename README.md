@@ -90,9 +90,13 @@ API key and OAuth 2 (client credentials) auth; and variables. A request that
 uses its folder's or collection's auth gets a copy of it.
 
 **What does not:** scripts, saved example responses, descriptions, binary file
-bodies, auth types other than the four above, and OAuth 2 grants other than
-client credentials. Jawab lists what it did not import after each import, so
-you can see what to check.
+bodies, auth types other than the four above, OAuth 2 grants other than
+client credentials, requests whose method Jawab cannot send (they are
+skipped), Postman's built-in variables such as `{{$guid}}` (left as text),
+variables set on a folder or a single request, and per-request protocol
+settings other than "follow redirects". A file field in a form-data body
+needs its file chosen again. Jawab lists what it did not import after each
+import, so you can see what to check.
 
 Some things to know:
 
@@ -105,7 +109,10 @@ Some things to know:
   variables into the environment you use.
 - A Postman globals file adds its variables to Jawab's Globals. A variable
   that already exists there is not changed.
-- A path variable such as `/users/:id` is written into the URL.
+- When an imported environment becomes the active one, its values take
+  priority over Globals with the same name, and Jawab lists those names.
+- A path variable such as `/users/:id` that has a value is written into the
+  URL. One without a value stays as `:id` and is listed.
 
 ## Run from source
 

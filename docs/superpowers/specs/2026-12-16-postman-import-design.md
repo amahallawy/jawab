@@ -125,7 +125,7 @@ are new (`newId`).
 | `request.header` | `headers`, `disabled` becoming `enabled: false` |
 | body `raw` + `options.raw.language` | `body.mode: raw`, `rawType` (the five names match Jawab's) |
 | body `urlencoded` | `body.urlencoded` |
-| body `formdata` | `body.formdata`; a file row keeps its path, with a note that the file may not exist on this machine |
+| body `formdata` | `body.formdata`; a file row keeps its key but not its path (the row is empty), with a note that the file must be chosen again |
 | body `graphql` | `body.graphql` query and variables |
 | body `file` (binary) | no body, noted |
 | auth `noauth` | `none` |
