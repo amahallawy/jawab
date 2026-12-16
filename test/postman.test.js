@@ -288,6 +288,85 @@ test('hostile scripts, responses, descriptions and variable lists do not throw a
   const env = P.convertPostmanCollection(col([], { variable: [null, 4, [], { key: { a: 1 }, id: ['x'] }, { key: 'ok', value: { a: 1 } }] }));
   assert.deepStrictEqual(env.environment.vars, [{ key: 'ok', value: '', enabled: true }]);
 });
+test('mergeGlobals stores a copy of an incoming row, with the trimmed key', () => {
+  const row = { key: ' a ', value: '1', enabled: true };
+  const m = P.mergeGlobals([], [row]);
+  assert.notStrictEqual(m.rows[0], row);
+  assert.deepStrictEqual(m.rows[0], { key: 'a', value: '1', enabled: true });
+  assert.strictEqual(row.key, ' a ');
+});
+const N = (kind, name, detail) => ({ kind, name, detail: detail === undefined ? '' : detail });
+const line = (n) => P.summarizeNotes([n]);
+test('summarizeNotes groups counted kinds and lists the rest by name', () => {
+  const notes = [{ kind: 'script', name: 'A', detail: '' }, { kind: 'script', name: 'B', detail: '' }, { kind: 'response', name: 'A', detail: '' },
+    { kind: 'auth', name: 'Sign request', detail: 'awsv4' }, { kind: 'method', name: 'Purge cache', detail: 'PURGE' },
+    { kind: 'dynamic-var', name: 'A', detail: '$guid' }, { kind: 'dynamic-var', name: 'B', detail: '$guid' }];
+  assert.deepStrictEqual(P.summarizeNotes(notes), [
+    '"Purge cache" uses the method PURGE: skipped', '"Sign request" used awsv4 auth: set to No auth',
+    '{{$guid}} is a Postman built-in: used in 2 requests', 'Scripts: 2 items had pre-request or test scripts', 'Saved responses: 1']);
+});
+test('summarizeNotes caps a long list and cuts long names', () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({ kind: 'method', name: 'r' + i, detail: 'PURGE' }));
+  const lines = P.summarizeNotes(many);
+  assert.strictEqual(lines.length, 12);
+  assert.strictEqual(lines[11], 'and 39 more');
+  assert.ok(P.summarizeNotes([{ kind: 'method', name: 'x'.repeat(500), detail: 'PURGE' }])[0].length < 120);
+  assert.deepStrictEqual(P.summarizeNotes([]), []);
+});
+test('summarizeNotes writes the exact line for each of the 15 kinds', () => {
+  assert.deepStrictEqual(line(N('method', 'R', 'PURGE')), ['"R" uses the method PURGE: skipped']);
+  assert.deepStrictEqual(line(N('auth', 'R', 'awsv4')), ['"R" used awsv4 auth: set to No auth']);
+  assert.deepStrictEqual(line(N('oauth-grant', 'R', 'password')), ['"R" used the OAuth 2 grant password: Jawab only does client credentials']);
+  assert.deepStrictEqual(line(N('body-file', 'R')), ['"R" had a binary file body: body removed']);
+  assert.deepStrictEqual(line(N('body-disabled', 'R')), ['"R" had a disabled body: body removed']);
+  assert.deepStrictEqual(line(N('body-on-get', 'R')), ['"R" has a body, which Jawab does not send on GET or HEAD']);
+  assert.deepStrictEqual(line(N('setting', 'R', 'strictSSL')), ['"R" used the setting strictSSL, which Jawab does not have']);
+  assert.deepStrictEqual(line(N('path-var', 'R', 'id')), ['"R" has the path variable :id with no value: left in the URL']);
+  assert.deepStrictEqual(P.summarizeNotes([N('file-row', 'R', 'a'), N('file-row', 'R', 'b')]), ['File uploads: 2 form fields point at files that may not exist on this computer']);
+  assert.deepStrictEqual(P.summarizeNotes([N('dynamic-var', 'R', '$guid'), N('dynamic-var', 'S', '$ts'), N('dynamic-var', 'T', '$guid')]),
+    ['{{$guid}} is a Postman built-in: used in 2 requests', '{{$ts}} is a Postman built-in: used in 1 requests']);
+  assert.deepStrictEqual(P.summarizeNotes([N('script', 'R'), N('script', 'S'), N('script', 'T')]), ['Scripts: 3 items had pre-request or test scripts']);
+  assert.deepStrictEqual(P.summarizeNotes([N('response', 'R'), N('response', 'R')]), ['Saved responses: 2']);
+  assert.deepStrictEqual(P.summarizeNotes([N('description', 'R')]), ['Descriptions: 1']);
+  assert.deepStrictEqual(P.summarizeNotes([N('scoped-var', 'R'), N('scoped-var', 'S')]), ['Folder or request variables: 2 items']);
+  assert.deepStrictEqual(P.summarizeNotes([N('name-cut', 'R')]), ['Names cut to 200 characters: 1']);
+});
+test('summarizeNotes orders lines by kind, then by note, and puts each counted kind on one line', () => {
+  const notes = [N('name-cut', 'z'), N('path-var', 'B', 'x'), N('method', 'Second', 'M2'), N('method', 'First', 'M1'), N('response', 'a'), N('auth', 'A', 'x')];
+  assert.deepStrictEqual(P.summarizeNotes(notes).map((l) => l.slice(0, 12)), ['"Second" use', '"First" uses', '"A" used x a', '"B" has the ', 'Saved respon', 'Names cut to']);
+});
+test('summarizeNotes cuts a name or detail longer than 60 characters to 59 plus an ellipsis', () => {
+  const cut = 'x'.repeat(59) + '…';
+  assert.deepStrictEqual(line(N('method', 'x'.repeat(61), 'y'.repeat(60))), ['"' + cut + '" uses the method ' + 'y'.repeat(60) + ': skipped']);
+  assert.deepStrictEqual(line(N('method', 'n', 'y'.repeat(61))), ['"n" uses the method ' + 'y'.repeat(59) + '…: skipped']);
+  assert.deepStrictEqual(line(N('dynamic-var', 'R', '$' + 'v'.repeat(80))), ['{{$' + 'v'.repeat(58) + '…}} is a Postman built-in: used in 1 requests']);
+});
+test('summarizeNotes keeps an exact count behind "and N more" for every kind of line', () => {
+  const notes = [];
+  for (let i = 0; i < 5; i++) notes.push(N('dynamic-var', 'R', '$v' + i));
+  notes.push(N('script', 'S'), N('response', 'S'));
+  const lines = P.summarizeNotes(notes, 4);
+  assert.deepStrictEqual(lines, ['{{$v0}} is a Postman built-in: used in 1 requests', '{{$v1}} is a Postman built-in: used in 1 requests', '{{$v2}} is a Postman built-in: used in 1 requests', 'and 4 more']);
+  assert.deepStrictEqual(P.summarizeNotes([N('script', 'S'), N('response', 'S'), N('description', 'S')], 2), ['Scripts: 1 items had pre-request or test scripts', 'and 2 more']);
+  assert.deepStrictEqual(P.summarizeNotes([N('script', 'S'), N('response', 'S')], 2), ['Scripts: 1 items had pre-request or test scripts', 'Saved responses: 1']);
+  assert.strictEqual(P.summarizeNotes([N('script', 'S'), N('response', 'S')], 2.5).length, 2);
+  assert.strictEqual(P.summarizeNotes(Array.from({ length: 13 }, () => N('method', 'r', 'M')), 1.5).length, 12);
+  assert.strictEqual(P.summarizeNotes(Array.from({ length: 13 }, () => N('method', 'r', 'M')), 1).length, 12);
+});
+test('summarizeNotes tolerates a non-list, nulls, unknown kinds and non-string text', () => {
+  [undefined, null, 5, 'notes', {}, { length: 3 }].forEach((bad) => assert.deepStrictEqual(P.summarizeNotes(bad), []));
+  const notes = [null, 3, 'x', [], { kind: 'nope', name: 'a', detail: 'b' }, { kind: '__proto__' }, { kind: 'constructor', name: 'n' }, { name: 'no kind' },
+    { kind: 'method', name: 5, detail: { a: 1 } }, { kind: 'dynamic-var' }];
+  assert.deepStrictEqual(P.summarizeNotes(notes), ['"" uses the method : skipped', '{{}} is a Postman built-in: used in 1 requests']);
+});
+test('summarizeNotes handles a million notes quickly', () => {
+  const notes = new Array(1000000).fill({ kind: 'response', name: 'A', detail: '' });
+  const t0 = Date.now();
+  assert.deepStrictEqual(P.summarizeNotes(notes), ['Saved responses: 1000000']);
+  const many = Array.from({ length: 200000 }, (_, i) => N('method', 'r' + i, 'M'));
+  assert.strictEqual(P.summarizeNotes(many)[11], 'and 199989 more');
+  assert.ok(Date.now() - t0 < 2000);
+});
 test('collection variables beyond 20000 rows are cut at 20000', () => {
   const variable = []; for (let i = 0; i < 20005; i++) variable.push({ key: 'k' + i, value: 'v' });
   const r = P.convertPostmanCollection(col([], { variable }));
