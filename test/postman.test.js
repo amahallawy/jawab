@@ -151,3 +151,66 @@ test('20,000 requests convert in linear time', () => {
   const t = Date.now(); assert.strictEqual(P.convertPostmanCollection(big).ok, true);
   assert.ok(Date.now() - t < 3000);
 });
+
+const authOf = (r, i) => (r.collection.items[i || 0].request || r.collection.items[i || 0].items[0].request).auth;
+const G = (auth) => rq('A', { method: 'GET', url: 'http://h', auth });
+
+test('the fixtures: collection-level bearer reaches every request, in both shapes', () => {
+  ['postman-v21.json', 'postman-v20.json'].forEach((f) => {
+    const a = first(P.convertPostmanCollection(fx(f))).items[0].request.auth;
+    assert.deepStrictEqual([a.type, a.token], ['bearer', '{{token}}']);
+  });
+});
+test('bearer, basic and api key map field by field', () => {
+  assert.strictEqual(authOf(P.convertPostmanCollection(col([G({ type: 'bearer', bearer: [{ key: 'token', value: '{{t}}' }] })]))).token, '{{t}}');
+  const b = authOf(P.convertPostmanCollection(col([G({ type: 'basic', basic: [{ key: 'username', value: 'u' }, { key: 'password', value: 'p' }] })])));
+  assert.deepStrictEqual([b.type, b.username, b.password], ['basic', 'u', 'p']);
+  const k = authOf(P.convertPostmanCollection(col([G({ type: 'apikey', apikey: [{ key: 'key', value: 'X-Key' }, { key: 'value', value: 'v' }, { key: 'in', value: 'query' }] })])));
+  assert.deepStrictEqual([k.type, k.keyName, k.keyValue, k.keyIn], ['apikey', 'X-Key', 'v', 'query']);
+});
+test('oauth2 maps the client-credentials fields and notes another grant', () => {
+  const r = P.convertPostmanCollection(col([G({ type: 'oauth2', oauth2: [{ key: 'accessToken', value: 'at' }, { key: 'accessTokenUrl', value: 'https://a/t' }, { key: 'clientId', value: 'id' }, { key: 'clientSecret', value: 's' }, { key: 'scope', value: 'read' }, { key: 'client_authentication', value: 'header' }, { key: 'grant_type', value: 'authorization_code' }] })]));
+  const a = authOf(r);
+  assert.deepStrictEqual([a.type, a.accessToken, a.tokenUrl, a.clientId, a.clientSecret, a.scope, a.clientAuth], ['oauth2', 'at', 'https://a/t', 'id', 's', 'read', 'basic']);
+  assert.deepStrictEqual(r.notes, [{ kind: 'oauth-grant', name: 'A', detail: 'authorization_code' }]);
+});
+test('an unsupported auth type becomes none and is noted by type', () => {
+  const r = P.convertPostmanCollection(col([G({ type: 'awsv4', awsv4: [] })]));
+  assert.strictEqual(authOf(r).type, 'none');
+  assert.deepStrictEqual(r.notes, [{ kind: 'auth', name: 'A', detail: 'awsv4' }]);
+});
+test('auth is inherited from the nearest folder, then the collection', () => {
+  const bearer = (t) => ({ type: 'bearer', bearer: [{ key: 'token', value: t }] });
+  const r = P.convertPostmanCollection(col([G(undefined), { name: 'F', auth: bearer('folder'), item: [G(undefined)] }, { name: 'F2', item: [G(null)] }], { auth: bearer('col') }));
+  assert.deepStrictEqual([authOf(r, 0).token, authOf(r, 1).token, authOf(r, 2).token], ['col', 'folder', 'col']);
+});
+test('noauth on a request or a folder stops inheritance', () => {
+  const bearer = { type: 'bearer', bearer: [{ key: 'token', value: 't' }] };
+  const r = P.convertPostmanCollection(col([G({ type: 'noauth' }), { name: 'F', auth: { type: 'noauth' }, item: [G(undefined)] }], { auth: bearer }));
+  assert.deepStrictEqual([authOf(r, 0).type, authOf(r, 1).type], ['none', 'none']);
+});
+test('auth entries of the wrong type do not throw', () => {
+  const r = P.convertPostmanCollection(col([G({ type: 'bearer', bearer: [null, 3, { key: 'token', value: 9 }] }), G({ type: 7 }), G('x'), G({ type: 'basic', basic: 'no' })]));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(authOf(r, 0).token, '9');
+});
+test('an unsupported or other-grant auth is noted once for every request that inherits it', () => {
+  const r = P.convertPostmanCollection(col([rq('One', { url: 'http://h' }), { name: 'F', item: [rq('Two', { url: 'http://h' }), rq('Three', { url: 'http://h', auth: { type: 'noauth' } })] }],
+    { auth: { type: 'digest', digest: [] } }));
+  assert.deepStrictEqual(r.notes, [{ kind: 'auth', name: 'One', detail: 'digest' }, { kind: 'auth', name: 'Two', detail: 'digest' }]);
+  const g = (v) => P.convertPostmanCollection(col([G({ type: 'oauth2', oauth2: v })])).notes;
+  assert.deepStrictEqual(g([{ key: 'grant_type', value: 'client_credentials' }]), []);
+  assert.deepStrictEqual(g([{ key: 'scope', value: 'x' }]), []);
+});
+test('hostile auth settings do not throw, ignore prototype keys and survive sanitizeCollections', () => {
+  const protoList = [{ key: '__proto__', value: 'x' }, { key: 'constructor', value: 'y' }, null, 4, { value: 'no key' }, { key: 5, value: 'z' }];
+  const items = [G({ type: 'bearer', bearer: protoList }), G({ type: 'basic', basic: JSON.parse('{"__proto__":"x","username":{"a":1},"password":7}') }),
+    G({ type: 'apikey', apikey: [{ key: 'in', value: ['query'] }, { key: 'key', value: null }] }), G({ type: 'oauth2', oauth2: [{ key: 'grant_type', value: { a: 1 } }] }),
+    G([]), G(3), G({ type: '' }), G({ type: '__proto__' }), G({ type: 'toString' })];
+  const r = P.convertPostmanCollection(col(items, { auth: 'nope' }));
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(T.sanitizeCollections([r.collection]), [r.collection]);
+  assert.strictEqual(authOf(r, 0).token, '');
+  assert.deepStrictEqual([authOf(r, 1).username, authOf(r, 1).password], ['', '7']);
+  assert.strictEqual(authOf(r, 2).keyIn, 'header');
+});
