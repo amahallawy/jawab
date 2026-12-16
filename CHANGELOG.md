@@ -6,6 +6,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **The update library now uses a patched `semver`.** Advisory
+  GHSA-rfgr-cjwv-66j6 (moderate) covers `semver` 7.0.0 to 7.8.5, which the
+  desktop app's update library brought in. Jawab now pins 7.8.6 for it.
+  The app only compares version numbers with it, which the advisory does
+  not concern, so nothing changes in how updates behave. (#97)
+
 ## [0.6.0] — 2026-12-15
 
 ### Changed
