@@ -82,6 +82,70 @@ test('too many items and too deep a tree are refused with importDoc\'s wording',
   let deep = { name: 'f', item: [] }; for (let i = 0; i < 60; i++) deep = { name: 'f', item: [deep] };
   assert.deepStrictEqual(P.convertPostmanCollection(col([deep])), { ok: false, error: 'folders are nested too deeply' });
 });
+const body = (b, method) => first(P.convertPostmanCollection(col([rq('A', { method: method || 'POST', url: 'http://h', body: b })]))).request.body;
+const notesOf = (request) => P.convertPostmanCollection(col([rq('A', request)])).notes;
+
+test('raw bodies keep their text and language', () => {
+  assert.deepStrictEqual([body({ mode: 'raw', raw: '{"a":1}', options: { raw: { language: 'json' } } })].map((b) => [b.mode, b.rawType, b.raw]), [['raw', 'json', '{"a":1}']]);
+  assert.strictEqual(body({ mode: 'raw', raw: 'hi' }).rawType, 'text');
+  assert.strictEqual(body({ mode: 'raw', raw: 'hi', options: { raw: { language: 'yaml' } } }).rawType, 'text');
+});
+test('urlencoded and form-data rows carry over, disabled ones disabled', () => {
+  assert.deepStrictEqual(body({ mode: 'urlencoded', urlencoded: [{ key: 'a', value: '1' }, { key: 'b', value: '2', disabled: true }] }).urlencoded,
+    [{ key: 'a', value: '1', enabled: true }, { key: 'b', value: '2', enabled: false }]);
+  assert.deepStrictEqual(body({ mode: 'formdata', formdata: [{ key: 'n', value: 'v', type: 'text' }, { key: 'f', type: 'file', src: ['C:/a.png', 'C:/b.png'] }] }).formdata,
+    [{ key: 'n', value: 'v', enabled: true, type: 'text', path: '' }, { key: 'f', value: '', enabled: true, type: 'file', path: 'C:/a.png' }]);
+  assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', src: 'C:/a.png' }] } }), [{ kind: 'file-row', name: 'A', detail: 'f' }]);
+});
+test('graphql bodies carry query and variables', () => {
+  const g = body({ mode: 'graphql', graphql: { query: '{ me { id } }', variables: { a: 1 } } });
+  assert.deepStrictEqual([g.mode, g.graphql.query, g.graphql.variables], ['graphql', '{ me { id } }', '{\n  "a": 1\n}']);
+});
+test('binary and disabled bodies are removed and noted', () => {
+  assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: { mode: 'file', file: { src: 'x' } } }), [{ kind: 'body-file', name: 'A', detail: '' }]);
+  assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: { mode: 'raw', raw: 'x', disabled: true } }), [{ kind: 'body-disabled', name: 'A', detail: '' }]);
+  assert.strictEqual(body({ mode: 'raw', raw: 'x', disabled: true }).mode, 'none');
+});
+test('a GET with a body keeps it and says it will not be sent', () => {
+  assert.strictEqual(body({ mode: 'raw', raw: 'x' }, 'GET').raw, 'x');
+  assert.deepStrictEqual(notesOf({ method: 'GET', url: 'http://h', body: { mode: 'raw', raw: 'x' } }), [{ kind: 'body-on-get', name: 'A', detail: '' }]);
+});
+test('followRedirects carries over; other protocol settings are noted by name', () => {
+  const r = P.convertPostmanCollection(col([{ name: 'A', request: { method: 'GET', url: 'http://h' }, protocolProfileBehavior: { followRedirects: false, disableBodyPruning: true } }]));
+  assert.strictEqual(first(r).request.settings.followRedirects, false);
+  assert.deepStrictEqual(r.notes, [{ kind: 'setting', name: 'A', detail: 'disableBodyPruning' }]);
+});
+test('followRedirects true or of the wrong type changes nothing and adds no note', () => {
+  [true, 'no', 0, null].forEach((v) => {
+    const r = P.convertPostmanCollection(col([{ name: 'A', request: { method: 'GET', url: 'http://h' }, protocolProfileBehavior: { followRedirects: v } }]));
+    assert.strictEqual(first(r).request.settings.followRedirects, true);
+    assert.deepStrictEqual(r.notes, []);
+  });
+});
+test('an empty method is a GET, like a missing one', () => {
+  const r = P.convertPostmanCollection(col([rq('A', { method: '', url: 'http://h' })]));
+  assert.strictEqual(first(r).request.method, 'GET');
+  assert.deepStrictEqual(r.notes, []);
+});
+test('text taken from the file into a note is cut to 200 characters', () => {
+  const r = P.convertPostmanCollection(col([rq('A', { method: 'x'.repeat(500), url: 'http://h' })]));
+  assert.strictEqual(r.notes[0].kind, 'method');
+  assert.strictEqual(r.notes[0].detail.length, 200);
+});
+test('hostile body shapes do not throw and survive sanitizeCollections', () => {
+  const bodies = ['text', 5, [], { mode: 'raw', raw: { a: 1 }, options: 3 }, { mode: 'raw', options: { raw: 'x' } }, { mode: 'urlencoded', urlencoded: 'no' },
+    { mode: 'urlencoded', urlencoded: [null, 1, { key: { a: 1 }, value: [] }] }, { mode: 'formdata', formdata: { a: 1 } },
+    { mode: 'formdata', formdata: [null, 'x', { key: 7, type: 'file', src: 5 }, { key: 'k', type: 'file', src: [1, null] }, { type: 'file', src: [] }] },
+    { mode: 'graphql', graphql: 'q' }, { mode: 'graphql', graphql: { query: 4, variables: null } }, { mode: 'graphql', graphql: { variables: [1, 2] } },
+    { mode: 'file', file: 3 }, { mode: 7 }, { disabled: 'yes', mode: 'raw', raw: 'x' }];
+  const items = bodies.map((b, i) => rq('B' + i, { method: i % 2 ? 'GET' : 'POST', url: 'http://h', body: b }));
+  items.push({ name: 'P1', request: { url: 'http://h' }, protocolProfileBehavior: 3 }, { name: 'P2', request: { url: 'http://h' }, protocolProfileBehavior: [1] },
+    { name: 'P3', request: { url: 'http://h' }, protocolProfileBehavior: null });
+  const r = P.convertPostmanCollection(col(items));
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(T.sanitizeCollections([r.collection]), [r.collection]);
+});
+
 test('20,000 requests convert in linear time', () => {
   const big = col(Array.from({ length: 20000 }, (_, i) => rq('r' + i, { method: 'GET', url: 'http://h/' + i, header: [{ key: 'A', value: 'b' }] })));
   const t = Date.now(); assert.strictEqual(P.convertPostmanCollection(big).ok, true);
