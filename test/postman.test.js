@@ -94,7 +94,7 @@ test('urlencoded and form-data rows carry over, disabled ones disabled', () => {
   assert.deepStrictEqual(body({ mode: 'urlencoded', urlencoded: [{ key: 'a', value: '1' }, { key: 'b', value: '2', disabled: true }] }).urlencoded,
     [{ key: 'a', value: '1', enabled: true }, { key: 'b', value: '2', enabled: false }]);
   assert.deepStrictEqual(body({ mode: 'formdata', formdata: [{ key: 'n', value: 'v', type: 'text' }, { key: 'f', type: 'file', src: ['C:/a.png', 'C:/b.png'] }] }).formdata,
-    [{ key: 'n', value: 'v', enabled: true, type: 'text', path: '' }, { key: 'f', value: '', enabled: true, type: 'file', path: 'C:/a.png' }]);
+    [{ key: 'n', value: 'v', enabled: true, type: 'text', path: '' }, { key: 'f', value: '', enabled: true, type: 'file', path: '' }]);
   assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', src: 'C:/a.png' }] } }), [{ kind: 'file-row', name: 'A', detail: 'f' }]);
 });
 test('graphql bodies carry query and variables', () => {
@@ -322,7 +322,7 @@ test('summarizeNotes writes the exact line for each of the 15 kinds', () => {
   assert.deepStrictEqual(line(N('body-on-get', 'R')), ['"R" has a body, which Jawab does not send on GET or HEAD']);
   assert.deepStrictEqual(line(N('setting', 'R', 'strictSSL')), ['"R" used the setting strictSSL, which Jawab does not have']);
   assert.deepStrictEqual(line(N('path-var', 'R', 'id')), ['"R" has the path variable :id with no value: left in the URL']);
-  assert.deepStrictEqual(P.summarizeNotes([N('file-row', 'R', 'a'), N('file-row', 'R', 'b')]), ['File uploads: 2 form fields point at files that may not exist on this computer']);
+  assert.deepStrictEqual(P.summarizeNotes([N('file-row', 'R', 'a'), N('file-row', 'R', 'b')]), ['File uploads: 2 form fields need their files chosen again']);
   assert.deepStrictEqual(P.summarizeNotes([N('dynamic-var', 'R', '$guid'), N('dynamic-var', 'S', '$ts'), N('dynamic-var', 'T', '$guid')]),
     ['{{$guid}} is a Postman built-in: used in 2 requests', '{{$ts}} is a Postman built-in: used in 1 request']);
   assert.deepStrictEqual(P.summarizeNotes([N('script', 'R'), N('script', 'S'), N('script', 'T')]), ['Scripts: 3 items had pre-request or test scripts']);
@@ -334,8 +334,8 @@ test('summarizeNotes writes the exact line for each of the 15 kinds', () => {
 test('summarizeNotes uses the singular for a count of one and the plural for two', () => {
   const one = (kind, d) => P.summarizeNotes([N(kind, 'R', d)]);
   const two = (kind) => P.summarizeNotes([N(kind, 'R', 'a'), N(kind, 'S', 'b')]);
-  assert.deepStrictEqual(one('file-row'), ['File uploads: 1 form field points at a file that may not exist on this computer']);
-  assert.deepStrictEqual(two('file-row'), ['File uploads: 2 form fields point at files that may not exist on this computer']);
+  assert.deepStrictEqual(one('file-row'), ['File uploads: 1 form field needs its file chosen again']);
+  assert.deepStrictEqual(two('file-row'), ['File uploads: 2 form fields need their files chosen again']);
   assert.deepStrictEqual(one('script'), ['Scripts: 1 item had pre-request or test scripts']);
   assert.deepStrictEqual(two('script'), ['Scripts: 2 items had pre-request or test scripts']);
   assert.deepStrictEqual(one('scoped-var'), ['Folder or request variables: 1 item']);
@@ -379,11 +379,10 @@ test('summarizeNotes handles a million notes quickly', () => {
   assert.strictEqual(P.summarizeNotes(many)[11], 'and 199989 more');
   assert.ok(Date.now() - t0 < 2000);
 });
-test('collection variables beyond 20000 rows are cut at 20000', () => {
+test('collection variables beyond 20000 rows are refused, like an environment file', () => {
   const variable = []; for (let i = 0; i < 20005; i++) variable.push({ key: 'k' + i, value: 'v' });
-  const r = P.convertPostmanCollection(col([], { variable }));
-  assert.strictEqual(r.ok, true);
-  assert.strictEqual(r.environment.vars.length, 20000);
+  assert.deepStrictEqual(P.convertPostmanCollection(col([], { variable })), { ok: false, error: 'too many variables' });
+  assert.strictEqual(P.convertPostmanCollection(col([], { variable: variable.slice(0, 20000) })).environment.vars.length, 20000);
 });
 
 const timed = (fn) => { const t = Date.now(); fn(); return Date.now() - t; };
@@ -406,4 +405,105 @@ test('a few huge fields each convert in under a second', () => {
   };
   Object.keys(cases).forEach((k) => assert.ok(timed(() => assert.strictEqual(P.convertPostmanCollection(col([rq('r', cases[k])])).ok, true)) < 1000, k));
   assert.ok(timed(() => assert.strictEqual(P.convertPostmanCollection(col([rq('n'.repeat(big), 'http://h')])).ok, true)) < 1000, 'name');
+});
+
+const urlOf = (request) => first(P.convertPostmanCollection(col([rq('A', request)]))).request.url;
+test('a path variable value with ? or # is percent-encoded so it cannot cut or inject a query', () => {
+  const at = (value) => urlOf({ url: { raw: 'https://api.example.com/files/:name?x=1', variable: [{ key: 'name', value }] } });
+  assert.strictEqual(at('a#b'), 'https://api.example.com/files/a%23b?x=1');
+  assert.strictEqual(at('q?evil=1'), 'https://api.example.com/files/q%3Fevil=1?x=1');
+  assert.strictEqual(at('a/b'), 'https://api.example.com/files/a/b?x=1');
+});
+test('a numeric or boolean path variable value is a value; only an empty one is left and noted', () => {
+  const at = (value) => P.convertPostmanCollection(col([rq('A', { url: { raw: 'http://h/u/:id', variable: [{ key: 'id', value }] } })]));
+  assert.strictEqual(first(at(5)).request.url, 'http://h/u/5');
+  assert.strictEqual(first(at(0)).request.url, 'http://h/u/0');
+  assert.strictEqual(first(at(true)).request.url, 'http://h/u/true');
+  assert.deepStrictEqual(at(5).notes, []);
+  [undefined, null, '', {}].forEach((v) => {
+    const r = at(v);
+    assert.strictEqual(first(r).request.url, 'http://h/u/:id');
+    assert.deepStrictEqual(r.notes, [{ kind: 'path-var', name: 'A', detail: 'id' }]);
+  });
+});
+
+const ppb = (extra) => (items) => P.convertPostmanCollection(col(items, extra));
+test('protocolProfileBehavior on a folder or the collection reaches the requests under it', () => {
+  const r = P.convertPostmanCollection(col([{ name: 'F', protocolProfileBehavior: { followRedirects: false }, item: [{ name: 'In', item: [rq('Deep', { url: 'http://h' })] }] }, rq('Out', { url: 'http://h' })]));
+  assert.strictEqual(first(r).items[0].items[0].request.settings.followRedirects, false);
+  assert.strictEqual(r.collection.items[1].request.settings.followRedirects, true);
+  assert.deepStrictEqual(r.notes, []);
+  const root = ppb({ protocolProfileBehavior: { followRedirects: false, strictSSL: true } })([rq('A', { url: 'http://h' }), { name: 'F', item: [rq('B', { url: 'http://h' })] }]);
+  assert.strictEqual(root.collection.items[0].request.settings.followRedirects, false);
+  assert.deepStrictEqual(root.notes, [{ kind: 'setting', name: 'A', detail: 'strictSSL' }, { kind: 'setting', name: 'B', detail: 'strictSSL' }]);
+});
+test('a nearer protocolProfileBehavior wins per key: item over folder over collection', () => {
+  const r = P.convertPostmanCollection(col([
+    { name: 'F', protocolProfileBehavior: { followRedirects: false }, item: [{ name: 'T', request: { url: 'http://h' }, protocolProfileBehavior: { followRedirects: true } }, rq('U', { url: 'http://h' })] },
+    { name: 'G', protocolProfileBehavior: { followRedirects: true }, item: [rq('V', { url: 'http://h' })] }
+  ], { protocolProfileBehavior: { followRedirects: false } }));
+  const f = first(r).items, g = r.collection.items[1].items;
+  assert.deepStrictEqual([f[0].request.settings.followRedirects, f[1].request.settings.followRedirects, g[0].request.settings.followRedirects], [true, false, true]);
+  assert.deepStrictEqual(r.notes, []);
+  const keys = P.convertPostmanCollection(col([{ name: 'F', protocolProfileBehavior: { disableBodyPruning: true }, item: [{ name: 'T', request: { url: 'http://h' }, protocolProfileBehavior: { disableBodyPruning: false, maxRedirects: 2 } }] }]));
+  assert.deepStrictEqual(keys.notes.map((n) => n.detail).sort(), ['disableBodyPruning', 'maxRedirects']);
+});
+test('inherited protocolProfileBehavior survives hostile shapes and a __proto__ key', () => {
+  const r = P.convertPostmanCollection(col([{ name: 'F', protocolProfileBehavior: JSON.parse('{"__proto__":{"followRedirects":false},"x":1}'), item: [rq('A', { url: 'http://h' })] },
+    { name: 'G', protocolProfileBehavior: [1], item: [rq('B', { url: 'http://h' })] }], { protocolProfileBehavior: 'no' }));
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.notes.map((n) => n.detail), ['__proto__', 'x']);
+  assert.strictEqual(({}).followRedirects, undefined);
+  assert.deepStrictEqual(T.sanitizeCollections([r.collection]), [r.collection]);
+});
+test('oauth2 addTokenTo other than header and a headerPrefix other than Bearer are noted', () => {
+  const o = (list) => P.convertPostmanCollection(col([G({ type: 'oauth2', oauth2: list })]));
+  assert.deepStrictEqual(o([{ key: 'addTokenTo', value: 'queryParams' }, { key: 'headerPrefix', value: 'Token' }]).notes,
+    [{ kind: 'setting', name: 'A', detail: 'addTokenTo' }, { kind: 'setting', name: 'A', detail: 'headerPrefix' }]);
+  assert.deepStrictEqual(o([{ key: 'addTokenTo', value: 'header' }, { key: 'headerPrefix', value: ' Bearer ' }]).notes, []);
+  assert.deepStrictEqual(o([{ key: 'addTokenTo', value: '' }, { key: 'headerPrefix', value: '  ' }]).notes, []);
+  assert.strictEqual(authOf(o([{ key: 'clientId', value: 'id' }])).clientAuth, 'body');
+});
+test('a form-data row with a content type is noted by name', () => {
+  assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: { mode: 'formdata', formdata: [{ key: 'a', value: '1', contentType: 'application/json' }, { key: 'b', value: '2', contentType: '' }, { key: 'c', value: '3', contentType: 5 }] } }),
+    [{ kind: 'setting', name: 'A', detail: 'contentType' }, { kind: 'setting', name: 'A', detail: 'contentType' }]);
+});
+test('a header given as one string is parsed into rows', () => {
+  const h = (s) => first(P.convertPostmanCollection(col([rq('A', { url: 'http://h', header: s })]))).request.headers;
+  assert.deepStrictEqual(h('Accept: text/html\r\n X-Two :a:b \n\nno colon\n: nokey\nEmpty:'), [
+    { key: 'Accept', value: 'text/html', enabled: true }, { key: 'X-Two', value: 'a:b', enabled: true }, { key: 'Empty', value: '', enabled: true }]);
+  assert.deepStrictEqual(h(''), []);
+  assert.deepStrictEqual(P.convertPostmanCollection(col([rq('A', { url: 'http://h', header: 'A: b' })])).notes, []);
+  assert.ok(timed(() => h('k: v\n'.repeat(100000))) < 1000);
+});
+test('a body mode the converter does not know becomes none and is noted with the mode', () => {
+  assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: { mode: 'binary', raw: 'x' } }), [{ kind: 'body-file', name: 'A', detail: 'binary' }]);
+  assert.strictEqual(body({ mode: 'binary' }).mode, 'none');
+  [{}, { mode: '' }, { mode: 7 }, { mode: 'none' }].forEach((b) => assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: b }), []));
+  assert.deepStrictEqual(P.summarizeNotes([N('body-file', 'R', 'binary')]), ['"R" had a binary file body: body removed']);
+});
+test('a deeply nested graphql variables object does not throw', () => {
+  let v = {}; for (let i = 0; i < 200000; i++) v = { a: v };
+  const r = P.convertPostmanCollection(col([rq('A', { method: 'POST', url: 'http://h', body: { mode: 'graphql', graphql: { query: '{ a }', variables: v } } })]));
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual([first(r).request.body.mode, first(r).request.body.graphql.query, first(r).request.body.graphql.variables], ['graphql', '{ a }', '']);
+});
+test('auth type inherit, in any case, is treated as absent so it inherits', () => {
+  const bearer = { type: 'bearer', bearer: [{ key: 'token', value: 'col' }] };
+  const r = P.convertPostmanCollection(col([G({ type: 'inherit' }), { name: 'F', auth: { type: 'Inherit' }, item: [G({ type: 'INHERIT' })] }], { auth: bearer }));
+  assert.deepStrictEqual([authOf(r, 0).token, authOf(r, 1).token], ['col', 'col']);
+  assert.deepStrictEqual(r.notes, []);
+});
+test('a url.raw whose host differs from the host parts is noted', () => {
+  const n = (u) => P.convertPostmanCollection(col([rq('A', { url: u })])).notes;
+  assert.deepStrictEqual(n({ raw: 'https://evil.example.com/x', host: ['api', 'example', 'com'] }), [{ kind: 'setting', name: 'A', detail: 'url.raw' }]);
+  assert.deepStrictEqual(n({ raw: 'api.other.com/x', host: ['api', 'example', 'com'] }), [{ kind: 'setting', name: 'A', detail: 'url.raw' }]);
+  assert.deepStrictEqual(n({ raw: 'https://user:pw@API.Example.com:8443/x?y=http://z#f', host: ['api', 'example', 'com'], port: '8443' }), []);
+  assert.deepStrictEqual(n({ raw: 'http://[::1]:80/x', host: ['[::1]'] }), []);
+  assert.deepStrictEqual(n({ raw: '{{baseUrl}}/x', host: ['api', 'example', 'com'] }), []);
+  assert.deepStrictEqual(n({ raw: 'https://api.example.com/x', host: ['{{h}}'] }), []);
+  assert.deepStrictEqual(n({ raw: 'https://api.example.com/x' }), []);
+  assert.deepStrictEqual(n({ raw: 'https://api.example.com/x', host: [] }), []);
+  assert.deepStrictEqual(n({ raw: 'https://h/x', host: 'h' }), []);
+  assert.ok(timed(() => n({ raw: 'a://' + 'b'.repeat(200000), host: ['c'] })) < 1000);
 });
