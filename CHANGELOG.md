@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.2] — 2026-12-17
+
 ### Changed
 
 - **The VS Code extension's Marketplace listing is tagged "postman".** The
