@@ -1,7 +1,7 @@
 {
   "name": "jawab",
   "displayName": "Jawab",
-  "description": "Send HTTP and GraphQL requests from VS Code: collections in the sidebar, environments, variables, history and cURL.",
+  "description": "Send HTTP and GraphQL requests from VS Code: collections in the sidebar, environments, variables, history, cURL and import from Postman.",
   "version": "0.0.0",
   "publisher": "amahallawy",
   "license": "MIT",

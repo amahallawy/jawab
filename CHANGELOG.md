@@ -6,6 +6,12 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The VS Code extension's Marketplace description mentions Postman.** The
+  one-line description shown in Marketplace search results now says the
+  extension imports from Postman. (#106)
+
 ### Fixed
 
 - **The landing page no longer says Postman import is missing.** The English
