@@ -138,13 +138,16 @@ var Collections = (function () {
     ReqUI.refreshUrlTooltip();
     App.touch();
   }
-  /** One sentence saying whether the new environment is the active one (and if not, which is). */
-  function activeLine(env, madeActive) {
-    var count = plural(env.vars.length, 'variable', 'variables');
+  /**
+   * One or two sentences saying whether the new environment is the active one (and if not, which is). withCount adds how many
+   * variables it has: a collection's summary says so nowhere else, an environment file's first line already does.
+   */
+  function activeLine(env, madeActive, withCount) {
     var name = shown(env.name);
-    if (madeActive) return line('Environment "' + name + '" added (' + count + ') and made active');
+    var added = 'Environment "' + name + '" added' + (withCount ? ' (' + plural(env.vars.length, 'variable', 'variables') + ')' : '');
+    if (madeActive) return line(added + ' and made active.');
     var active = App.env();
-    return line('Environment "' + name + '" added (' + count + '). "' + shown(active ? active.name : '') + '" is still the active environment: switch to "' + name + '" to use these values.');
+    return line(added + '. "' + shown(active ? active.name : '') + '" is still the active environment: switch to "' + name + '" to use these values.');
   }
   /** When the added environment became the active one, the Globals it now overrides (Jawab reads Globals first, the environment on top). */
   function overriddenLine(env, madeActive) {
@@ -182,7 +185,7 @@ var Collections = (function () {
     if (!notes.length && !r.environment && !active) { toast('Imported "' + shown(c.name) + '" (' + plural(r.counts.requests, 'request', 'requests') + ')'); return; }
     showSummary(c.name, [
       line(plural(r.counts.requests, 'request', 'requests') + ' in ' + plural(r.counts.folders, 'folder', 'folders')),
-      r.environment ? activeLine(r.environment, madeActive) : active ? line('Requests will use the active environment "' + shown(active.name) + '".') : null,
+      r.environment ? activeLine(r.environment, madeActive, true) : active ? line('Requests will use the active environment "' + shown(active.name) + '".') : null,
       r.environment ? overriddenLine(r.environment, madeActive) : null,
       notImported(notes)
     ]);
@@ -196,7 +199,7 @@ var Collections = (function () {
     var count = plural(env.vars.length, 'variable', 'variables');
     showSummary(env.name, [
       line(r.emptyValues ? count + ', ' + r.emptyValues + (r.emptyValues === 1 ? ' with an empty value' : ' with empty values') : count),
-      activeLine(env, madeActive),
+      activeLine(env, madeActive, false),
       overriddenLine(env, madeActive)
     ]);
   }

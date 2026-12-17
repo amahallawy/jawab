@@ -628,7 +628,7 @@ async function smokeImport() {
       if (staging.vars.length !== 2 || !tok || tok.secret !== true || staging.vars.some((v) => v.key === 'host' && v.secret)) problems.push('environment rows wrong: ' + JSON.stringify(staging.vars));
       if (App.activeEnv !== act.id) problems.push('an environment file replaced the active environment');
       const t = dialogText();
-      if (!t || !t.includes('Smoke staging') || !t.includes('2 variables, 1 with an empty value') || !t.includes('"Smoke active" is still the active environment')) problems.push('environment dialog text: ' + t);
+      if (!t || !t.includes('Smoke staging') || !t.includes('2 variables, 1 with an empty value') || !t.includes('Environment "Smoke staging" added. "Smoke active" is still the active environment') || t.includes('added (')) problems.push('environment dialog text: ' + t); // the count is said once
       else notes.push('environment file: added, secret kept, not made active over an active one, dialog names it');
     }
     closeDialog();
@@ -637,7 +637,7 @@ async function smokeImport() {
     doImport({ name: 'Smoke prod', values: [{ key: 'host', value: 'p' }, { key: 'off', value: 'p' }], _postman_variable_scope: 'environment' });
     const prod = App.envs.find((e) => e.name === 'Smoke prod');
     if (!prod || App.activeEnv !== prod.id) problems.push('with no active environment, the imported one was not made active');
-    else if (!/and made active/.test(dialogText() || '') || !(dialogText() || '').includes('These Globals are now overridden by it: host') || /overridden by it: host, off/.test(dialogText() || '')) problems.push('made-active dialog text: ' + dialogText());
+    else if (!(dialogText() || '').includes('Environment "Smoke prod" added and made active.') || !(dialogText() || '').includes('These Globals are now overridden by it: host') || /overridden by it: host, off/.test(dialogText() || '')) problems.push('made-active dialog text: ' + dialogText());
     else if ($('env-select').value !== prod.id) problems.push('the environment selector does not show the imported environment');
     else notes.push('made active when none was, and the selector shows it');
     closeDialog();
@@ -677,7 +677,7 @@ async function smokeImport() {
     App.globals = [{ key: 't', value: 'g', enabled: true }];
     doImport({ info: { name: 'Smoke API 2' }, variable: [{ key: 't', value: 'x' }], item: [req('Three', 'GET', 'http://x/3')] });
     const col2 = App.envs.find((e) => e.name === 'Smoke API 2');
-    if (!col2 || App.activeEnv !== col2.id || !(dialogText() || '').includes('These Globals are now overridden by it: t')) problems.push('collection overriding a Global: ' + dialogText());
+    if (!col2 || App.activeEnv !== col2.id || !(dialogText() || '').includes('Environment "Smoke API 2" added (1 variable) and made active.') || !(dialogText() || '').includes('These Globals are now overridden by it: t')) problems.push('collection overriding a Global: ' + dialogText());
     else notes.push('collection environment made active; overridden Global named');
     closeDialog();
     App.globals = before.globals;
