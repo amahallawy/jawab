@@ -6,6 +6,13 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The VS Code extension's Marketplace listing is tagged "postman".** The
+  extension imports Postman collections, environments and globals files, so
+  people searching the Marketplace for Postman have a better chance of
+  finding it. (#110)
+
 ## [0.7.1] — 2026-12-17
 
 ### Changed
