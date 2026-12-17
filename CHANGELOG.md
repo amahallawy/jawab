@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-17
+
 ### Added
 
 - **Import from Postman.** The Import button on the Collections tab now
