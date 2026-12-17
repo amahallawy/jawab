@@ -12,8 +12,7 @@ All notable changes to Jawab are recorded here. The format follows
   and Arabic pages, and the summary file for AI agents, said Jawab could only
   import cURL commands. They now say it imports Postman collections,
   environments and globals files, without their scripts and saved responses,
-  as it has since 0.7.0. The VS Code extension's description lists Postman
-  import too. (#104)
+  as it has since 0.7.0. The VS Code extension's README lists it too. (#104)
 
 ## [0.7.0] — 2026-12-17
 
