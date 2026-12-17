@@ -10,7 +10,7 @@ Click the **Jawab icon in the activity bar** to see your collections, and click 
 - Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining
 - Response extraction into variables, history, cookies
-- cURL import and export, GraphQL with schema fetch
+- cURL and Postman import, cURL export, GraphQL with schema fetch
 
 Your data is stored in `%APPDATA%\api-tester\data`, the same folder the Jawab desktop app uses, so both show the
 same collections, environments and history. Nothing is sent anywhere except the requests you send.

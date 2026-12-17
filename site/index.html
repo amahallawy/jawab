@@ -46,7 +46,7 @@
         "HTTP and GraphQL requests",
         "Collections, environments and variable chaining",
         "Auth: Basic, Bearer, API key, OAuth2",
-        "cURL import and export",
+        "Postman and cURL import, cURL export",
         "VS Code extension",
         "MCP server for AI agents with a host allow-list and secret masking"
       ],
@@ -74,7 +74,7 @@
         { "@type": "Question", "name": "What is Jawab?", "acceptedAnswer": { "@type": "Answer", "text": "Jawab is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents, and all three share the same collections, environments and history. Jawab is Arabic for “answer”." } },
         { "@type": "Question", "name": "Is Jawab free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Jawab is free and open source under the MIT licence. There is no paid plan and no account." } },
         { "@type": "Question", "name": "Do I need an account, and where is my data kept?", "acceptedAnswer": { "@type": "Answer", "text": "No account. Your collections, environments and history are files on your own PC. Jawab sends nothing anywhere except the requests you send; the installed desktop app also asks GitHub whether a newer version exists, and you can switch that off." } },
-        { "@type": "Question", "name": "Can I import my Postman collections?", "acceptedAnswer": { "@type": "Answer", "text": "Not yet. Jawab imports and exports cURL commands, so you can bring requests over one at a time. Importing a whole Postman collection is not supported today." } },
+        { "@type": "Question", "name": "Can I import my Postman collections?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. The Import button takes Postman collections (v2.0 and v2.1), Postman environments and Postman globals files. Folders, requests, bodies, auth and variables come over. Scripts and saved responses do not, and a summary after the import lists what was left out." } },
         { "@type": "Question", "name": "Does Jawab run on macOS or Linux?", "acceptedAnswer": { "@type": "Answer", "text": "The desktop app is Windows only. The VS Code extension runs wherever VS Code runs." } },
         { "@type": "Question", "name": "Does Jawab work with Claude Code and other AI agents?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Jawab includes an MCP server that works with Claude Code, Claude Desktop and VS Code chat. The agent can send requests, run saved requests and manage collections." } },
         { "@type": "Question", "name": "Is it safe to let an AI agent use Jawab?", "acceptedAnswer": { "@type": "Answer", "text": "Jawab limits what an agent can do. Requests go only to hosts on your allow-list, which starts with your own machine. Saved tokens, passwords and secret variables are masked before the agent sees them, and no local file is uploaded unless its folder is allowed. The full security model is in the project's MCP documentation." } },
@@ -154,7 +154,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
           <li>Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies</li>
           <li>Collections, environments and <code dir="ltr">{{variable}}</code> chaining from one request to the next</li>
           <li>Values extracted from a response into variables, plus history and cookies</li>
-          <li>cURL import and export</li>
+          <li>Postman and cURL import, cURL export</li>
           <li>GraphQL, with schema fetch</li>
         </ul>
       </div>
@@ -182,7 +182,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
             <tr><th scope="row">Secrets hidden from the agent</th><td>Yes, masked</td><td>Not documented for its MCP server. Its pricing page lists a Local Vault and a Secret Scanner.</td></tr>
             <tr><th scope="row">GraphQL</th><td>Yes</td><td>Yes</td></tr>
             <tr><th scope="row">Test scripts</th><td>No</td><td>Yes</td></tr>
-            <tr><th scope="row">Imports Postman collections</th><td>Not yet. cURL import only.</td><td>Its own format</td></tr>
+            <tr><th scope="row">Imports Postman collections</th><td>Yes, without their scripts</td><td>Its own format</td></tr>
             <tr><th scope="row">Sharing with a team</th><td>No</td><td>Yes, on paid plans</td></tr>
           </tbody>
         </table>
@@ -239,7 +239,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
         <h3>Do I need an account, and where is my data kept?</h3>
         <p>No account. Your collections, environments and history are files on your own PC. Jawab sends nothing anywhere except the requests you send; the installed desktop app also asks GitHub whether a newer version exists, and you can switch that off.</p>
         <h3>Can I import my Postman collections?</h3>
-        <p>Not yet. Jawab imports and exports cURL commands, so you can bring requests over one at a time. Importing a whole Postman collection is not supported today.</p>
+        <p>Yes. The Import button takes Postman collections (v2.0 and v2.1), Postman environments and Postman globals files. Folders, requests, bodies, auth and variables come over. Scripts and saved responses do not, and a summary after the import lists what was left out.</p>
         <h3>Does Jawab run on macOS or Linux?</h3>
         <p>The desktop app is Windows only. The VS Code extension runs wherever VS Code runs.</p>
         <h3>Does Jawab work with Claude Code and other AI agents?</h3>

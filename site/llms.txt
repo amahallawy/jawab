@@ -8,9 +8,9 @@ Key facts:
 - Desktop app: Windows only. The installer is not code-signed yet.
 - VS Code extension: Marketplace id `amahallawy.jawab`. Runs wherever VS Code runs.
 - MCP server: works with Claude Code, Claude Desktop and VS Code chat. It runs locally over stdio.
-- Features: requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies; collections; environments and `{{variable}}` chaining; values extracted from responses; history; cookies; cURL import and export; GraphQL with schema fetch.
+- Features: requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies; collections; environments and `{{variable}}` chaining; values extracted from responses; history; cookies; import of Postman collections (v2.0 and v2.1), Postman environments and Postman globals files, without their scripts and saved responses; cURL import and export; GraphQL with schema fetch.
 - Safety for AI agents: requests go only to hosts on an allow-list (default: localhost); saved secrets are masked before the agent sees them; no local file is uploaded outside allowed folders; in VS Code the MCP server is off until the user turns it on.
-- Not supported today: importing Postman collections (cURL import only), test scripts, mock servers, team workspaces, a macOS or Linux desktop app.
+- Not supported today: exporting to Postman's format, test scripts, mock servers, team workspaces, a macOS or Linux desktop app.
 - Author: Ahmed Mahallawy.
 
 ## Pages
