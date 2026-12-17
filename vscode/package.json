@@ -28,6 +28,7 @@
     "curl",
     "request",
     "collections",
+    "postman",
     "mcp"
   ],
   "galleryBanner": {
