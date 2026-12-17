@@ -1,6 +1,6 @@
 {
   "name": "jawab",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Jawab: a small Postman-style API tester prototype",
   "license": "MIT",
   "author": "Ahmed Mahallawy",
