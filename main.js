@@ -1400,6 +1400,28 @@ async function smokeLearnOffline(wc) {
       `);
     }
     win.setContentSize(...size);
+    // a panel as narrow as a new VS Code gives (552 px: its own side bar and Chat are open): everything a lesson names stays in view
+    const least = win.getMinimumSize(), before = await wc.executeJavaScript("document.getElementById('sidebar').offsetWidth");
+    win.setMinimumSize(400, 400);
+    win.setContentSize(552, 700);
+    await run(`
+      await waitFor(() => Math.abs(window.innerWidth - 552) < 20, 'a window 552 px wide');
+      Editor.load(normalizeRequest({}), null);
+      $('learn-step-create').click();
+      await waitFor(() => Learn.current() === 'create', 'step 4');
+      const edge = window.innerWidth;
+      const wide = (el, min, what) => { const r = el.getBoundingClientRect(); check(r.width >= min && r.right <= edge + 1, what + ' at 552 px: ' + Math.round(r.width) + ' px wide, ends at ' + Math.round(r.right) + ' of ' + Math.round(edge)); };
+      wide($('method-select'), 80, 'method');
+      wide($('url-input'), 215, 'address');
+      for (const id of ['send-btn', 'save-btn', 'saveas-btn', 'env-manage', 'import-curl', 'copy-curl', 'feedback']) wide($(id), 30, id);
+      document.querySelectorAll('#req-tabs .tab').forEach((t) => wide(t, 20, t.textContent + ' tab'));
+      [...document.querySelectorAll('#req-tabs .tab')].find((t) => t.textContent.startsWith('Params')).click();
+      document.querySelectorAll('#req-panels .panel:not([hidden]) .kv-row input[type=text]').forEach((el, i) => wide(el, 60, 'Params box ' + (i + 1)));
+      $('learn-close').click();
+    `);
+    win.setMinimumSize(...least);
+    win.setContentSize(...size);
+    await run(`await waitFor(() => document.getElementById('sidebar').offsetWidth === ${before}, 'the sidebar back at its own width');`);
     notes.push('no server: said so, Try again opened the step; the last click wins; an older answer leaves a reopened step alone');
   } finally {
     practiceStart(real);

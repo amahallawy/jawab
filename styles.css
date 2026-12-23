@@ -30,7 +30,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px s
 .icon-btn { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
 .icon-btn:hover { color: var(--text); background: var(--bg-3); }
 
-#topbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
+#topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
 .brand { font-weight: 700; letter-spacing: .3px; margin-right: 8px; }
 #app-version { color: var(--muted); font-size: 12px; margin-left: -8px; }
 #update-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bg-3); border-bottom: 1px solid var(--border); }
@@ -182,7 +182,15 @@ option { background: var(--bg-2); }
 
 /* sidebar */
 #workbench { flex: 1; min-height: 0; display: flex; }
-#main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; container: editor / inline-size; }
+/* A narrow editor, such as a VS Code tab between its side bar and Chat: the method and address keep a line of their own, and nothing runs off the edge. */
+@container editor (max-width: 560px) {
+  #reqline { flex-wrap: wrap; }
+  #method-select { width: 92px; }
+  #url-input { flex: 1 0 calc(100% - 100px); }
+  .tabs { flex-wrap: wrap; }
+  .kv-row { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 28px; }
+}
 #sidebar { flex: 0 0 280px; min-width: 200px; display: flex; flex-direction: column; background: var(--bg-2); border-right: 1px solid var(--border); }
 #sb-resizer { flex: 0 0 5px; margin-left: -3px; cursor: col-resize; z-index: 2; }
 #sb-resizer:hover { background: var(--accent-2); }

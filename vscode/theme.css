@@ -19,6 +19,7 @@
   --mono: var(--vscode-editor-font-family, Consolas, monospace);
   --sans: var(--vscode-font-family);
 }
+body { padding: 0; } /* VS Code gives a panel 20 px on each side, which a narrow tab cannot spare */
 
 .btn:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
 .btn.primary, .btn.seg.on { color: var(--vscode-button-foreground); }
