@@ -1,0 +1,30 @@
+name: Source branch
+
+# Only this repository's dev branch may merge into main (AgDR-0014). GitHub has no setting for that, so this check
+# fails for any other branch, and branch protection on main requires it. It reads the pull request's details only.
+on:
+  pull_request:
+    branches: [main]
+    # "edited" covers a pull request whose target is changed to main after it was opened.
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  from-dev:
+    name: Merges from dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the source branch
+        env:
+          # Passed as variables, never pasted into the script: a branch name is chosen by whoever opens the pull request.
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$HEAD_REF" = "dev" ]; then
+            echo "This pull request comes from dev."
+          else
+            echo "Only dev merges into main. Change this pull request's base branch to dev." >&2
+            exit 1
+          fi

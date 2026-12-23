@@ -209,7 +209,8 @@ Every pull request runs all three (`ci.yml`, `lint.yml`, `security.yml` in
 `.github/workflows/`), and so does every change to `dev` or `main`; the audit
 also runs weekly. The badges above show the latest result on `main`.
 Work is merged into `dev` and tested there before it goes to `main`, so open
-pull requests against `dev`.
+pull requests against `dev`. A pull request into `main` from any other branch
+fails its check.
 A pull request that changes packaging also builds the installer and
 smoke-tests the packaged app.
 
