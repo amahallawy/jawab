@@ -1,14 +1,146 @@
-/* Learn tab: the lesson's title, language buttons, progress and steps. Built once; render() only refreshes words and ticks, so focus stays put. */
+/*
+ * Learn tab: the lesson's title, language buttons, progress and steps, and the lesson card above the request line.
+ * Both are built once; render() only refreshes words and ticks, so focus stays put.
+ */
 var Learn = (function () {
   var content, title, progress, startBtn, againBtn, langBtns = {}, rows = [];
+  var card = {};
+  var active = null; // {id, result: null | 'done' | 'hint' | 'elsewhere'} while a step's request is in the editor
+  var failed = null; // the step the practice server did not start for
+  var origins = {}; // step id -> the practice origin its request was loaded with
+  var clicks = 0; // a step waiting for the server is dropped when this has moved on
 
   function done() { return App.learn.done[LESSON.id]; }
+  function stepById(id) { return LESSON.steps.filter(function (s) { return s.id === id; })[0]; }
+  function firstUnfinished() { return LESSON.steps.filter(function (s) { return done().indexOf(s.id) < 0; })[0]; }
+  function current() { return active ? active.id : null; }
 
-  /** Shows the step's request and lesson card. Both are still to be built. */
-  function openStep(stepId) {}
+  function load(step, origin, solved) {
+    Editor.clearPrompt(); // a prompt still showing is about a request that is being replaced
+    origins[step.id] = origin;
+    active = { id: step.id, result: null };
+    failed = null;
+    Editor.load(lessonRequest(step, origin, solved), null, { lesson: true });
+    Collections.render();
+    render();
+    card.el.scrollTop = 0;
+    if (document.activeElement === document.body) card.el.focus(); // the pressed Replace button went with its prompt
+  }
+
+  /** Starts the practice server, then puts the step's request in the editor. Only the latest click counts. */
+  function openStep(stepId) {
+    var mine = ++clicks, step = stepById(stepId);
+    window.api.practiceStart().then(function (server) {
+      if (mine !== clicks) return;
+      function go() { load(step, server.origin, false); }
+      // moving between steps does not ask; anything else in the editor is someone's work
+      if (active && !Editor.isDirty()) go(); else Editor.replaceable(go);
+    }, function () {
+      if (mine !== clicks) return;
+      failed = stepId;
+      render();
+    });
+  }
+
+  function doIt() {
+    var step = stepById(active.id), origin = origins[active.id];
+    function go() { load(step, origin, true); }
+    if (Editor.isDirty()) Editor.replaceable(go); else go(); // the step was saved and then edited
+  }
+
+  function next() {
+    var following = LESSON.steps[LESSON.steps.indexOf(stepById(active.id)) + 1] || firstUnfinished();
+    openStep(following.id);
+  }
+
+  /** The editor no longer holds a lesson request: hide the card. */
+  function leave() {
+    clicks++;
+    active = failed = null;
+    renderCard();
+  }
+
+  function close() {
+    var id = failed || active.id;
+    leave();
+    var row = rows.filter(function (r) { return r.step.id === id; })[0].button;
+    if (row.offsetParent) row.focus(); else document.getElementById('url-input').focus();
+  }
+
+  /** A send that went out while `stepId` was in the editor has come back. */
+  function onResult(stepId, spec, res) {
+    var verdict = checkStep(stepById(stepId), spec, res, origins[stepId]);
+    if (verdict === 'done' && done().indexOf(stepId) < 0) {
+      var ticked = done().concat(stepId); // kept in lesson order, as cleanLearn keeps the saved ones
+      App.learn.done[LESSON.id] = LESSON.steps.map(function (s) { return s.id; }).filter(function (i) { return ticked.indexOf(i) >= 0; });
+      App.saveWorkspace();
+    }
+    var open = current() === stepId;
+    if (open && active.result !== 'done') active.result = verdict; // a finished step stays finished
+    render();
+    if (open) card.result.scrollIntoView({ block: 'nearest' }); // a small window scrolls the card
+  }
+
+  /**
+   * Sets an element's words. In Arabic, addresses, methods and other left-to-right runs are isolated so their punctuation stays in place.
+   * Unchanged words are left alone, so a screen reader does not hear the result twice.
+   */
+  function say(el, text, lang) {
+    el.hidden = !text && el !== card.result; // the live region must exist before it has words
+    if (el.textContent === text) return;
+    clear(el);
+    if (lang !== 'ar') { el.textContent = text; return; }
+    // split() with a capturing group puts the matched runs at the odd positions
+    text.split(/((?:\/|[A-Za-z0-9])[A-Za-z0-9/-]*(?: [A-Za-z0-9][A-Za-z0-9/-]*)*|\[\]|\?)/).forEach(function (part, i) {
+      if (part) el.appendChild(i % 2 ? h('bdi', { dir: 'ltr', text: part }) : document.createTextNode(part));
+    });
+  }
+
+  function renderCard() {
+    var id = failed || current();
+    card.el.hidden = !id;
+    if (!id) { say(card.result, '', 'en'); return; }
+    var lang = App.learn.lang, words = LEARN_TEXT[lang], step = stepById(id), text = step.text[lang];
+    var n = LESSON.steps.indexOf(step), result = failed ? null : active.result, finished = result === 'done';
+    var last = n === LESSON.steps.length - 1, all = !firstUnfinished();
+    card.el.lang = lang;
+    card.el.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    say(card.title, words.stepOf.replace('{n}', n + 1).replace('{total}', LESSON.steps.length) + ': ' + text.title, lang);
+    say(card.text, failed || finished ? '' : text.task, lang);
+    var message = '';
+    if (failed) message = words.noServer;
+    else if (finished) message = text.explain + (last && all ? ' ' + words.finished : '');
+    else if (result) message = result === 'hint' ? text.hint : words.elsewhere;
+    say(card.result, message, lang);
+    card.result.classList.toggle('warn-text', !!message && !finished);
+    card.close.title = words.close;
+    card.close.setAttribute('aria-label', words.close);
+    card.doIt.textContent = words.doIt;
+    card.doIt.hidden = !!failed || finished || !step.solution;
+    card.next.textContent = words.next;
+    card.next.hidden = !finished || (last && all);
+    card.retry.textContent = words.retry;
+    card.retry.hidden = !failed;
+    var focus = document.activeElement; // a button just hidden (Next, Do it for me, Try again) must not take the focus with it
+    if (card.el.contains(focus) && !focus.offsetParent) card.el.focus();
+  }
+
+  function initCard() {
+    card.el = document.getElementById('learn-card');
+    card.title = h('h2', { id: 'learn-card-title' });
+    card.text = h('p', { id: 'learn-card-text' });
+    card.result = h('p', { id: 'learn-card-result', attrs: { 'aria-live': 'polite' } });
+    card.close = h('button', { class: 'icon-btn', id: 'learn-close', text: '×', onclick: close });
+    card.doIt = h('button', { class: 'btn', id: 'learn-do', onclick: doIt });
+    card.next = h('button', { class: 'btn primary', id: 'learn-next', onclick: next });
+    card.retry = h('button', { class: 'btn primary', id: 'learn-retry', onclick: function () { openStep(failed); } });
+    appendKids(card.el, [h('div', { class: 'learn-card-head' }, card.title, card.close), card.text, card.result,
+      h('div', { class: 'learn-card-actions' }, card.doIt, card.next, card.retry)]);
+  }
 
   function render() {
     if (!content) return;
+    renderCard();
     var lang = App.learn.lang, words = LEARN_TEXT[lang], ticked = done();
     content.lang = lang;
     content.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -46,8 +178,8 @@ var Learn = (function () {
   }
 
   function start() {
-    var next = LESSON.steps.filter(function (s) { return done().indexOf(s.id) < 0; })[0];
-    if (next) openStep(next.id);
+    var step = firstUnfinished();
+    if (step) openStep(step.id);
   }
 
   function langButton(lang, label) {
@@ -67,6 +199,7 @@ var Learn = (function () {
   }
 
   function init(pane) {
+    initCard();
     title = h('bdi', {});
     progress = h('p', { class: 'muted', id: 'learn-progress' });
     startBtn = h('button', { class: 'btn primary', id: 'learn-start', onclick: start });
@@ -83,5 +216,5 @@ var Learn = (function () {
     render();
   }
 
-  return { init: init, render: render, openStep: openStep };
+  return { init: init, render: render, openStep: openStep, current: current, leave: leave, onResult: onResult };
 })();

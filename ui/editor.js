@@ -1,6 +1,6 @@
-/* Link between the editor and a saved request: dirty dot, label, Save / Save as, discard prompt. */
+/* Link between the editor and a saved request: dirty dot, label, Save / Save as, discard and replace prompts. */
 var Editor = (function () {
-  var dot, label, promptEl, banner, pendingAction = null;
+  var dot, label, promptEl, banner;
   var confirmed = {}; // gate signatures the user confirmed in this session (memory only: a restart asks again)
 
   function linked() { return App.linkedItemId ? findNode(App.collections, App.linkedItemId) : null; }
@@ -57,7 +57,6 @@ var Editor = (function () {
     if (!reasons.length) return false;
     var signature = sig.join('|');
     if (confirmed[signature]) return false;
-    pendingAction = null;
     clear(promptEl);
     promptEl.appendChild(h('span', { id: 'mcp-confirm-text', text: 'Edited by MCP: ' + reasons.join('; ') + '. This goes to ' + key + '. ' }));
     promptEl.appendChild(h('button', { class: 'btn danger', id: 'mcp-confirm', text: verb + ' anyway', onclick: function () { confirmed[signature] = true; clearPrompt(); proceed(); } }));
@@ -66,21 +65,32 @@ var Editor = (function () {
     return true;
   }
 
-  function clearPrompt() { pendingAction = null; promptEl.hidden = true; clear(promptEl); }
+  function clearPrompt() { promptEl.hidden = true; clear(promptEl); }
+
+  /** Inline, non-blocking question in the editor bar: `action` runs only if the button with id `<name>-btn` is pressed. */
+  function ask(question, name, verb, action) {
+    clear(promptEl);
+    promptEl.appendChild(h('span', { text: question }));
+    promptEl.appendChild(h('button', { class: 'btn danger', id: name + '-btn', text: verb, onclick: function () { clearPrompt(); action(); } }));
+    promptEl.appendChild(h('button', { class: 'btn', id: name + '-cancel', text: 'Cancel', onclick: clearPrompt }));
+    promptEl.hidden = false;
+  }
 
   /** Run action now, or ask (inline, non-blocking) when the linked request has unsaved edits. */
   function guarded(action) {
     if (!isDirty()) { clearPrompt(); action(); return; }
-    pendingAction = action;
-    clear(promptEl);
-    promptEl.appendChild(h('span', { text: 'Discard unsaved changes to this request? ' }));
-    promptEl.appendChild(h('button', { class: 'btn danger', id: 'discard-btn', text: 'Discard', onclick: function () { var a = pendingAction; clearPrompt(); if (a) a(); } }));
-    promptEl.appendChild(h('button', { class: 'btn', id: 'discard-cancel', text: 'Cancel', onclick: clearPrompt }));
-    promptEl.hidden = false;
+    ask('Discard unsaved changes to this request? ', 'discard', 'Discard', action);
   }
 
-  /** Put a request model into the editor. linkedId = saved item to link to, or null for an unsaved request. */
+  /** As guarded, for something nobody picked a request for (a lesson step): an unsaved request with a URL is protected too. */
+  function replaceable(action) {
+    if (!isDirty() && (linked() || !App.req.url.trim())) { clearPrompt(); action(); return; }
+    ask('Replace the request in the editor? Unsaved changes will be lost. ', 'replace', 'Replace', action);
+  }
+
+  /** Put a request model into the editor. linkedId = saved item to link to, or null for an unsaved request. opts.lesson keeps the lesson card open. */
   function load(model, linkedId, opts) {
+    if (!(opts && opts.lesson)) Learn.leave();
     var m = normalizeRequest(JSON.parse(JSON.stringify(model)));
     App.mcpFromHistory = opts && typeof opts.fromMcpHistory === 'string' ? opts.fromMcpHistory : null; // a history entry the MCP server sent: banner + confirm until it is saved in the app
     m.params = parseQuery(m.url).concat(m.params.filter(function (r) { return r.enabled === false; }));
@@ -114,5 +124,5 @@ var Editor = (function () {
     refresh();
   }
 
-  return { init: init, refresh: refresh, isDirty: isDirty, guarded: guarded, mcpGate: mcpGate, clearPrompt: clearPrompt, clearHistoryMark: clearHistoryMark, isMcpSourced: isMcpSourced, load: load, save: save, saveAs: function () { Collections.openSaveDialog(); } };
+  return { init: init, refresh: refresh, isDirty: isDirty, guarded: guarded, replaceable: replaceable, mcpGate: mcpGate, clearPrompt: clearPrompt, clearHistoryMark: clearHistoryMark, isMcpSourced: isMcpSourced, load: load, save: save, saveAs: function () { Collections.openSaveDialog(); } };
 })();

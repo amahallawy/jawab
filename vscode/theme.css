@@ -30,6 +30,7 @@
 .warn { border-color: var(--vscode-inputValidation-warningBorder); background: var(--vscode-inputValidation-warningBackground); color: var(--vscode-foreground); }
 .error-box { border-color: var(--vscode-inputValidation-errorBorder); background: var(--vscode-inputValidation-errorBackground); }
 .error-title, .ctx-item.danger { color: var(--vscode-errorForeground); }
+.link-btn { color: var(--vscode-textLink-foreground); }
 
 /* Light themes: styles.css picks its syntax, method and badge colours for a dark background. These are the same hues, dark enough to read on a light one. */
 body.vscode-light .method.m-GET, body.vscode-light option.m-GET, body.vscode-light .tree-method.m-GET { color: #116329; }

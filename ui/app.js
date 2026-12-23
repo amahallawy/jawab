@@ -21,6 +21,7 @@
     if (Editor.mcpGate(spec.url, 'url', 'Send', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
     var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
     var id = crypto.randomUUID();
+    var lesson = Learn.current(); // the step this send belongs to, whatever is open when the answer comes
     inflight = id;
     setSending(true);
     Resp.setWarnings(unresolved);
@@ -30,7 +31,10 @@
     }).then(function (res) {
       if (inflight === id) inflight = null;
       setSending(false);
-      if (res.code !== 'CANCELLED' && res.code !== 'INVALID') HistoryUI.add(snapshot, res);
+      if (res.code !== 'CANCELLED' && res.code !== 'INVALID') {
+        HistoryUI.add(snapshot, res);
+        if (lesson) Learn.onResult(lesson, spec, res);
+      }
       if (res.ok) { Resp.showResult(res); applyChaining(res, snapshot); } else Resp.showError(res);
     });
   }
@@ -68,6 +72,8 @@
             var model = normalizeRequest(parsed);
             model.params = parseQuery(model.url);
             App.req = model;
+            Learn.leave();
+            Editor.clearPrompt(); // a pending Replace must not overwrite what was just imported
             Editor.clearHistoryMark(); // pasted by the user: no longer the MCP-sent request
             ReqUI.refreshAll();
             App.touch();
