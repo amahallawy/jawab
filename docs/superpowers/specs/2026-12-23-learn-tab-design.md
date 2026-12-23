@@ -159,8 +159,10 @@ uses a stricter check: when the editor holds unsaved edits, or an unsaved
 request with a URL, it shows the same inline prompt with **Replace** and
 **Cancel**. An untouched saved request needs no prompt.
 
-Moving between steps does not ask. If the person opened something else in
-between, the next step click counts as entering again, so it asks.
+Moving between steps asks when the editor's address is no longer on the
+practice server, or a saved request has unsaved edits *(changed during the
+build on 2026-12-23)*. If the person opened something else in between, the
+next step click counts as entering again, so it asks.
 
 A step's request is loaded as an unsaved request (`Editor.load(model, null)`).
 Loading a saved request, a history entry or a cURL command closes the card.

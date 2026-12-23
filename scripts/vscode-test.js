@@ -136,11 +136,18 @@ async function main() {
     if (r.updateBarHidden !== true) problems.push('the desktop app\'s update bar is showing in the panel');
     if (!/200/.test(r.status || '')) problems.push('the request did not come back 200: ' + r.status);
     if (r.history !== 1) problems.push('expected 1 history entry in the interface, got ' + r.history);
+    const learn = r.learn || {};
+    if (!learn.card) problems.push('the lesson card did not open on step 1');
+    if (!learn.ticked) problems.push('lesson step 1 was not ticked after Send');
+    if (learn.history !== 2) problems.push('expected a second history entry for the lesson\'s request, got ' + learn.history);
+    const faint = ['#learn-card-text', '.learn-step', '#learn-card-result'].filter((k) => !(r.contrast && r.contrast[k] >= 4.5));
+    if (faint.length) problems.push('lesson text under 4.5:1: ' + faint.map((k) => k + ' ' + (r.contrast || {})[k]).join(', '));
     if (r.errors && r.errors.length) problems.push('errors in the panel: ' + r.errors.join(' | '));
     if (hits < 1) problems.push('the local server saw no request');
     let saved = '';
     try { saved = fs.readFileSync(path.join(dataDir, 'history.json'), 'utf8'); } catch { /* reported below */ }
     if (!saved.includes('page=1')) problems.push('history.json in the data folder does not hold the request');
+    if (!saved.includes('/books')) problems.push('history.json in the data folder does not hold the lesson\'s request');
   }
   try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* VS Code may still hold files; the folder is in the temp directory */ }
 
@@ -149,6 +156,7 @@ async function main() {
   console.log('  mcp: ' + m.serverInfo.name + ' ' + m.serverInfo.version + ' started with ' + path.basename(m.spec.command) + ', ' + m.tools.length + ' tools');
   console.log('  tree: lists the seeded collection > folder > request');
   console.log('  panel: started, themed, request opened from the tree, GET -> "' + r.status + '", 1 history entry written to the data folder, no errors');
+  console.log('  learn: asked before replacing the edited request, card ' + r.learn.card + ', step 1 ticked ' + r.learn.ticked + ', ' + r.learn.history + ' history entries');
   console.log('VSCODE TEST OK');
 }
 

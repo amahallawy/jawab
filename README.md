@@ -66,12 +66,23 @@ checked against a code signature, because the installer is not signed yet.
 Versions up to 0.4.1 cannot update themselves: install the newer setup file
 over the old one once. Running from source never checks for updates.
 
+## New to APIs?
+
+Open the **Learn** tab in the sidebar and choose **Start lesson**. "Your first
+API" has five steps: send a request, filter with a parameter, read an error,
+send data and use a token. You work in the real request editor.
+
+The lesson is in English or Arabic; the rest of Jawab is in English. It needs
+no internet, because its requests go to a practice server that Jawab runs on
+your own computer.
+
 ## Features
 
 - Requests with headers, query params, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining
 - Response extraction into variables, history, cookies
 - cURL and Postman import, cURL export, GraphQL with schema fetch
+- A first lesson for people new to APIs, in English or Arabic
 - MCP server with a host allow-list and secret masking (see [`mcp/README.md`](mcp/README.md))
 
 ## Coming from Postman
@@ -178,7 +189,7 @@ from VSIX...").
 
 ```bash
 npm run vsix          # writes dist\jawab-<version>.vsix
-npm run test:vscode   # runs it in the VS Code on this PC (throwaway profile and data): tree, theme, open and send a request, MCP handshake
+npm run test:vscode   # runs it in the VS Code on this PC (throwaway profile and data): tree, theme, open and send a request, first lesson step, MCP handshake
 ```
 
 The design is in [`AgDR-0004`](docs/agdr/AgDR-0004-vscode-extension.md),
