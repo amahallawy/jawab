@@ -192,7 +192,7 @@ option { background: var(--bg-2); }
 .sb-search input { width: 100%; }
 .sb-pane { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .sb-pane[hidden] { display: none; }
-.sb-actions { display: flex; gap: 6px; padding: 0 8px 8px; }
+.sb-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
 .tree, .hist-list { flex: 1; overflow: auto; padding-bottom: 12px; }
 .tree-row, .hist-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 6px; cursor: pointer; border-left: 2px solid transparent; position: relative; }
 .tree-row:hover, .hist-row:hover { background: var(--bg-3); }

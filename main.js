@@ -789,9 +789,10 @@ async function smokeLearn() {
       if (Math.round(side.width) !== 200 || bad.length) problems.push('at ' + side.width + ' px these tab labels overflow: ' + bad.map((t) => t.textContent));
       if ($('sb-learn').scrollWidth > $('sb-learn').clientWidth) problems.push('the Learn pane overflows at 200 px (' + lang + ')');
     }
+    click('sb-tab-collections');
+    if ($('sb-collections').scrollWidth > $('sb-collections').clientWidth) problems.push('the Collections pane overflows at 200 px');
     Sidebar.setWidth(before.width);
 
-    click('sb-tab-collections');
     App.collections = [];
     Collections.render();
     if (!shown('learn-from-empty')) problems.push('no lesson link with no collections');

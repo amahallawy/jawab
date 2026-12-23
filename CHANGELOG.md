@@ -18,6 +18,11 @@ All notable changes to Jawab are recorded here. The format follows
   address, `http://127.0.0.1:47615`. Jawab asks before the lesson replaces a
   request you have not saved. (#115, #116)
 
+### Fixed
+
+- **At its narrowest, the sidebar no longer cuts off the Import button.** The
+  buttons above your collections now wrap to a second line. (#116)
+
 ### Changed
 
 - **Updates are tested on a `dev` branch before they reach `main`.** Pull
