@@ -4,14 +4,16 @@ Inherits workspace rules from `Company/CLAUDE.md`. This file defines the
 project-specific concretions.
 
 **Published to:** https://github.com/amahallawy/jawab (public, MIT, since 2026-12-11)
-**Default branch:** main
+**Default branch:** main (released and release-ready code)
+**Test branch:** dev (updates under test; every other branch merges here)
 
 ## Merge policy — concrete markers
 
 **Marker 1 (automated review) — all of:**
 
 - `ci.yml` (job "Test"), `lint.yml` (job "ESLint") and `security.yml` (job
-  "npm audit") green on the PR's HEAD SHA.
+  "npm audit") green on the PR's HEAD SHA; for a PR into `main`, also
+  `source-branch.yml` (job "Merges from dev").
 - Claude's code-reviewer persona reviewed the diff with no blocking issues.
 
 **Marker 2 (explicit authorization):**
@@ -21,12 +23,40 @@ project-specific concretions.
 ### Current state: active
 
 PR-first workflow is in use: every change goes through a PR from a
-`{type}/#{issue}-{description}` branch. `gh pr merge` requires both markers.
-`main` is protected on GitHub: changes only through pull requests, the Test,
-ESLint and npm audit checks must pass, no force-pushes, no deletion, and the
-rules apply to the owner too. No approving review is required (single
-maintainer). The Company `block-main-push.sh` hook also blocks
-Claude-initiated commits and pushes to `main`.
+`{type}/#{issue}-{description}` branch, except the `dev` to `main` PR.
+`gh pr merge` requires both markers.
+`main` and `dev` are protected on GitHub: changes only through pull requests,
+the Test, ESLint and npm audit checks must pass, no force-pushes, no deletion,
+and the rules apply to the owner too. `main` also requires "Merges from dev",
+which fails for any source branch but `dev` (AgDR-0014). No approving review
+is required (single maintainer). The Company `block-main-push.sh` hook also blocks
+Claude-initiated commits and pushes to `main`; it does not cover `dev`, so
+there only GitHub's protection stops a direct push.
+
+### Branch flow: `dev`, then `main`
+
+The owner decided on 2026-12-23 that updates are tested on `dev` before
+`main` (#117), that only `dev` merges into `main`, and that every new branch
+merges only into `dev` (#119). There are no exceptions, urgent fixes included.
+The steps below are how Claude set that up (AgDR-0013, AgDR-0014):
+
+1. Branch from `origin/dev` and open the PR against `dev`
+   (`gh pr create --base dev`; without `--base`, GitHub picks `main`).
+2. Test the updates together on `dev`.
+3. When they pass, open a PR from `dev` to `main`. Merge it with a **merge
+   commit**, never squash or rebase: those give `main` different commits from
+   `dev`, and later PRs between them can conflict.
+
+- Both markers apply to every PR, into `dev` and into `main`.
+- Never open a PR into `main` from another branch, or into another working
+  branch. If one targets `main` by mistake: `gh pr edit <N> --base dev`.
+- Branch protection matches the "Merges from dev" job by name: renaming it
+  without updating the protection blocks every merge into `main`.
+- "Closes #N" closes an issue only when it reaches `main`, so list the issues
+  again in the `dev` to `main` PR.
+- The repo deletes a PR's branch on merge. `dev` must survive that, so never
+  pass `--delete-branch` when merging `dev`, and keep its deletion blocked on
+  GitHub.
 
 ### History before 2026-12-11
 
@@ -55,9 +85,10 @@ source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
   the owner's PC has Smart App Control on, which blocks the unsigned build
   step (AgDR-0002). Do not suggest turning Smart App Control off.
 - To release: release PR (changelog heading, `npm version X.Y.Z --no-git-tag-version`,
-  the static version badge in README), merge, then
-  `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag builds the installer
-  and publishes the GitHub release.
+  the static version badge in README) into `dev`, then the `dev` to `main` PR.
+  Tag the merged commit on `main`, never one on `dev`:
+  `git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`.
+  The tag builds the installer and publishes the GitHub release.
 - The same tag also publishes the `.vsix` to the Visual Studio Marketplace,
   but only once the repository variable `MARKETPLACE_PUBLISH` is `true`
   (AgDR-0007). It uses GitHub trusted publishing: never add a publishing
