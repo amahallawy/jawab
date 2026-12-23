@@ -44,6 +44,7 @@ test('the fixed address and token, on the loopback address only', async (t) => {
   const asked = [];
   let address;
   const practice = createPractice({
+    probe: async () => false, // whatever this PC has on the real port
     listen: async (server, port) => {
       asked.push(port);
       const bound = await listen(server, 0); // never the real port: it may be in use on this PC
@@ -308,3 +309,173 @@ for (const [when, later] of [
     });
   }
 }
+
+// The status of every reply to `count` GETs written at once on one connection.
+const pipeline = (port, count) => new Promise((resolve, reject) => {
+  let text = '';
+  const socket = net.connect(port, '127.0.0.1', () => socket.write(`GET /books HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`.repeat(count)));
+  const done = () => {
+    socket.destroy();
+    resolve([...text.matchAll(/HTTP\/1\.1 (\d{3}) /g)].map((m) => Number(m[1])));
+  };
+  socket.setEncoding('utf8');
+  socket.on('data', (chunk) => {
+    text += chunk;
+    if ((text.match(/HTTP\/1\.1 /g) || []).length === count) done(); // the server closes only some seconds later
+  });
+  socket.on('end', done);
+  socket.on('error', reject);
+});
+
+test('one connection is served at most 100 requests, and the server has its limits', { timeout: 4000 }, async (t) => {
+  let server;
+  const { port } = await started(t, { listen: (made, wanted) => listen((server = made), wanted) });
+  assert.deepStrictEqual([server.maxRequestsPerSocket, server.timeout, server.maxConnections], [100, 10000, 20]);
+  const statuses = await pipeline(port, 150);
+  assert.strictEqual(statuses.filter((s) => s === 200).length, 100);
+  assert.ok(statuses.slice(100).every((s) => s === 503));
+});
+
+test('refuses what a browser fetches for another page', async (t) => {
+  const { port } = await started(t);
+  const status = async (headers) => (await raw(port, '/books', headers)).statusCode;
+  for (const site of ['cross-site', 'same-site', 'same-origin', '']) {
+    assert.strictEqual(await status({ 'sec-fetch-site': site }), 403, site);
+  }
+  assert.strictEqual(await status({ 'sec-fetch-site': 'none' }), 200);
+  assert.strictEqual(await status({ 'sec-fetch-site': 'none', origin: 'http://evil.example' }), 403);
+});
+
+test('every reply says not to guess its type', async (t) => {
+  const { port } = await started(t);
+  for (const [path, headers] of [['/books', {}], ['/nope', {}], ['/me', {}], ['/books', { origin: 'http://evil.example' }]]) {
+    assert.strictEqual((await raw(port, path, headers)).headers['x-content-type-options'], 'nosniff', path);
+  }
+});
+
+// On Windows these binds do not stop another program from binding 127.0.0.1 on the same port.
+for (const address of ['0.0.0.0', '::']) {
+  test(`leaves the port to a program listening on ${address}`, async (t) => {
+    const other = net.createServer((socket) => socket.destroy());
+    await new Promise((resolve, reject) => other.once('error', reject).listen(0, address, resolve));
+    t.after(() => close(other));
+    const taken = other.address().port;
+    assert.notStrictEqual((await started(t, { port: taken })).port, taken);
+  });
+}
+
+// A probe socket whose connection is never answered, or is accepted at once.
+for (const [what, accepts] of [['is not answered', false], ['is accepted', true]]) {
+  test(`the probe socket is destroyed when the connection ${what}`, { timeout: 2000 }, async (t) => {
+    const port = await freePort();
+    const socket = new net.Socket();
+    t.mock.method(net, 'connect', () => {
+      if (accepts) process.nextTick(() => socket.emit('connect'));
+      return socket;
+    });
+    const got = (await started(t, { port })).port;
+    assert.strictEqual(got === port, !accepts);
+    assert.strictEqual(socket.destroyed, true);
+  });
+}
+
+test('stop during the probe rejects the start and leaves nothing listening', { timeout: 2000 }, async (t) => {
+  let answer;
+  let binds = 0;
+  const practice = createPractice({
+    port: await freePort(),
+    probe: () => new Promise((resolve) => { answer = resolve; }),
+    listen: (server, port) => { binds++; return listen(server, port); },
+  });
+  t.after(() => practice.stop());
+  const pending = practice.start();
+  await new Promise(setImmediate);
+  practice.stop();
+  answer(false);
+  await assert.rejects(pending, /stopped/);
+  assert.strictEqual(binds, 0);
+});
+
+/** A practice server whose preferred port another program holds, with every bind it makes. */
+async function onBusyPort(t) {
+  const busy = net.createServer((socket) => socket.destroy());
+  const port = await listen(busy, 0);
+  const binds = [];
+  const practice = createPractice({ port, listen: (server, wanted) => { binds.push(server); return listen(server, wanted); } });
+  t.after(() => { practice.stop(); busy.close(); });
+  return { practice, port, binds, free: () => close(busy) };
+}
+const usual = { usualPortOnly: true };
+
+test('usualPortOnly takes the usual port or nothing', async (t) => {
+  const { practice, port, binds, free } = await onBusyPort(t);
+  await assert.rejects(practice.start(usual), /in use/);
+  assert.ok(binds.every((server) => !server.listening));
+  await free();
+  assert.strictEqual((await practice.start(usual)).origin, 'http://127.0.0.1:' + port);
+});
+
+for (const code of ['EADDRINUSE', 'EACCES']) {
+  test(`usualPortOnly does not fall back when the bind fails with ${code}`, async (t) => {
+    const asked = [];
+    const practice = createPractice({
+      port: await freePort(),
+      listen: (server, port) => { asked.push(port); return Promise.reject(Object.assign(new Error('refused'), { code })); },
+    });
+    t.after(() => practice.stop());
+    await assert.rejects(practice.start(usual), { code });
+    assert.strictEqual(asked.length, 1);
+  });
+}
+
+test('a plain start still uses another port after or during a usualPortOnly start', async (t) => {
+  const { practice, port } = await onBusyPort(t);
+  const other = async (pending) => assert.notStrictEqual(Number(new URL((await pending).origin).port), port);
+  await assert.rejects(practice.start(usual), /in use/);
+  await other(practice.start());
+  practice.stop();
+  const refused = assert.rejects(practice.start(usual), /in use/);
+  const plain = [practice.start(), practice.start()];
+  await refused;
+  await other(plain[0]);
+  assert.strictEqual((await plain[0]).origin, (await plain[1]).origin);
+  // A server that is already running is the answer, whatever its port.
+  assert.strictEqual((await practice.start(usual)).origin, (await plain[0]).origin);
+});
+
+test('stop ends a plain start that waits on a usualPortOnly one', { timeout: 2000 }, async (t) => {
+  const { practice, binds } = await onBusyPort(t);
+  const first = practice.start(usual);
+  const plain = practice.start();
+  practice.stop();
+  await Promise.all([assert.rejects(first, /stopped/), assert.rejects(plain, /stopped/)]);
+  assert.strictEqual(binds.length, 0);
+  // Also when the stop comes just as the usual-port-only start has failed.
+  const failing = practice.start(usual);
+  const waiting = practice.start();
+  failing.catch(() => practice.stop());
+  await assert.rejects(waiting, /stopped/);
+  assert.ok(binds.every((server) => !server.listening));
+});
+
+test('added books never take id 99', async (t) => {
+  const { origin } = await started(t);
+  const first = await (await post(origin, '{"title":"First"}')).json();
+  assert.strictEqual(first.id, 101);
+  for (let i = 0; i < 95; i++) await (await post(origin, '{"title":"X"}')).json();
+  assert.strictEqual((await fetch(origin + '/books/99')).status, 404);
+});
+
+test('spaces around the author are ignored', async (t) => {
+  const { origin } = await started(t);
+  assert.strictEqual((await books(origin, '?author=%20Taha+')).length, 1);
+});
+
+test('the scheme word in any case and extra spaces, the token exactly', async (t) => {
+  const { origin } = await started(t);
+  const status = async (authorization) => (await fetch(origin + '/me', { headers: { authorization } })).status;
+  for (const good of ['bearer ' + TOKEN, 'BEARER ' + TOKEN, 'Bearer   ' + TOKEN]) assert.strictEqual(await status(good), 200, good);
+  for (const bad of ['Bearer Bearer ' + TOKEN, 'Bearer ' + TOKEN.toUpperCase(), 'Bearer' + TOKEN, TOKEN, `Bearer ${TOKEN} x`]) {
+    assert.strictEqual(await status(bad), 401, bad);
+  }
+});

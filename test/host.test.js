@@ -10,7 +10,7 @@ const path = require('node:path');
 const { createHost, validateSpec, API, FEEDBACK_URL } = require('../lib/host');
 const { createStore } = require('../lib/store');
 const { createUpdates } = require('../lib/updates');
-const { PRACTICE_ORIGIN } = require('../lib/practice');
+const { createPractice, PRACTICE_ORIGIN } = require('../lib/practice');
 const { LESSON, lessonRequest, checkStep } = require('../lib/lessons');
 const { normalizeRequest, buildSpec } = require('../lib/request');
 
@@ -280,7 +280,7 @@ test('live reload works again after the data folder is deleted and created again
 /* The practice server (lib/practice.js), as the interface reaches it. */
 // Stands in for the server: it listens on nothing, and start() answers when and how the test says.
 function fakePractice(start = async () => ({ origin: PRACTICE_ORIGIN })) {
-  const fake = { starts: 0, stops: 0, start: () => { fake.starts++; return start(); }, stop: () => { fake.stops++; } };
+  const fake = { starts: 0, stops: 0, asked: [], start: (options) => { fake.starts++; fake.asked.push(options); return start(); }, stop: () => { fake.stops++; } };
   return fake;
 }
 // A timeout this short: another program may or may not be listening on the usual port.
@@ -338,6 +338,38 @@ test('while the server starts, the request can be cancelled and its id is taken'
     started({ origin: PRACTICE_ORIGIN });
     assert.strictEqual((await sent).code, 'CANCELLED');
   } finally { h.dispose(); }
+});
+
+test('a send asks for the usual port only, practiceStart does not, and neither takes input', async () => {
+  const practice = fakePractice(async () => { throw new Error('could not listen'); });
+  const h = hostIn(tmpDir(), { practice });
+  try {
+    await h.call('sendRequest', { requestId: 'p', spec: Object.assign(toPractice(), { usualPortOnly: false }), usualPortOnly: false });
+    await assert.rejects(h.call('practiceStart', { usualPortOnly: true }), /could not listen/);
+    assert.deepStrictEqual(practice.asked, [{ usualPortOnly: true }, undefined]);
+  } finally { h.dispose(); }
+});
+
+test('dispose while the server starts cancels the send and leaves it stopped', { timeout: 2000 }, async () => {
+  let release;
+  let server;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const practice = createPractice({
+    port: 0,
+    listen: async (made) => {
+      server = made;
+      await gate;
+      await new Promise((resolve) => made.listen(0, '127.0.0.1', resolve));
+      return made.address().port;
+    },
+  });
+  const h = hostIn(tmpDir(), { practice });
+  const sent = h.call('sendRequest', { requestId: 'p', spec: toPractice() });
+  await tick();
+  h.dispose();
+  release();
+  assert.strictEqual((await sent).code, 'CANCELLED');
+  assert.strictEqual(server.listening, false);
 });
 
 test('dispose stops it', async () => {
