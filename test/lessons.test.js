@@ -33,7 +33,7 @@ test('both languages are complete', () => {
     assertBoth(s.text, s.id);
   }
   assert.deepStrictEqual(Object.keys(LEARN_TEXT.en).sort(),
-    ['again', 'close', 'doIt', 'done', 'elsewhere', 'finished', 'next', 'noServer', 'progress', 'retry', 'start', 'stepOf']);
+    ['again', 'cancel', 'close', 'doIt', 'done', 'elsewhere', 'filled', 'finished', 'next', 'noServer', 'progress', 'replace', 'replaceAsk', 'retry', 'start', 'stepOf', 'success']);
   assertBoth(LEARN_TEXT, 'LEARN_TEXT');
   for (const lang of LANGS) {
     for (const key of ['progress', 'stepOf']) {
@@ -45,6 +45,17 @@ test('both languages are complete', () => {
 test('what the hints and explanations have to say', () => {
   assert.strictEqual(LESSON.title.ar, 'أول API لك');
   assert.deepStrictEqual([LEARN_TEXT.en.done, LEARN_TEXT.ar.done], ['Done', 'اكتملت']);
+  assert.match(LEARN_TEXT.en.replaceAsk, /Unsaved changes will be lost/);
+  assert.match(LEARN_TEXT.ar.replaceAsk, /ستُفقد التغييرات غير المحفوظة/);
+  assert.deepStrictEqual([LEARN_TEXT.en.filled, LEARN_TEXT.ar.filled], ['Done for you. Now press Send.', 'عُدِّل الطلب. اضغط Send الآن.']);
+  assert.deepStrictEqual([LEARN_TEXT.en.success, LEARN_TEXT.ar.success], ['Correct.', 'أحسنت.']);
+  assert.strictEqual(LEARN_TEXT.ar.doIt, 'عدِّل الطلب بدلًا مني');
+  assert.ok(step('send').text.ar.task.includes('يردّ عليها'));
+  assert.ok(step('error').text.ar.task.includes('غيّر الرقم 1 الذي في آخر العنوان إلى 99'));
+  assert.strictEqual(step('error').text.ar.task.split('العنوان').length, 2);
+  assert.ok(step('error').text.ar.explain.includes('رسالة الخطأ مفيدة لأنها تخبرك بسبب المشكلة.'));
+  assert.ok(step('create').text.ar.explain.includes('يُستخدم POST لإرسال بيانات جديدة إلى الخادم.'));
+  assert.ok(step('token').text.ar.task.includes('واختر Bearer Token من قائمة Type'));
   const token = step('token').text;
   assert.match(token.en.hint, /only practice-token.*without the word Bearer/);
   assert.match(token.ar.hint, /practice-token فقط.*دون كلمة Bearer/);

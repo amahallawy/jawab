@@ -97,6 +97,7 @@ var App = {
   globals: [],
   activeEnv: '',
   schemas: {}, // GraphQL schemas by origin+path: {fetchedAt, size, schema}; persisted (capped) in workspace.json
+  learn: null, // the lesson's language and finished steps, see cleanLearn in lib/lessons.js
   listeners: [],
 
   /** Build state from the loaded documents (call after Data.load()). */
@@ -116,12 +117,14 @@ var App = {
     }
     App.schemas = pruneSchemas(sch, SCHEMA_CAP, SCHEMA_MAX_BYTES);
 
+    App.learn = cleanLearn(ws.learn, /^ar\b/i.test(navigator.language) ? 'ar' : 'en');
+
     App.setEnvironments(Data.docs.environments);
     App.history = App.parseHistory(Data.docs.history);
     App.collections = sanitizeCollections((Data.docs.collections || {}).collections);
     if (App.linkedItemId && !findNode(App.collections, App.linkedItemId)) App.linkedItemId = null;
 
-    Data.register('workspace', function () { return { draft: App.req, linkedItemId: App.linkedItemId, mcpFromHistory: App.mcpFromHistory, expanded: App.expanded, schemas: pruneSchemas(App.schemas, SCHEMA_CAP, SCHEMA_MAX_BYTES) }; });
+    Data.register('workspace', function () { return { draft: App.req, linkedItemId: App.linkedItemId, mcpFromHistory: App.mcpFromHistory, expanded: App.expanded, schemas: pruneSchemas(App.schemas, SCHEMA_CAP, SCHEMA_MAX_BYTES), learn: App.learn }; });
     Data.register('environments', function () { return { envs: App.envs, globals: App.globals, activeEnv: App.activeEnv }; });
     Data.register('history', function () { return { entries: App.history }; });
     Data.register('collections', function () { return { collections: App.collections }; });

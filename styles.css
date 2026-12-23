@@ -1,6 +1,6 @@
 :root {
   --bg: #1e1f22; --bg-2: #25272b; --bg-3: #2d2f34; --bg-input: #17181b;
-  --border: #3a3d43; --text: #d7dae0; --muted: #8b909a; --accent: #4c8dff; --accent-2: #3a74da;
+  --border: #3a3d43; --text: #d7dae0; --muted: #8b909a; --accent: #4c8dff; --accent-2: #3973d9;
   --ok: #3fb950; --info: #4c9aff; --warn: #e8913a; --err: #f0524f; --idle: #6b7079;
   --mono: Consolas, "Cascadia Mono", "SF Mono", Menlo, monospace;
   --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -16,6 +16,7 @@ input[type=text], input[type=password], input[type=number], select, textarea {
   background: var(--bg-input); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; min-width: 0;
 }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.btn.primary:focus-visible, #learn-card .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } /* outside the button: inside, it is lost on the blue */
 .muted { color: var(--muted); }
 .spacer { flex: 1; }
 
@@ -50,7 +51,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px s
 option { background: var(--bg-2); }
 
 #split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#req-pane { flex: 0 0 42%; min-height: 120px; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+#req-pane { flex: 0 1 42%; min-height: 120px; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
 #resp-pane { flex: 1; min-height: 140px; display: flex; flex-direction: column; }
 #splitter { flex: 0 0 6px; cursor: row-resize; background: var(--bg-2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 #splitter:hover { background: var(--accent-2); }
@@ -186,12 +187,13 @@ option { background: var(--bg-2); }
 #sb-resizer { flex: 0 0 5px; margin-left: -3px; cursor: col-resize; z-index: 2; }
 #sb-resizer:hover { background: var(--accent-2); }
 #sb-toggle { font-size: 16px; margin-right: 2px; }
-#sidebar .tabs { padding: 0 6px; background: var(--bg-2); }
+#sidebar .tabs { padding: 0 4px; background: var(--bg-2); }
+#sidebar .tab { padding: 7px 6px; } /* all three labels fit at the narrowest width, 200 px */
 .sb-search { padding: 8px; }
 .sb-search input { width: 100%; }
 .sb-pane { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .sb-pane[hidden] { display: none; }
-.sb-actions { display: flex; gap: 6px; padding: 0 8px 8px; }
+.sb-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
 .tree, .hist-list { flex: 1; overflow: auto; padding-bottom: 12px; }
 .tree-row, .hist-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 6px; cursor: pointer; border-left: 2px solid transparent; position: relative; }
 .tree-row:hover, .hist-row:hover { background: var(--bg-3); }
@@ -233,3 +235,33 @@ option { background: var(--bg-2); }
 .pick-row:hover { background: var(--bg-3); } .pick-row.sel { background: #263349; outline: 1px solid var(--accent-2); outline-offset: -1px; }
 .pick-new { display: flex; gap: 8px; margin-top: 4px; } .pick-new input { flex: 1; }
 .save-form .field { max-width: none; }
+
+/* Learn tab */
+.learn { padding: 8px 8px 12px; }
+.learn-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.learn-title { flex: 1; margin: 0; font-size: 14px; }
+.learn-lang .btn { padding: 2px 8px; }
+.learn .btn:focus-visible { position: relative; outline: 2px solid var(--accent); outline-offset: 2px; }
+.learn-steps { list-style: none; margin: 0 0 12px; padding: 0; }
+.learn-step { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 4px; background: none; border: 0; border-radius: 4px; text-align: start; cursor: pointer; }
+.learn-step:hover, .learn-step[aria-current="step"] { background: var(--bg-3); }
+.learn-step[aria-current="step"] { position: relative; } /* and a bar: in VS Code light --bg-3 is the sidebar's own colour */
+.learn-step[aria-current="step"]::before { content: ""; position: absolute; inset-block: 4px; inset-inline-start: 0; inline-size: 3px; border-radius: 2px; background: var(--accent); }
+.learn-mark { flex: 0 0 15px; height: 15px; margin-top: 1px; border: 1px solid var(--muted); border-radius: 3px; font-size: 11px; line-height: 13px; text-align: center; }
+.learn-step.done .learn-mark { border-color: var(--accent); color: var(--accent); }
+.link-btn { padding: 0; background: none; border: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+/* lesson card: it scrolls inside itself so that a long one does not push the response off a small window */
+#learn-card { flex: 0 0 auto; max-height: 28vh; overflow: auto; margin-block-start: 6px; margin-inline: 12px; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--border); border-inline-start: 3px solid var(--accent); border-radius: 4px; }
+#learn-card:not([hidden]) ~ #split #resp-pane { min-height: min(260px, calc(100% - 126px)); } /* on a short window the request pane gives way, so the answer can still be read */
+@media (max-height: 700px) { #learn-card:not([hidden]) ~ #split #resp-pane { min-height: min(200px, calc(100% - 126px)); } }
+#learn-card:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.learn-card-head { display: flex; align-items: flex-start; gap: 8px; }
+.learn-card-head h2 { flex: 1; margin: 0; font-size: 13px; }
+#learn-card p { margin-block: 4px 0; margin-inline: 0; }
+#learn-card .warn-text { color: var(--warn); }
+#learn-card .success-text { color: var(--ok); }
+#learn-card .success-text::before { content: "\2713" / ""; margin-inline-end: 6px; font-weight: 700; } /* the empty text after / keeps it from being read out */
+.btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+.learn-card-actions { display: flex; gap: 8px; }
+.learn-card-actions .btn:not([hidden]) { margin-block-start: 8px; padding-block: 3px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -8,11 +8,23 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Added
 
-- **A practice server, ready for a first lesson.** The lesson itself comes in a
-  following change. The server gives requests a real reply without any
-  internet, can be reached only from this computer, and does not run until it
-  is needed: by the lesson, or by a request sent to its address,
-  `http://127.0.0.1:47615`. (#115)
+- **A Learn tab with a first lesson, for people new to APIs.** "Your first
+  API" has five steps in the real request editor: send a request, filter with
+  a parameter, read an error, send data and use a token. The lesson is in
+  English or Arabic; the rest of Jawab's interface stays in English. It works
+  with no internet, because its requests go to a practice server on your own
+  computer. Only this computer can reach that server. It starts only when the
+  lesson, or a request to `http://127.0.0.1:47615` sent from Jawab, needs it.
+  Jawab asks before the lesson replaces a request you have not saved. (#115,
+  #116)
+
+### Fixed
+
+- **At its narrowest, the sidebar no longer cuts off the Import button.** The
+  buttons above your collections now wrap to a second line. (#116)
+- **Warnings and questions are readable in light VS Code themes.** The question
+  Jawab asks before replacing a request, and the lesson's hints, are now in a
+  darker colour there. (#116)
 
 ### Changed
 

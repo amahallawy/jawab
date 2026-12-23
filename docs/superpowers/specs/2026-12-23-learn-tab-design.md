@@ -113,10 +113,19 @@ is in the editor:
     the address to /books/99 and press Send.
     [Do it for me]
 
-After the right response, the instruction is replaced by the explanation and
-a **Next step** button; the last step says the lesson is finished instead.
-After any other response, the instruction stays and a hint appears under it.
-Closing the card leaves the request in the editor.
+After the right response, the instruction is replaced by "Correct.", the
+explanation and a **Next step** button. The last step, and any step whose
+send completes the fifth tick, says the lesson is finished instead. After
+any other response, the instruction stays and a hint appears under it.
+**Do it for me** says that the edit was made and to press Send. Closing the
+card leaves the request in the editor.
+
+Opening a step empties the response pane (a request still on its way is not
+cancelled: it goes to History and can tick its step, but its answer is not
+shown) and moves focus to the card, so that a screen reader reads it. **Do
+it for me** does neither. The open step's row in the Learn tab is
+highlighted and marked as the current step. *(Changed during the build on
+2026-12-23.)*
 
 The card's text is set with `textContent`, and carries `lang` and `dir`.
 Addresses, methods and code inside Arabic text are isolated left to right.
@@ -156,11 +165,14 @@ first result.
 `Editor.guarded` asks before replacing a **saved** request with unsaved
 edits, but replaces an unsaved draft without asking. Entering the lesson
 uses a stricter check: when the editor holds unsaved edits, or an unsaved
-request with a URL, it shows the same inline prompt with **Replace** and
-**Cancel**. An untouched saved request needs no prompt.
+request that is not blank (an address, headers, a body, auth or anything
+else set), it shows the same inline prompt with **Replace** and **Cancel**.
+An untouched saved request needs no prompt.
 
-Moving between steps does not ask. If the person opened something else in
-between, the next step click counts as entering again, so it asks.
+Moving between steps asks when the editor's address is no longer on the
+practice server, or a saved request has unsaved edits *(changed during the
+build on 2026-12-23)*. If the person opened something else in between, the
+next step click counts as entering again, so it asks.
 
 A step's request is loaded as an unsaved request (`Editor.load(model, null)`).
 Loading a saved request, a history entry or a cURL command closes the card.

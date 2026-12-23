@@ -2,6 +2,7 @@
 var Resp = (function () {
   var HIGHLIGHT_LIMIT = 1048576; // 1 MB
   var els = {}, state = { res: null, tab: 'Body', view: 'pretty' };
+  var resets = 0; // an answer to a request sent before the latest reset is not shown
 
   function build() {
     var pane = document.getElementById('resp-pane');
@@ -51,6 +52,13 @@ var Resp = (function () {
       els.warn.appendChild(h('strong', { text: 'Unresolved variables: ' }));
       els.warn.appendChild(document.createTextNode(names.map(function (n) { return '{{' + n + '}}'; }).join(', ') + ' — sent as written.'));
     }
+  }
+
+  /** Empties the pane for a new start (a lesson step). */
+  function reset() {
+    resets++;
+    setWarnings([]);
+    showEmpty();
   }
 
   /** "Variables set" strip under the response. results = [{variable, scope, value, ok, error}] or null/empty to hide. */
@@ -221,5 +229,5 @@ var Resp = (function () {
     els.content.appendChild(h('div', { class: 'scroll' }, table(['Name', 'Value', 'Domain', 'Path', 'Expires', 'HttpOnly', 'Secure'], rows)));
   }
 
-  return { init: build, showEmpty: showEmpty, showLoading: showLoading, showResult: showResult, showError: showError, setWarnings: setWarnings, setExtractions: setExtractions };
+  return { init: build, reset: reset, resets: function () { return resets; }, showEmpty: showEmpty, showLoading: showLoading, showResult: showResult, showError: showError, setWarnings: setWarnings, setExtractions: setExtractions };
 })();
