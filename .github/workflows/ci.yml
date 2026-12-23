@@ -3,14 +3,14 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Cancel a superseded run on a PR branch; let every run on main finish.
+  # Cancel a superseded run on a PR branch; let every run on main and dev finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
