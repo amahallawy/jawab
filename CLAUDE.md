@@ -5,14 +5,15 @@ project-specific concretions.
 
 **Published to:** https://github.com/amahallawy/jawab (public, MIT, since 2026-12-11)
 **Default branch:** main (released and release-ready code)
-**Test branch:** dev (updates under test; pull requests go here first)
+**Test branch:** dev (updates under test; every other branch merges here)
 
 ## Merge policy — concrete markers
 
 **Marker 1 (automated review) — all of:**
 
 - `ci.yml` (job "Test"), `lint.yml` (job "ESLint") and `security.yml` (job
-  "npm audit") green on the PR's HEAD SHA.
+  "npm audit") green on the PR's HEAD SHA; for a PR into `main`, also
+  `source-branch.yml` (job "Merges from dev").
 - Claude's code-reviewer persona reviewed the diff with no blocking issues.
 
 **Marker 2 (explicit authorization):**
@@ -22,19 +23,22 @@ project-specific concretions.
 ### Current state: active
 
 PR-first workflow is in use: every change goes through a PR from a
-`{type}/#{issue}-{description}` branch, except the PRs between `dev` and
-`main`. `gh pr merge` requires both markers.
+`{type}/#{issue}-{description}` branch, except the `dev` to `main` PR.
+`gh pr merge` requires both markers.
 `main` and `dev` are protected on GitHub: changes only through pull requests,
 the Test, ESLint and npm audit checks must pass, no force-pushes, no deletion,
-and the rules apply to the owner too. No approving review is required (single
-maintainer). The Company `block-main-push.sh` hook also blocks
+and the rules apply to the owner too. `main` also requires "Merges from dev",
+which fails for any source branch but `dev` (AgDR-0014). No approving review
+is required (single maintainer). The Company `block-main-push.sh` hook also blocks
 Claude-initiated commits and pushes to `main`; it does not cover `dev`, so
 there only GitHub's protection stops a direct push.
 
 ### Branch flow: `dev`, then `main`
 
 The owner decided on 2026-12-23 that updates are tested on `dev` before
-`main` (#117). The steps below are how Claude set that up (AgDR-0013):
+`main` (#117), that only `dev` merges into `main`, and that every new branch
+merges only into `dev` (#119). There are no exceptions, urgent fixes included.
+The steps below are how Claude set that up (AgDR-0013, AgDR-0014):
 
 1. Branch from `origin/dev` and open the PR against `dev`
    (`gh pr create --base dev`; without `--base`, GitHub picks `main`).
@@ -44,8 +48,10 @@ The owner decided on 2026-12-23 that updates are tested on `dev` before
    `dev`, and later PRs between them can conflict.
 
 - Both markers apply to every PR, into `dev` and into `main`.
-- An urgent fix may branch from `main` and go straight there by PR. Merge
-  `main` back into `dev` afterwards, also by PR.
+- Never open a PR into `main` from another branch, or into another working
+  branch. If one targets `main` by mistake: `gh pr edit <N> --base dev`.
+- Branch protection matches the "Merges from dev" job by name: renaming it
+  without updating the protection blocks every merge into `main`.
 - "Closes #N" closes an issue only when it reaches `main`, so list the issues
   again in the `dev` to `main` PR.
 - The repo deletes a PR's branch on merge. `dev` must survive that, so never

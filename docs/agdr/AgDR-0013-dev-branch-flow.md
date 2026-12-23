@@ -2,6 +2,9 @@
 
 **Status**: Proposed · **Date**: 2026-12-23 · **Decided by**: Claude; the `dev` branch and its protection decided by the owner · **Issue**: #117
 
+> The urgent-fix path below was replaced the same day: the owner decided that
+> only `dev` merges into `main` (AgDR-0014).
+
 ## Context
 
 The owner asked for a `dev` branch that holds updates under test before they
