@@ -8,6 +8,7 @@ var Learn = (function () {
   var active = null; // {id, load, result: null | 'done' | 'hint' | 'elsewhere'} while a step's request is in the editor
   var loads = 0; // numbers each load, so that an answer to an older one leaves the card alone
   var failed = null; // the step the practice server did not start for
+  var trying = false; // Try again is waiting for the server
   var origins = {}; // step id -> the practice origin its request was loaded with
   var clicks = 0; // a step waiting for the server is dropped when this has moved on
 
@@ -23,9 +24,15 @@ var Learn = (function () {
     try { return new URL(App.req.url).origin === new URL(origins[active.id]).origin; } catch (e) { return false; }
   }
 
+  /** The Replace prompt's words, in the lesson's language. */
+  function promptWords() {
+    var lang = App.learn.lang, words = LEARN_TEXT[lang];
+    return { question: words.replaceAsk, verb: words.replace, cancel: words.cancel, lang: lang, dir: lang === 'ar' ? 'rtl' : 'ltr' };
+  }
+
   /** Puts a step's request over what the editor holds: straight away only while that is still the lesson's own. */
   function overEditor(go) {
-    if (active && !Editor.isDirty() && onPractice()) go(); else Editor.replaceable(go);
+    if (active && !Editor.isDirty() && onPractice()) go(); else Editor.replaceable(go, promptWords());
   }
 
   function load(step, origin, solved) {
@@ -40,15 +47,23 @@ var Learn = (function () {
     if (document.activeElement === document.body) card.el.focus(); // the pressed Replace button went with its prompt
   }
 
-  /** Starts the practice server, then puts the step's request in the editor. Only the latest click counts. */
-  function openStep(stepId) {
+  /**
+   * Starts the practice server, then puts the step's request in the editor. Only the latest click counts.
+   * A retry takes the message away and waits a moment, so that a second failure is seen and announced again.
+   */
+  function openStep(stepId, retry) {
     var mine = ++clicks, step = stepById(stepId);
-    window.api.practiceStart().then(function (server) {
+    trying = !!retry;
+    if (retry) renderCard();
+    var wait = retry ? new Promise(function (go) { setTimeout(go, 300); }) : Promise.resolve();
+    wait.then(function () { return window.api.practiceStart(); }).then(function (server) {
       if (mine !== clicks) return;
+      trying = false;
       if (failed) { failed = null; renderCard(); } // it started: a Replace prompt may come next, and Cancel must not leave the failure up
       overEditor(function () { load(step, server.origin, false); });
     }, function () {
       if (mine !== clicks) return;
+      trying = false;
       failed = stepId;
       render();
     });
@@ -68,6 +83,8 @@ var Learn = (function () {
   function leave() {
     clicks++;
     active = failed = null;
+    trying = false;
+    Editor.clearLessonPrompt(); // it asks about a step that is no longer wanted
     renderCard();
   }
 
@@ -125,11 +142,12 @@ var Learn = (function () {
     say(card.title, words.stepOf.replace('{n}', n + 1).replace('{total}', LESSON.steps.length) + ': ' + text.title, lang);
     say(card.text, failed || finished ? '' : text.task, lang);
     var message = '';
-    if (failed) message = words.noServer;
+    if (failed) message = trying ? '' : words.noServer;
     else if (finished) message = text.explain + (last && all ? ' ' + words.finished : '');
     else if (result) message = result === 'hint' ? text.hint : words.elsewhere;
     say(card.result, message, lang);
     card.result.classList.toggle('warn-text', !!message && !finished);
+    card.result.classList.toggle('success-text', !!message && finished); // styles.css draws the check mark, so it is not read out
     card.close.title = words.close;
     card.close.setAttribute('aria-label', words.close);
     card.doIt.textContent = words.doIt;
@@ -138,6 +156,7 @@ var Learn = (function () {
     card.next.hidden = !finished || (last && all);
     card.retry.textContent = words.retry;
     card.retry.hidden = !failed;
+    card.retry.setAttribute('aria-disabled', String(trying)); // not `disabled`, which would drop the focus
     var focus = document.activeElement; // a button just hidden (Next, Do it for me, Try again) must not take the focus with it
     if (card.el.contains(focus) && !focus.offsetParent) card.el.focus();
   }
@@ -150,7 +169,7 @@ var Learn = (function () {
     card.close = h('button', { class: 'icon-btn', id: 'learn-close', text: '×', onclick: close });
     card.doIt = h('button', { class: 'btn', id: 'learn-do', onclick: doIt });
     card.next = h('button', { class: 'btn primary', id: 'learn-next', onclick: next });
-    card.retry = h('button', { class: 'btn primary', id: 'learn-retry', onclick: function () { openStep(failed); } });
+    card.retry = h('button', { class: 'btn primary', id: 'learn-retry', onclick: function () { if (!trying) openStep(failed, true); } });
     appendKids(card.el, [h('div', { class: 'learn-card-head' }, card.title, card.close), card.text, card.result,
       h('div', { class: 'learn-card-actions' }, card.doIt, card.next, card.retry)]);
   }
@@ -185,6 +204,7 @@ var Learn = (function () {
     App.learn.lang = lang;
     App.saveWorkspace();
     render();
+    Editor.relabelLessonPrompt(promptWords());
   }
 
   function startAgain() {

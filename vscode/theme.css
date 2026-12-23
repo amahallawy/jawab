@@ -47,4 +47,5 @@ body.vscode-light .tok-bool { color: #0000ff; }
 body.vscode-light .tok-null { color: #af00db; }
 body.vscode-light .gql-tlink, body.vscode-light .gql-type { color: #267f99; }
 body.vscode-light .var-item { color: #116329; }
+body.vscode-light #learn-card .success-text, body.vscode-high-contrast-light #learn-card .success-text { color: #116329; }
 body.vscode-light .gql-badge { background: #fff8c5; color: #7d4e00; }

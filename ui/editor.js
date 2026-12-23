@@ -57,22 +57,50 @@ var Editor = (function () {
     if (!reasons.length) return false;
     var signature = sig.join('|');
     if (confirmed[signature]) return false;
-    clear(promptEl);
+    clearPrompt();
     promptEl.appendChild(h('span', { id: 'mcp-confirm-text', text: 'Edited by MCP: ' + reasons.join('; ') + '. This goes to ' + key + '. ' }));
-    promptEl.appendChild(h('button', { class: 'btn danger', id: 'mcp-confirm', text: verb + ' anyway', onclick: function () { confirmed[signature] = true; clearPrompt(); proceed(); } }));
-    promptEl.appendChild(h('button', { class: 'btn', id: 'mcp-confirm-cancel', text: 'Cancel', onclick: clearPrompt }));
+    promptEl.appendChild(h('button', { class: 'btn danger', id: 'mcp-confirm', text: verb + ' anyway', onclick: function () { confirmed[signature] = true; hidePrompt(); proceed(); } }));
+    promptEl.appendChild(h('button', { class: 'btn', id: 'mcp-confirm-cancel', text: 'Cancel', onclick: hidePrompt }));
     promptEl.hidden = false;
     return true;
   }
 
-  function clearPrompt() { promptEl.hidden = true; clear(promptEl); }
+  /** Takes the prompt down: what its own buttons do. lang and dir belong to a lesson prompt, so they go with it. */
+  function hidePrompt() {
+    promptEl.hidden = true;
+    clear(promptEl);
+    promptEl.removeAttribute('lang');
+    promptEl.removeAttribute('dir');
+  }
+
+  /** As hidePrompt, for anything else that takes it down: the focus must not be left on the page body. */
+  function clearPrompt() {
+    var held = promptEl.contains(document.activeElement);
+    hidePrompt();
+    if (held) document.getElementById('url-input').focus();
+  }
+
+  /** A lesson prompt is the one in the lesson's language. */
+  function lessonPrompt() { return promptEl.hasAttribute('lang'); }
+  function clearLessonPrompt() { if (lessonPrompt()) clearPrompt(); }
+
+  /** Writes a lesson prompt's words, {question, verb, cancel, lang, dir}, into the one that is open (if it is the lesson's). */
+  function wordPrompt(words) {
+    promptEl.lang = words.lang;
+    promptEl.dir = words.dir;
+    var parts = promptEl.children;
+    parts[0].textContent = words.question;
+    parts[1].textContent = words.verb;
+    parts[2].textContent = words.cancel;
+  }
+  function relabelLessonPrompt(words) { if (lessonPrompt()) wordPrompt(words); }
 
   /** Inline, non-blocking question in the editor bar: `action` runs only if the button with id `<name>-btn` is pressed. */
   function ask(question, name, verb, action, onCancel) {
-    clear(promptEl);
+    clearPrompt();
     promptEl.appendChild(h('span', { text: question }));
-    promptEl.appendChild(h('button', { class: 'btn danger', id: name + '-btn', text: verb, onclick: function () { clearPrompt(); action(); } }));
-    promptEl.appendChild(h('button', { class: 'btn', id: name + '-cancel', text: 'Cancel', onclick: function () { clearPrompt(); if (onCancel) onCancel(); } }));
+    promptEl.appendChild(h('button', { class: 'btn danger', id: name + '-btn', text: verb, onclick: function () { hidePrompt(); action(); } }));
+    promptEl.appendChild(h('button', { class: 'btn', id: name + '-cancel', text: 'Cancel', onclick: function () { hidePrompt(); if (onCancel) onCancel(); } }));
     promptEl.hidden = false;
   }
 
@@ -82,14 +110,15 @@ var Editor = (function () {
     ask('Discard unsaved changes to this request? ', 'discard', 'Discard', action);
   }
 
-  /** As guarded, for something nobody picked a request for (a lesson step): an unsaved request with a URL is protected too. */
-  function replaceable(action) {
+  /** As guarded, for something nobody picked a request for (a lesson step): an unsaved request with a URL is protected too. Asks in the words given. */
+  function replaceable(action, words) {
     if (!isDirty() && (linked() || !App.req.url.trim())) { clearPrompt(); action(); return; }
     var from = document.activeElement;
-    ask('Replace the request in the editor? Unsaved changes will be lost. ', 'replace', 'Replace', action, function () {
+    ask(words.question, 'replace', words.verb, action, function () {
       var back = from.isConnected && from.offsetParent ? from : document.getElementById('url-input');
       back.focus();
     });
+    wordPrompt(words);
     document.getElementById('replace-cancel').focus(); // so that the question is noticed, and read out
   }
 
@@ -129,5 +158,5 @@ var Editor = (function () {
     refresh();
   }
 
-  return { init: init, refresh: refresh, isDirty: isDirty, guarded: guarded, replaceable: replaceable, mcpGate: mcpGate, clearPrompt: clearPrompt, clearHistoryMark: clearHistoryMark, isMcpSourced: isMcpSourced, load: load, save: save, saveAs: function () { Collections.openSaveDialog(); } };
+  return { init: init, refresh: refresh, isDirty: isDirty, guarded: guarded, replaceable: replaceable, mcpGate: mcpGate, clearPrompt: clearPrompt, clearLessonPrompt: clearLessonPrompt, relabelLessonPrompt: relabelLessonPrompt, clearHistoryMark: clearHistoryMark, isMcpSourced: isMcpSourced, load: load, save: save, saveAs: function () { Collections.openSaveDialog(); } };
 })();

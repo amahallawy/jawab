@@ -830,6 +830,31 @@ async function smokeLearn() {
       await waitFor(() => App.history.length > n && $('send-btn').textContent === 'Send', 'a send to finish');
     };
     const sent = (path, status) => [{ method: 'GET', url: origin + path }, { ok: true, status }];
+    const focused = () => document.activeElement.id || document.activeElement.tagName;
+    const promptSays = (lang, what) => {
+      const p = $('editor-prompt'), w = LEARN_TEXT[lang];
+      check(p.lang === lang && p.dir === (lang === 'ar' ? 'rtl' : 'ltr'), what + ': prompt lang/dir ' + p.lang + '/' + p.dir);
+      check(!!$('replace-btn') && p.querySelector('span').textContent === w.replaceAsk && $('replace-btn').textContent === w.replace && $('replace-cancel').textContent === w.cancel, what + ': prompt words: ' + p.textContent);
+    };
+    // success looks different from an instruction: its own colour and a check mark that is not read out
+    const contrast = (el) => {
+      const rgb = (s) => s.match(/[\d.]+/g).map(Number);
+      const lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      let back = el;
+      while (rgb(getComputedStyle(back).backgroundColor)[3] === 0) back = back.parentElement;
+      const [a, b] = [lum(rgb(getComputedStyle(el).color)), lum(rgb(getComputedStyle(back).backgroundColor))];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    };
+    const looksDone = (yes, what) => {
+      const el = $('learn-card-result'), mark = getComputedStyle(el, '::before').content;
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--ok)';
+      el.parentElement.appendChild(probe);
+      const green = getComputedStyle(el).color === getComputedStyle(probe).color;
+      probe.remove();
+      if (yes) check(green && mark === '"\u2713" / ""' && contrast(el) >= 4.5, what + ': success look, colour ' + getComputedStyle(el).color + ', mark ' + mark + ', contrast ' + contrast(el).toFixed(2));
+      else check(!green && mark === 'none', what + ': looks like success, mark ' + mark);
+    };
 
     App.history = [];
     App.learn.lang = 'en';
@@ -852,6 +877,32 @@ async function smokeLearn() {
     click('replace-cancel');
     check(document.activeElement === $('learn-step-send'), 'Cancel did not give the focus back');
     check(url() === 'https://example.com/mine' && !shown('learn-card'), 'Cancel did not keep the request: ' + url());
+
+    // the prompt speaks the lesson's language, also when that changes while it is open
+    click('learn-lang-ar');
+    open('send');
+    await waitFor(() => $('replace-btn'), 'the Arabic Replace prompt');
+    promptSays('ar', 'Arabic');
+    click('learn-lang-en');
+    promptSays('en', 'switched to English');
+    // cleared by something else while it holds the focus: the address box takes it
+    const clearedBy = async (what, action) => {
+      open('send');
+      await waitFor(() => $('replace-btn'), 'the prompt before ' + what);
+      if (!$('replace-cancel')) return;
+      $('replace-cancel').focus();
+      await action();
+      check(!$('replace-btn') && focused() === 'url-input', what + ': focus on ' + focused());
+    };
+    await clearedBy('a cleared prompt', () => Editor.clearPrompt());
+    await clearedBy('an outside reload', async () => { await Data.flush(); await App.applyExternal('environments'); });
+    await clearedBy('the MCP gate', () => {
+      App.mcpFromHistory = 'smoke';
+      check(Editor.mcpGate('http://smoke.invalid/', 'url', 'Send', () => {}), 'the MCP gate did not ask');
+    });
+    check($('editor-prompt').lang === '' && $('editor-prompt').dir === '', 'the MCP prompt kept the lesson language');
+    Editor.clearPrompt();
+    App.mcpFromHistory = null;
     open('send');
     await waitFor(() => $('replace-btn'), 'the Replace prompt again');
     $('replace-btn').focus(); // as a keyboard user: the button goes away with the prompt
@@ -874,6 +925,7 @@ async function smokeLearn() {
     await send();
     check(ticked() === 'send' && progress() === '1 of 5 done', 'step 1 not ticked: ' + progress());
     check(result().includes(stepText('send').explain) && !cardText().includes(stepText('send').task), 'no explanation after step 1: ' + cardText());
+    looksDone(true, 'step 1 done');
     check(shown('learn-next') && !shown('learn-do'), 'buttons after step 1');
     check(App.history.length === 1, 'history entries after step 1: ' + App.history.length);
 
@@ -884,6 +936,7 @@ async function smokeLearn() {
     check(document.activeElement === $('learn-card'), 'focus was lost after Next');
     await send();
     check(result() === stepText('filter').hint && ticked() === 'send' && cardText().includes(stepText('filter').task), 'unchanged step 2 should give the hint and no tick: ' + cardText());
+    looksDone(false, 'a hint');
 
     type('ftp://example.com/x'); // refused as INVALID before it goes anywhere
     const wasCard = cardText();
@@ -935,6 +988,7 @@ async function smokeLearn() {
       check(result().includes(stepText(id).explain), 'step ' + id + ' not done: ' + result());
     }
     check(progress() === '5 of 5 done' && result().includes(words.finished) && !shown('learn-next'), 'finished lesson: ' + progress() + ' / ' + cardText());
+    looksDone(true, 'the finished lesson');
 
     // the last step with others unfinished offers Next, which opens the first of them
     App.learn.done['first-api'] = [];
@@ -951,8 +1005,21 @@ async function smokeLearn() {
     type(origin + '/books?mine=1');
     open('filter');
     await waitFor(() => $('replace-btn'), 'the prompt for an edited saved practice request');
+    promptSays('en', 'the edited saved request');
+    // the app's own prompts stay English, and are not the lesson's to clear
+    if ($('replace-cancel')) $('replace-cancel').focus();
+    Editor.guarded(() => {});
+    check(!!$('discard-btn') && $('editor-prompt').lang === '' && $('editor-prompt').dir === '' && /Discard unsaved changes/.test($('editor-prompt').textContent), 'the Discard prompt: ' + $('editor-prompt').textContent);
+    check(focused() === 'url-input', 'another prompt took the focused one away: focus on ' + focused());
+    Editor.clearPrompt();
+    open('filter');
+    await waitFor(() => $('replace-btn'), 'the prompt again for the edited request');
     click('replace-cancel');
     check(url() === origin + '/books?mine=1' && Learn.current() === 'send', 'Cancel on the saved practice request');
+    Editor.guarded(() => {});
+    Learn.leave();
+    check(!!$('discard-btn'), 'leaving the lesson cleared the Discard prompt');
+    Editor.clearPrompt();
 
     // an address of the person's own, typed over an open step, is not replaced silently
     App.linkedItemId = null;
@@ -976,6 +1043,16 @@ async function smokeLearn() {
     await waitFor(() => $('replace-btn'), 'the prompt before Replace');
     if ($('replace-btn')) click('replace-btn');
     check(Learn.current() === 'error' && url() === origin + '/books/1', 'Replace did not open the step: ' + url());
+    // closing the card, or leaving the lesson, takes the lesson's prompt with it
+    for (const [what, action] of [['close', () => click('learn-close')], ['another request', () => Editor.load(normalizeRequest({ url: 'https://example.com/other' }), null)]]) {
+      type('');
+      await openAndWait('filter');
+      type('https://example.com/mine');
+      open('error');
+      await waitFor(() => $('replace-btn'), 'the prompt before ' + what);
+      action();
+      check(!$('replace-btn') && !shown('learn-card'), what + ': the lesson prompt is still open');
+    }
     type('');
     await openAndWait('send');
     check(!$('replace-btn'), 'asked about an empty address');
@@ -1086,6 +1163,18 @@ async function smokeLearnOffline(wc) {
       $('learn-step-send').click();
       await waitFor(() => shown('learn-retry'), 'the no-server card again');
     `);
+    let tries = 0;
+    practiceStart(() => { tries++; throw new Error('smoke: the practice server still cannot start'); });
+    await run(`
+      const retry = $('learn-retry'), result = $('learn-card-result');
+      retry.focus();
+      retry.click();
+      check(retry.getAttribute('aria-disabled') === 'true' && result.textContent === '', 'Try again: not disabled, or the message was not taken away to be announced again');
+      retry.click(); // ignored while it tries
+      await waitFor(() => result.textContent === LEARN_TEXT.en.noServer, 'the message after a second failure');
+      check(retry.getAttribute('aria-disabled') !== 'true' && document.activeElement === retry, 'after the second failure: disabled ' + retry.getAttribute('aria-disabled') + ', focus on ' + (document.activeElement.id || document.activeElement.tagName));
+    `);
+    if (tries !== 1) problems.push('learn-card: Try again asked for the server ' + tries + ' times');
     practiceStart(async () => { await new Promise((r) => setTimeout(r, 200)); return real(); });
     await run(`
       $('learn-retry').focus();
