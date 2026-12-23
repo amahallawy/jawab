@@ -140,7 +140,7 @@ async function main() {
     if (!learn.card) problems.push('the lesson card did not open on step 1');
     if (!learn.ticked) problems.push('lesson step 1 was not ticked after Send');
     if (learn.history !== 2) problems.push('expected a second history entry for the lesson\'s request, got ' + learn.history);
-    const faint = ['#learn-card-text', '.learn-step', '#learn-card-result'].filter((k) => !(r.contrast && r.contrast[k] >= 4.5));
+    const faint = ['#editor-prompt span', '#replace-cancel', '#learn-card-text', '.learn-step', '#learn-card-result'].filter((k) => !(r.contrast && r.contrast[k] >= 4.5));
     if (faint.length) problems.push('lesson text under 4.5:1: ' + faint.map((k) => k + ' ' + (r.contrast || {})[k]).join(', '));
     if (r.errors && r.errors.length) problems.push('errors in the panel: ' + r.errors.join(' | '));
     if (hits < 1) problems.push('the local server saw no request');

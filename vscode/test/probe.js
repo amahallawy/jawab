@@ -58,6 +58,8 @@
       byId('sb-tab-learn').click();
       byId('learn-step-send').click();
       if (!(await waitFor(function () { return byId('replace-btn'); }, 15000))) throw new Error('the lesson did not ask before replacing the edited request');
+      out.contrast['#editor-prompt span'] = contrastOf('#editor-prompt span');
+      out.contrast['#replace-cancel'] = contrastOf('#replace-cancel');
       byId('replace-btn').click();
       out.learn = { card: false, ticked: false, history: null };
       out.learn.card = await waitFor(function () { return byId('learn-card').offsetParent !== null && /\/books$/.test(url.value); }, 10000);

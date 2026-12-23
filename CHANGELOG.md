@@ -22,6 +22,9 @@ All notable changes to Jawab are recorded here. The format follows
 
 - **At its narrowest, the sidebar no longer cuts off the Import button.** The
   buttons above your collections now wrap to a second line. (#116)
+- **Warnings and questions are readable in light VS Code themes.** The question
+  Jawab asks before replacing a request, and the lesson's hints, are now in a
+  darker colour there. (#116)
 
 ### Changed
 
