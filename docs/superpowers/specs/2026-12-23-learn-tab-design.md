@@ -192,7 +192,8 @@ Node's `http` module, no Electron or VS Code. Data lives in memory only.
 
 The list has three to five books, exactly one by an author containing
 "Taha". Added books show up in later lists and are gone when the server
-stops; at most 50 are kept.
+stops; at most 50 are kept. Their ids start at 101, so `/books/99` stays
+missing.
 
 **When it runs.** Never at startup. It starts when a lesson step is entered,
 and stops when the host is disposed (the app closes, or the Jawab tab closes
@@ -200,22 +201,27 @@ in VS Code).
 
 **Port.** It tries `47615` first, so a saved practice request keeps working,
 and takes any free port if that is busy (for example, the desktop app and VS
-Code open together). The lesson uses whichever port it got. Sending any
-request to `http://127.0.0.1:47615` from the interface also starts the
-server first, so a practice request reopened from history or a collection
-does not fail with "connection refused". *(Design call.)* Known limit: a
-request saved while on another port will not work later. That is accepted
-for the first version.
+Code open together). The port is busy when something accepts a connection to
+it (no answer within 300 ms counts as free), because Windows lets the bind
+succeed over a listener on `0.0.0.0` or `[::]`. The lesson uses whichever
+port it got. Sending any request to `http://127.0.0.1:47615` from the
+interface also starts the server first, so a practice request reopened from
+history or a collection does not fail with "connection refused". That start
+uses port 47615 only: if it is busy, nothing is started and the send goes to
+whatever is there. *(Design call.)* Known limit: a request saved while on
+another port will not work later. That is accepted for the first version.
 
 **Security.**
 
 - Listens on `127.0.0.1` only.
 - Refuses a `Host` other than `127.0.0.1` or `localhost` with its own port,
   which stops a web page reaching it through a renamed address.
-- Refuses any request carrying an `Origin` header, and sends no CORS
-  headers.
+- Refuses any request carrying an `Origin` header, or a `sec-fetch-site`
+  header other than `none`, and sends no CORS headers. Every reply it writes
+  carries `x-content-type-options: nosniff`.
 - Accepts a POST only as `application/json`, at most 10 KB.
-- Has short timeouts and a small connection limit.
+- Has short timeouts, a small connection limit and at most 100 requests per
+  connection.
 - Reads and writes no files, runs nothing, and never repeats request headers
   back. The token is a published practice value, not a secret.
 - The MCP server gains no tool to start it. If it is already running, an
