@@ -275,3 +275,36 @@ test('starts again after a stop, on the same port and without the added books', 
   await assert.rejects(cancelled, /stopped/);
   assert.strictEqual((await again).origin, origin);
 });
+
+// The port is bound a moment after listen() is called; a stop() in that moment makes Node drop the bind silently.
+for (const [when, later] of [
+  ['on the next tick', (stop) => process.nextTick(stop)],
+  ['two microtasks later', (stop) => queueMicrotask(() => queueMicrotask(stop))],
+]) {
+  for (const fallback of [false, true]) {
+    test(`stop ${when} while the ${fallback ? 'fallback ' : ''}port is being bound does not hang start`, { timeout: 2000 }, async (t) => {
+      const port = await freePort();
+      const busy = net.createServer();
+      if (fallback) {
+        await listen(busy, port);
+        t.after(() => close(busy));
+      }
+      const practice = createPractice({ port });
+      t.after(() => practice.stop());
+      let server;
+      const serverListen = net.Server.prototype.listen;
+      t.mock.method(net.Server.prototype, 'listen', function (wanted, ...rest) {
+        server = this;
+        // Stop during the bind under test: the preferred port, or port 0 after it was found busy.
+        if (wanted === (fallback ? 0 : port)) later(() => practice.stop());
+        return serverListen.call(this, wanted, ...rest);
+      });
+      await assert.rejects(practice.start(), /stopped/);
+      assert.strictEqual(server.listening, false);
+      t.mock.restoreAll();
+      if (!fallback) await assert.rejects(connect(port), { code: 'ECONNREFUSED' });
+      const { origin } = await practice.start();
+      assert.strictEqual((await fetch(origin + '/books')).status, 200);
+    });
+  }
+}
