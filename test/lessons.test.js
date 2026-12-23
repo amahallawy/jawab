@@ -33,11 +33,35 @@ test('both languages are complete', () => {
     assertBoth(s.text, s.id);
   }
   assert.deepStrictEqual(Object.keys(LEARN_TEXT.en).sort(),
-    ['again', 'close', 'doIt', 'elsewhere', 'finished', 'next', 'noServer', 'progress', 'retry', 'start', 'stepOf']);
+    ['again', 'close', 'doIt', 'done', 'elsewhere', 'finished', 'next', 'noServer', 'progress', 'retry', 'start', 'stepOf']);
   assertBoth(LEARN_TEXT, 'LEARN_TEXT');
   for (const lang of LANGS) {
     for (const key of ['progress', 'stepOf']) {
       assert.ok(LEARN_TEXT[lang][key].includes('{n}') && LEARN_TEXT[lang][key].includes('{total}'), `${lang}.${key}`);
+    }
+  }
+});
+
+test('what the hints and explanations have to say', () => {
+  assert.strictEqual(LESSON.title.ar, 'أول API لك');
+  assert.deepStrictEqual([LEARN_TEXT.en.done, LEARN_TEXT.ar.done], ['Done', 'اكتملت']);
+  const token = step('token').text;
+  assert.match(token.en.hint, /only practice-token.*without the word Bearer/);
+  assert.match(token.ar.hint, /practice-token فقط.*دون كلمة Bearer/);
+  const filter = step('filter').text;
+  for (const lang of LANGS) assert.ok(filter[lang].explain.includes('[]'), lang);
+  assert.ok(filter.ar.title.includes('مُعامِل (parameter)'));
+  assert.ok(filter.ar.explain.includes('مُعامِلًا'));
+  assert.ok(filter.ar.explain.includes('ردًا أكثر تحديدًا'));
+  assert.doesNotMatch(JSON.stringify(LESSON), /(^|[^\u064f])معام/);
+});
+
+test('the sentence limits', () => {
+  for (const s of LESSON.steps) {
+    for (const lang of LANGS) {
+      for (const key of ['task', 'explain', 'hint']) {
+        assert.ok(s.text[lang][key].split(/\.(?:\s|$)/).filter(Boolean).length <= 2, `${s.id} ${lang}.${key}`);
+      }
     }
   }
 });
