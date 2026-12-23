@@ -5,7 +5,7 @@ name: Security
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
   schedule:
     - cron: '17 5 * * 1' # Mondays 05:17 UTC: catches advisories published against unchanged dependencies
 

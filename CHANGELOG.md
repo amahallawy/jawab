@@ -6,6 +6,13 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Updates are tested on a `dev` branch before they reach `main`.** Pull
+  requests now go to `dev`, where the same tests, lint and dependency audit
+  run, and only `dev` can be merged into `main`. Nothing changes in the app or
+  the extension. (#117, #119)
+
 ## [0.7.2] — 2026-12-17
 
 ### Changed
