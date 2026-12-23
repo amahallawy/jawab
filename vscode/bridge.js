@@ -45,6 +45,7 @@
     storeWrite: function (name, data) { return call('storeWrite', { name: name, data: data }); },
     openFeedback: function () { return call('openFeedback'); },
     appInfo: function () { return call('appInfo'); }, // the version only: VS Code updates the extension itself
+    practiceStart: function () { return call('practiceStart'); },
     onStoreChanged: function (cb) { storeListeners.push(cb); },
     onOpenRequest: function (cb) {
       openListener = cb;
