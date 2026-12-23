@@ -820,6 +820,7 @@ async function smokeLearn() {
     };
     const url = () => $('url-input').value;
     const type = (v) => { $('url-input').value = v; $('url-input').dispatchEvent(new Event('input', { bubbles: true })); };
+    const blank = () => { App.linkedItemId = null; Editor.load(normalizeRequest({}), null); }; // a new, empty request: nothing to lose
     const cardText = () => $('learn-card').textContent;
     const result = () => $('learn-card-result').textContent;
     const ticked = () => App.learn.done['first-api'].join();
@@ -1024,7 +1025,7 @@ async function smokeLearn() {
 
     // an address of the person's own, typed over an open step, is not replaced silently
     App.linkedItemId = null;
-    type('');
+    blank();
     await openAndWait('filter');
     const asks = async (what, address, action) => {
       type(address);
@@ -1046,7 +1047,7 @@ async function smokeLearn() {
     check(Learn.current() === 'error' && url() === origin + '/books/1', 'Replace did not open the step: ' + url());
     // closing the card, or leaving the lesson, takes the lesson's prompt with it
     for (const [what, action] of [['close', () => click('learn-close')], ['another request', () => Editor.load(normalizeRequest({ url: 'https://example.com/other' }), null)]]) {
-      type('');
+      blank();
       await openAndWait('filter');
       type('https://example.com/mine');
       open('error');
@@ -1054,9 +1055,20 @@ async function smokeLearn() {
       action();
       check(!$('replace-btn') && !shown('learn-card'), what + ': the lesson prompt is still open');
     }
-    type('');
+    blank();
     await openAndWait('send');
-    check(!$('replace-btn'), 'asked about an empty address');
+    check(!$('replace-btn'), 'asked about a blank request');
+    // no address is not the same as nothing to lose
+    const noAddress = { method: 'POST', url: '', headers: [{ key: 'x-mine', value: '1', enabled: true }], body: { mode: 'raw', rawType: 'json', raw: '{"mine": true}' } };
+    for (const [what, model] of [['method, header and body', noAddress], ['a token only', { auth: { type: 'bearer', token: 'mine' } }]]) {
+      Editor.load(normalizeRequest(model), null);
+      const mine = JSON.stringify(App.req);
+      open('send');
+      if (!(await waitFor(() => $('replace-btn'), 'the prompt for a request with no address: ' + what))) continue;
+      click('replace-cancel');
+      check(JSON.stringify(App.req) === mine && !shown('learn-card'), 'Cancel did not keep the request with no address: ' + what);
+    }
+    blank();
 
     // the first tick hides Start lesson: the focus moves to that step
     App.learn.done['first-api'] = [];
@@ -1074,7 +1086,7 @@ async function smokeLearn() {
     };
     const need = $('learn-next').getBoundingClientRect().bottom - $('learn-card-result').getBoundingClientRect().top;
     for (const [height, both] of [[need + 8, true], [44, false]]) {
-      type('');
+      blank();
       await openAndWait('send');
       $('learn-card').style.maxHeight = height + 'px';
       $('learn-card').scrollTop = 0;
@@ -1090,9 +1102,9 @@ async function smokeLearn() {
       check(!shown('learn-card') && Learn.current() === null && url() === expected, what + ': card ' + (shown('learn-card') ? 'still shown' : 'hidden') + ', url ' + url());
     };
     App.linkedItemId = null;
-    type('');
+    blank();
     await closedBy('a history entry', App.history[0].request.url, () => document.querySelector('#history-list .hist-row').click());
-    type('');
+    blank();
     await closedBy('a saved request', 'http://example.com/saved', () => Collections.open('smoke_lr'));
     await closedBy('a cURL import', 'http://example.com/curl', () => {
       click('import-curl');
@@ -1213,7 +1225,7 @@ async function smokeLearnOffline(wc) {
     await run(`
       const history = App.history.slice(), done = App.learn.done['first-api'];
       App.learn.done['first-api'] = []; Learn.render();
-      $('url-input').value = ''; $('url-input').dispatchEvent(new Event('input', { bubbles: true }));
+      Editor.load(normalizeRequest({}), null);
       $('learn-step-send').click();
       await waitFor(() => Learn.current() === 'send', 'step 1');
       $('send-btn').click();

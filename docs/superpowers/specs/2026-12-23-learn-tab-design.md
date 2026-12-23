@@ -156,8 +156,9 @@ first result.
 `Editor.guarded` asks before replacing a **saved** request with unsaved
 edits, but replaces an unsaved draft without asking. Entering the lesson
 uses a stricter check: when the editor holds unsaved edits, or an unsaved
-request with a URL, it shows the same inline prompt with **Replace** and
-**Cancel**. An untouched saved request needs no prompt.
+request that is not blank (an address, headers, a body, auth or anything
+else set), it shows the same inline prompt with **Replace** and **Cancel**.
+An untouched saved request needs no prompt.
 
 Moving between steps asks when the editor's address is no longer on the
 practice server, or a saved request has unsaved edits *(changed during the

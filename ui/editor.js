@@ -110,9 +110,10 @@ var Editor = (function () {
     ask('Discard unsaved changes to this request? ', 'discard', 'Discard', action);
   }
 
-  /** As guarded, for something nobody picked a request for (a lesson step): an unsaved request with a URL is protected too. Asks in the words given. */
+  /** As guarded, for something nobody picked a request for (a lesson step): an unsaved request is protected too, unless it is blank. Asks in the words given. */
   function replaceable(action, words) {
-    if (!isDirty() && (linked() || !App.req.url.trim())) { clearPrompt(); action(); return; }
+    var blank = function () { return requestFingerprint(App.req) === requestFingerprint(normalizeRequest({})); }; // no address can still mean headers, a body or a token
+    if (!isDirty() && (linked() || blank())) { clearPrompt(); action(); return; }
     var from = document.activeElement;
     ask(words.question, 'replace', words.verb, action, function () {
       var back = from.isConnected && from.offsetParent ? from : document.getElementById('url-input');
