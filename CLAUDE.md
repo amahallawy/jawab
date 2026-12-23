@@ -22,24 +22,26 @@ project-specific concretions.
 ### Current state: active
 
 PR-first workflow is in use: every change goes through a PR from a
-`{type}/#{issue}-{description}` branch. `gh pr merge` requires both markers.
-`main` is protected on GitHub: changes only through pull requests, the Test,
-ESLint and npm audit checks must pass, no force-pushes, no deletion, and the
-rules apply to the owner too. No approving review is required (single
+`{type}/#{issue}-{description}` branch, except the PRs between `dev` and
+`main`. `gh pr merge` requires both markers.
+`main` and `dev` are protected on GitHub: changes only through pull requests,
+the Test, ESLint and npm audit checks must pass, no force-pushes, no deletion,
+and the rules apply to the owner too. No approving review is required (single
 maintainer). The Company `block-main-push.sh` hook also blocks
-Claude-initiated commits and pushes to `main`.
+Claude-initiated commits and pushes to `main`; it does not cover `dev`, so
+there only GitHub's protection stops a direct push.
 
 ### Branch flow: `dev`, then `main`
 
 The owner decided on 2026-12-23 that updates are tested on `dev` before
-`main` (#117). The steps below are how Claude set that up:
+`main` (#117). The steps below are how Claude set that up (AgDR-0013):
 
 1. Branch from `origin/dev` and open the PR against `dev`
    (`gh pr create --base dev`; without `--base`, GitHub picks `main`).
 2. Test the updates together on `dev`.
 3. When they pass, open a PR from `dev` to `main`. Merge it with a **merge
    commit**, never squash or rebase: those give `main` different commits from
-   `dev`, and the next PR between them conflicts.
+   `dev`, and later PRs between them can conflict.
 
 - Both markers apply to every PR, into `dev` and into `main`.
 - An urgent fix may branch from `main` and go straight there by PR. Merge
@@ -79,8 +81,8 @@ source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
 - To release: release PR (changelog heading, `npm version X.Y.Z --no-git-tag-version`,
   the static version badge in README) into `dev`, then the `dev` to `main` PR.
   Tag the merged commit on `main`, never one on `dev`:
-  `git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`. The tag builds the installer
-  and publishes the GitHub release.
+  `git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`.
+  The tag builds the installer and publishes the GitHub release.
 - The same tag also publishes the `.vsix` to the Visual Studio Marketplace,
   but only once the repository variable `MARKETPLACE_PUBLISH` is `true`
   (AgDR-0007). It uses GitHub trusted publishing: never add a publishing
