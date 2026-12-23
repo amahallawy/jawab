@@ -245,6 +245,8 @@ option { background: var(--bg-2); }
 .learn-steps { list-style: none; margin: 0 0 12px; padding: 0; }
 .learn-step { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 4px; background: none; border: 0; border-radius: 4px; text-align: start; cursor: pointer; }
 .learn-step:hover, .learn-step[aria-current="step"] { background: var(--bg-3); }
+.learn-step[aria-current="step"] { position: relative; } /* and a bar: in VS Code light --bg-3 is the sidebar's own colour */
+.learn-step[aria-current="step"]::before { content: ""; position: absolute; inset-block: 4px; inset-inline-start: 0; inline-size: 3px; border-radius: 2px; background: var(--accent); }
 .learn-mark { flex: 0 0 15px; height: 15px; margin-top: 1px; border: 1px solid var(--muted); border-radius: 3px; font-size: 11px; line-height: 13px; text-align: center; }
 .learn-step.done .learn-mark { border-color: var(--accent); color: var(--accent); }
 .link-btn { padding: 0; background: none; border: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }

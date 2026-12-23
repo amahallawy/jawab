@@ -1340,6 +1340,51 @@ async function smokeLearnOffline(wc) {
       App.learn.done['first-api'] = done; Learn.render(); App.saveWorkspace();
       await Data.flush();
     `);
+    // a send that hides the focused Do it for me passes the focus on; it must not fall to the page
+    await run(`
+      const history = App.history.slice(), done = App.learn.done['first-api'];
+      for (const [others, next] of [[[], 'learn-next'], [['send', 'error', 'create', 'token'], 'learn-close']]) {
+        App.learn.done['first-api'] = others.slice(); Learn.render();
+        Editor.load(normalizeRequest({}), null);
+        $('learn-step-filter').click();
+        await waitFor(() => Learn.current() === 'filter', 'step 2');
+        $('learn-do').focus();
+        $('learn-do').click();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        await waitFor(() => $('learn-card-result').classList.contains('success-text'), 'step 2 done');
+        check(document.activeElement === $(next), 'focus after the send hid Do it for me: ' + (document.activeElement.id || document.activeElement.tagName) + ', wanted ' + next);
+        $('learn-close').click();
+      }
+      App.history = history; HistoryUI.render(); App.saveHistory();
+      App.learn.done['first-api'] = done; Learn.render(); App.saveWorkspace();
+      await Data.flush();
+    `);
+    // the "changed by MCP" mark follows the request that was sent, not the one in the editor when its answer arrives
+    await run(`
+      const history = App.history.slice(), done = App.learn.done['first-api'], globals = JSON.stringify(App.globals);
+      let n = 0;
+      for (const mcp of [true, false]) for (const late of [true, false]) {
+        const what = (mcp ? 'MCP' : 'ordinary') + ' request, ' + (late ? 'late answer' : 'answer in time');
+        App.globals = JSON.parse(globals);
+        Editor.load(normalizeRequest({}), null);
+        $('learn-step-send').click();
+        await waitFor(() => Learn.current() === 'send', 'step 1');
+        App.mcpFromHistory = mcp ? 'smoke-late-' + (++n) : null;
+        App.req.extract = [{ variable: 'smokeMark', source: 'status', expr: '', scope: 'globals', enabled: true }];
+        $('send-btn').click();
+        if (mcp) { await waitFor(() => $('mcp-confirm'), 'the MCP question'); $('mcp-confirm').click(); }
+        if (late) { $('learn-step-filter').click(); await waitFor(() => Learn.current() === 'filter', 'step 2'); check(!App.mcpFromHistory, what + ': the new step kept the MCP source'); }
+        await waitFor(() => $('send-btn').textContent === 'Send', 'the slow answer');
+        const row = App.globals.find((g) => g.key === 'smokeMark');
+        check(!!row && (row.modifiedBy === 'mcp') === mcp, what + ': mark is ' + (row ? row.modifiedBy : 'no variable'));
+        $('learn-close').click();
+      }
+      App.mcpFromHistory = null; Editor.load(normalizeRequest({}), null);
+      App.globals = JSON.parse(globals); App.saveEnvs();
+      App.history = history; HistoryUI.render(); App.saveHistory();
+      App.learn.done['first-api'] = done; Learn.render(); App.saveWorkspace();
+      await Data.flush();
+    `);
     // a short window gives the request pane more room; a tall one keeps the answer's
     const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize();
     for (const [height, min] of [[600, '200px'], [800, '260px']]) {

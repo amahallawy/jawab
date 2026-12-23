@@ -164,6 +164,7 @@ var Learn = (function () {
     say(card.result, message, lang);
     card.result.classList.toggle('warn-text', !!message && !finished && result !== 'filled');
     card.result.classList.toggle('success-text', !!message && finished); // styles.css draws the check mark, so it is not read out
+    var was = document.activeElement; // read before any button is hidden: hiding the focused one blurs it at once
     card.close.title = words.close;
     card.close.setAttribute('aria-label', words.close);
     card.doIt.textContent = words.doIt;
@@ -173,8 +174,9 @@ var Learn = (function () {
     card.retry.textContent = words.retry;
     card.retry.hidden = !failed;
     card.retry.setAttribute('aria-disabled', String(trying)); // not `disabled`, which would drop the focus
-    var focus = document.activeElement; // a button just hidden (Next, Do it for me, Try again) must not take the focus with it
-    if (card.el.contains(focus) && !focus.offsetParent) card.el.focus();
+    // a button just hidden (Next, Do it for me, Try again) must not take the focus with it. It goes to a button, not the card,
+    // whose description would read the result a second time.
+    if (was !== card.el && card.el.contains(was) && was.hidden) (card.next.hidden ? card.close : card.next).focus();
   }
 
   function initCard() {

@@ -20,6 +20,7 @@
     var spec = buildSpec(resolved);
     if (Editor.mcpGate(spec.url, 'url', 'Send', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
     var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
+    var fromMcp = Editor.isMcpSourced(); // of the request sent, not of the one in the editor when the answer comes
     var id = crypto.randomUUID();
     var lesson = Learn.current(), lessonLoad = Learn.loadNumber(); // the step this send belongs to, whatever is open when the answer comes
     var screen = Resp.resets(); // the pane this answer is for
@@ -37,17 +38,17 @@
         if (lesson) Learn.onResult(lesson, spec, res, lessonLoad);
       }
       var here = Resp.resets() === screen; // false once a lesson step has emptied the pane
-      if (res.ok) { if (here) Resp.showResult(res); applyChaining(res, snapshot, here); } else if (here) Resp.showError(res);
+      if (res.ok) { if (here) Resp.showResult(res); applyChaining(res, snapshot, here, fromMcp); } else if (here) Resp.showError(res);
     });
   }
 
   /** Vars tab: copy values from this response into the active environment / globals, then show what happened. */
-  function applyChaining(res, snapshot, show) {
+  function applyChaining(res, snapshot, show, fromMcp) {
     var results = applyExtractions(res, snapshot.extract);
     if (!results.length) return;
     var env = App.env();
     results = writeExtractions(results, env ? env.vars : null, App.globals);
-    if (Editor.isMcpSourced()) markWritten(results, env); // a request an MCP client planted must not move variables unnoticed
+    if (fromMcp) markWritten(results, env); // a request an MCP client planted must not move variables unnoticed
     if (results.some(function (r) { return r.ok; })) { App.saveEnvs(); ReqUI.refreshUrlTooltip(); App.touch(); }
     if (show) Resp.setExtractions(results);
   }
