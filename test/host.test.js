@@ -4,11 +4,15 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { createHost, validateSpec, API, FEEDBACK_URL } = require('../lib/host');
 const { createStore } = require('../lib/store');
 const { createUpdates } = require('../lib/updates');
+const { createPractice, PRACTICE_ORIGIN } = require('../lib/practice');
+const { LESSON, lessonRequest, checkStep } = require('../lib/lessons');
+const { normalizeRequest, buildSpec } = require('../lib/request');
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-host-'));
 const spec = (over) => Object.assign({ method: 'GET', url: 'http://127.0.0.1:1/x', headers: [], body: { mode: 'none' }, timeoutMs: 5000, followRedirects: true }, over);
@@ -32,7 +36,7 @@ test('call() refuses anything that is not a bridge call', async () => {
   for (const name of ['dispose', 'startWatcher', 'constructor', '__proto__', 'toString', '']) {
     await assert.rejects(h.call(name), /Unknown bridge call/, name);
   }
-  assert.deepStrictEqual([...API].sort(), ['appInfo', 'cancelRequest', 'openFeedback', 'openTextFile', 'pickFile', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite', 'updateCheck', 'updateDownload', 'updateInstall']);
+  assert.deepStrictEqual([...API].sort(), ['appInfo', 'cancelRequest', 'openFeedback', 'openTextFile', 'pickFile', 'practiceStart', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite', 'updateCheck', 'updateDownload', 'updateInstall']);
   h.dispose();
 });
 
@@ -271,4 +275,137 @@ test('live reload works again after the data folder is deleted and created again
     for (let i = 0; i < 80 && !seen.includes('collections'); i++) await new Promise((r) => setTimeout(r, 50));
     assert.deepStrictEqual(seen, ['collections']);
   } finally { h.dispose(); }
+});
+
+/* The practice server (lib/practice.js), as the interface reaches it. */
+// Stands in for the server: it listens on nothing, and start() answers when and how the test says.
+function fakePractice(start = async () => ({ origin: PRACTICE_ORIGIN })) {
+  const fake = { starts: 0, stops: 0, asked: [], start: (options) => { fake.starts++; fake.asked.push(options); return start(); }, stop: () => { fake.stops++; } };
+  return fake;
+}
+// A timeout this short: another program may or may not be listening on the usual port.
+const toPractice = () => spec({ url: PRACTICE_ORIGIN + '/books', timeoutMs: 1000 });
+const tick = () => new Promise((r) => setTimeout(r, 100));
+
+test('practiceStart takes nothing and is repeatable', async () => {
+  const h = hostIn(tmpDir());
+  try {
+    const first = await h.call('practiceStart', { port: 1 });
+    assert.match(first.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.notStrictEqual(first.origin, 'http://127.0.0.1:1', 'what the interface sent was dropped');
+    assert.deepStrictEqual(await h.call('practiceStart'), first);
+  } finally { h.dispose(); }
+});
+
+test('nothing listens until it is needed', async () => {
+  const server = http.createServer((req, res) => res.end('ok'));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const practice = fakePractice();
+  const h = hostIn(tmpDir(), { practice });
+  try {
+    const res = await h.call('sendRequest', { requestId: 'other', spec: spec({ url: 'http://127.0.0.1:' + server.address().port + '/books' }) });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(practice.starts, 0);
+  } finally { h.dispose(); server.close(); }
+});
+
+test('a send to the usual address starts it first', async () => {
+  let failStart;
+  const practice = fakePractice(() => new Promise((resolve, reject) => { failStart = reject; }));
+  const h = hostIn(tmpDir(), { practice });
+  try {
+    let finished = false;
+    const sent = h.call('sendRequest', { requestId: 'p', spec: toPractice() }).finally(() => { finished = true; });
+    await tick();
+    assert.strictEqual(practice.starts, 1);
+    assert.strictEqual(finished, false, 'the request waits for the server');
+    failStart(new Error('could not listen'));
+    const res = await sent;
+    assert.strictEqual(typeof res.ok, 'boolean', 'the send reports for itself');
+    assert.strictEqual(practice.starts, 1);
+  } finally { h.dispose(); }
+});
+
+test('while the server starts, the request can be cancelled and its id is taken', async () => {
+  let started;
+  const practice = fakePractice(() => new Promise((resolve) => { started = resolve; }));
+  const h = hostIn(tmpDir(), { practice });
+  try {
+    const sent = h.call('sendRequest', { requestId: 'p', spec: toPractice() });
+    await tick();
+    await assert.rejects(h.call('sendRequest', { requestId: 'p', spec: toPractice() }), /requestId is already in use/);
+    assert.strictEqual(await h.call('cancelRequest', { requestId: 'p' }), true);
+    started({ origin: PRACTICE_ORIGIN });
+    assert.strictEqual((await sent).code, 'CANCELLED');
+  } finally { h.dispose(); }
+});
+
+test('a send asks for the usual port only, practiceStart does not, and neither takes input', async () => {
+  const practice = fakePractice(async () => { throw new Error('could not listen'); });
+  const h = hostIn(tmpDir(), { practice });
+  try {
+    await h.call('sendRequest', { requestId: 'p', spec: Object.assign(toPractice(), { usualPortOnly: false }), usualPortOnly: false });
+    await assert.rejects(h.call('practiceStart', { usualPortOnly: true }), /could not listen/);
+    assert.deepStrictEqual(practice.asked, [{ usualPortOnly: true }, undefined]);
+  } finally { h.dispose(); }
+});
+
+test('dispose while the server starts cancels the send and leaves it stopped', { timeout: 2000 }, async () => {
+  let release;
+  let server;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const practice = createPractice({
+    port: 0,
+    listen: async (made) => {
+      server = made;
+      await gate;
+      await new Promise((resolve) => made.listen(0, '127.0.0.1', resolve));
+      return made.address().port;
+    },
+  });
+  const h = hostIn(tmpDir(), { practice });
+  const sent = h.call('sendRequest', { requestId: 'p', spec: toPractice() });
+  await tick();
+  h.dispose();
+  release();
+  assert.strictEqual((await sent).code, 'CANCELLED');
+  assert.strictEqual(server.listening, false);
+});
+
+test('dispose stops it', async () => {
+  const h = hostIn(tmpDir());
+  const { origin } = await h.call('practiceStart');
+  const connect = () => new Promise((resolve, reject) => {
+    const socket = net.connect(Number(new URL(origin).port), '127.0.0.1', () => { socket.destroy(); resolve(); });
+    socket.on('error', reject);
+  });
+  try { await connect(); } finally { h.dispose(); }
+  await assert.rejects(connect(), /ECONNREFUSED/);
+});
+
+test('after dispose nothing starts the server again', async () => {
+  const practice = fakePractice();
+  const h = hostIn(tmpDir(), { practice });
+  h.dispose();
+  assert.strictEqual(practice.stops, 1);
+  await assert.rejects(h.call('practiceStart'), /closing/);
+  await h.call('sendRequest', { requestId: 'late', spec: toPractice() });
+  assert.strictEqual(practice.starts, 0);
+});
+
+test('every step end to end', async (t) => {
+  const h = hostIn(tmpDir());
+  t.after(() => h.dispose());
+  const { origin } = await h.call('practiceStart');
+  const run = async (step, solved) => {
+    const sent = buildSpec(normalizeRequest(lessonRequest(step, origin, solved)));
+    const res = await h.call('sendRequest', { requestId: step.id + solved, spec: sent });
+    return checkStep(step, sent, res, origin);
+  };
+  for (const step of LESSON.steps) {
+    await t.test(step.id, async () => {
+      assert.strictEqual(await run(step, true), 'done');
+      if (step.solution) assert.strictEqual(await run(step, false), 'hint', 'unchanged, it is not done');
+    });
+  }
 });

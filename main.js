@@ -97,6 +97,7 @@ const CHANNELS = {
   'send-request': 'sendRequest', 'cancel-request': 'cancelRequest', 'pick-file': 'pickFile', 'save-file': 'saveFile',
   'open-text-file': 'openTextFile', 'store-read': 'storeRead', 'store-write': 'storeWrite', 'open-feedback': 'openFeedback',
   'app-info': 'appInfo', 'update-check': 'updateCheck', 'update-download': 'updateDownload', 'update-install': 'updateInstall',
+  'practice-start': 'practiceStart',
 };
 
 function registerIpc() {

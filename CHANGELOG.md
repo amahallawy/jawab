@@ -6,6 +6,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A practice server, ready for a first lesson.** The lesson itself comes in a
+  following change. The server gives requests a real reply without any
+  internet, can be reached only from this computer, and does not run until it
+  is needed: by the lesson, or by a request sent to its address,
+  `http://127.0.0.1:47615`. (#115)
+
 ### Changed
 
 - **Updates are tested on a `dev` branch before they reach `main`.** Pull
