@@ -1,5 +1,5 @@
 'use strict';
-/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests -- window globals used by the smoke-test functions below, which run in the renderer */
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn -- window globals used by the smoke-test functions below, which run in the renderer */
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -231,6 +231,9 @@ function runSmoke(win) {
       const imp = await wc.executeJavaScript(`(${smokeImport.toString()})()`);
       if (imp.problems.length) imp.problems.forEach((p) => errors.push('import: ' + p));
       else console.log('  Import checks: ' + imp.notes.join('; '));
+      const learn = await wc.executeJavaScript(`(${smokeLearn.toString()})()`);
+      if (learn.problems.length) learn.problems.forEach((p) => errors.push('learn: ' + p));
+      else console.log('  Learn checks: ' + learn.notes.join('; '));
       const external = await smokeExternal(wc, createStore(dataDir)); // a second store instance = another process writing the files
       if (external.problems.length) external.problems.forEach((p) => errors.push('external: ' + p));
       else console.log('  External-change checks: ' + external.notes.join('; '));
@@ -722,6 +725,95 @@ async function smokeImport() {
   Envs.reload(); Collections.render(); ReqUI.refreshUrlTooltip();
   App.saveEnvs(); App.saveCollections(); App.saveWorkspace();
   await Data.flush();
+  return { problems, notes };
+}
+
+// Runs inside the renderer, after smokeImport: the Learn tab. Ends on Collections with App.learn, App.collections and the
+// sidebar width as it found them.
+async function smokeLearn() {
+  const problems = [], notes = [];
+  const $ = (id) => document.getElementById(id);
+  const click = (id) => { if ($(id)) $(id).click(); else problems.push('missing #' + id); };
+  const shown = (id) => !!$(id) && $(id).offsetParent !== null;
+  const searchFor = (q) => { $('sb-search').value = q; $('sb-search').dispatchEvent(new Event('input', { bubbles: true })); };
+  try {
+    if (!shown('sb-collections')) problems.push('Collections is not the tab shown at startup');
+    for (const id of ['sb-tab-learn', 'sb-learn']) if (!$(id)) return { problems: ['missing #' + id], notes };
+    const before = { lang: App.learn.lang, done: App.learn.done['first-api'], collections: App.collections, width: $('sidebar').getBoundingClientRect().width, request: JSON.stringify(App.req) };
+
+    click('sb-tab-learn');
+    if (!shown('sb-learn') || shown('sb-collections') || shown('sb-search')) problems.push('Learn tab: pane not shown, or the search box not hidden');
+    click('sb-tab-collections');
+    if (!shown('sb-collections') || !shown('sb-search')) problems.push('back on Collections the search box is missing');
+
+    click('sb-tab-learn');
+    click('learn-lang-en');
+    const steps = document.querySelectorAll('#sb-learn [id^="learn-step-"]');
+    if (steps.length !== 5) problems.push('expected 5 steps, got ' + steps.length);
+    const progress = () => $('learn-progress').textContent;
+    if (progress() !== '0 of 5 done') problems.push('progress: "' + progress() + '"');
+    if (!shown('learn-start') || shown('learn-again')) problems.push('with nothing done: Start lesson must show and Start again must not');
+
+    $('learn-lang-ar').focus();
+    click('learn-lang-ar');
+    const content = $('learn-content');
+    if (content.dir !== 'rtl' || content.lang !== 'ar') problems.push('Arabic: dir/lang are ' + content.dir + '/' + content.lang);
+    if ($('learn-lang-ar').getAttribute('aria-pressed') !== 'true' || $('learn-lang-en').getAttribute('aria-pressed') !== 'false') problems.push('Arabic: aria-pressed is wrong');
+    if (document.activeElement !== $('learn-lang-ar')) problems.push('focus left the language button');
+    if ($('sb-tab-learn').textContent !== 'Learn') problems.push('tab label changed with the language');
+    await Data.flush();
+    const ws = await window.api.storeRead('workspace');
+    if (!ws.learn || ws.learn.lang !== 'ar') problems.push('workspace.json learn: ' + JSON.stringify(ws.learn));
+    else notes.push('Arabic is right to left and saved');
+    click('learn-lang-en');
+
+    App.learn.done['first-api'] = ['filter'];
+    Learn.render();
+    const hidden = () => [...document.querySelectorAll('#learn-step-filter .visually-hidden')].filter((e) => e.offsetParent !== null).map((e) => e.textContent).join();
+    if (progress() !== '1 of 5 done' || hidden() !== 'Done') problems.push('one step done: "' + progress() + '", hidden text "' + hidden() + '"');
+    if (!shown('learn-again') || shown('learn-start')) problems.push('with a step done: Start again must show and Start lesson must not');
+    click('learn-again');
+    if (progress() !== '0 of 5 done' || hidden() !== '' || App.learn.done['first-api'].length) problems.push('Start again did not clear: "' + progress() + '"');
+    else notes.push('a done step shows, and Start again clears it');
+    if (document.activeElement !== $('learn-start')) problems.push('focus was lost after Start again');
+
+    for (const lang of ['en', 'ar']) {
+      click('learn-lang-' + lang);
+      Sidebar.setWidth(200);
+      const side = $('sidebar').getBoundingClientRect();
+      const bad = [...document.querySelectorAll('#sb-tabs .tab')].filter((t) => { const r = t.getBoundingClientRect(); return t.scrollWidth > t.clientWidth || r.left < side.left || r.right > side.right; });
+      if (Math.round(side.width) !== 200 || bad.length) problems.push('at ' + side.width + ' px these tab labels overflow: ' + bad.map((t) => t.textContent));
+      if ($('sb-learn').scrollWidth > $('sb-learn').clientWidth) problems.push('the Learn pane overflows at 200 px (' + lang + ')');
+    }
+    Sidebar.setWidth(before.width);
+
+    click('sb-tab-collections');
+    App.collections = [];
+    Collections.render();
+    if (!shown('learn-from-empty')) problems.push('no lesson link with no collections');
+    searchFor('nothing matches this');
+    if ($('learn-from-empty')) problems.push('lesson link shown for a search with no match');
+    searchFor('');
+    click('learn-from-empty');
+    if (!shown('sb-learn')) problems.push('the lesson link did not open Learn');
+    else notes.push('empty Collections links to Learn');
+
+    const practice = await window.api.practiceStart();
+    if (!practice || !String(practice.origin).startsWith('http://127.0.0.1:')) problems.push('practiceStart: ' + JSON.stringify(practice));
+    else notes.push('practice server at ' + practice.origin);
+    if (JSON.stringify(App.req) !== before.request) problems.push('the request in the editor changed');
+
+    App.collections = before.collections;
+    App.learn.lang = before.lang;
+    App.learn.done['first-api'] = before.done;
+    Learn.render();
+    Collections.render();
+    click('sb-tab-collections');
+    App.saveWorkspace();
+    await Data.flush();
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
   return { problems, notes };
 }
 

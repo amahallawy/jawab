@@ -335,6 +335,11 @@ var Collections = (function () {
     return row;
   }
 
+  function openLesson() {
+    Sidebar.selectTab('Learn');
+    document.getElementById('sb-tab-learn').focus(); // the link is hidden now
+  }
+
   function renderItems(items, depth, into) {
     items.forEach(function (n) {
       if (n.type === 'folder') {
@@ -362,7 +367,8 @@ var Collections = (function () {
       if (isOpen(c.id)) renderItems(view.items, 1, listEl);
     });
     if (!shown) {
-      listEl.appendChild(h('div', { class: 'empty-note big', text: q ? 'No matches.' : 'No collections yet. Create one, import one, or save the current request.' }));
+      listEl.appendChild(h('div', { class: 'empty-note big', text: q ? 'No matches.' : 'No collections yet. Create one, import one, or save the current request.' },
+        q ? null : h('p', {}, h('button', { class: 'link-btn', id: 'learn-from-empty', text: 'New to APIs? Start the first lesson.', onclick: openLesson }))));
     }
   }
 

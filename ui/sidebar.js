@@ -1,6 +1,6 @@
-/* Sidebar shell: Collections / History tabs, shared search box, drag-resize, collapse (button + Ctrl+B). */
+/* Sidebar shell: Collections / History / Learn tabs, shared search box (not on Learn), drag-resize, collapse (button + Ctrl+B). */
 var Sidebar = (function () {
-  var MIN = 200, tabs = ['Collections', 'History'];
+  var MIN = 200, tabs = ['Collections', 'History', 'Learn'];
   var side, resizer, search, panes = {}, tabBtns = {}, queries = { Collections: '', History: '' }, current = 'Collections';
 
   function maxWidth() { return Math.floor(window.innerWidth * 0.5); }
@@ -17,7 +17,8 @@ var Sidebar = (function () {
       tabBtns[t].setAttribute('aria-selected', String(t === name));
       panes[t].hidden = t !== name;
     });
-    search.value = queries[name];
+    search.value = queries[name] || '';
+    search.parentNode.hidden = name === 'Learn';
     Store.set('sidebarTab', name);
   }
 
@@ -34,12 +35,14 @@ var Sidebar = (function () {
     var bar = document.getElementById('sb-tabs');
     panes.Collections = document.getElementById('sb-collections');
     panes.History = document.getElementById('sb-history');
+    panes.Learn = document.getElementById('sb-learn');
     tabs.forEach(function (t) {
       tabBtns[t] = h('button', { class: 'tab', role: 'tab', id: 'sb-tab-' + t.toLowerCase(), text: t, onclick: function () { selectTab(t); } });
       bar.appendChild(tabBtns[t]);
     });
     Collections.init(panes.Collections);
     HistoryUI.init(panes.History);
+    Learn.init(panes.Learn);
 
     var saved = Store.get('sidebarPx', 280);
     setWidth(typeof saved === 'number' ? saved : 280);
@@ -48,6 +51,7 @@ var Sidebar = (function () {
     setCollapsed(Store.get('sidebarCollapsed', false) === true);
 
     search.addEventListener('input', function () {
+      if (current === 'Learn') return;
       queries[current] = search.value;
       (current === 'Collections' ? Collections : HistoryUI).setQuery(search.value);
     });
