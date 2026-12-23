@@ -1,6 +1,7 @@
 /* Link between the editor and a saved request: dirty dot, label, Save / Save as, discard and replace prompts. */
 var Editor = (function () {
   var dot, label, promptEl, banner;
+  var questions = 0; // numbers each prompt's question, so that its buttons can name it
   var confirmed = {}; // gate signatures the user confirmed in this session (memory only: a restart asks again)
 
   function linked() { return App.linkedItemId ? findNode(App.collections, App.linkedItemId) : null; }
@@ -59,8 +60,8 @@ var Editor = (function () {
     if (confirmed[signature]) return false;
     clearPrompt();
     promptEl.appendChild(h('span', { id: 'mcp-confirm-text', text: 'Edited by MCP: ' + reasons.join('; ') + '. This goes to ' + key + '. ' }));
-    promptEl.appendChild(h('button', { class: 'btn danger', id: 'mcp-confirm', text: verb + ' anyway', onclick: function () { confirmed[signature] = true; hidePrompt(); proceed(); } }));
-    promptEl.appendChild(h('button', { class: 'btn', id: 'mcp-confirm-cancel', text: 'Cancel', onclick: hidePrompt }));
+    promptEl.appendChild(h('button', { class: 'btn danger', id: 'mcp-confirm', attrs: { 'aria-describedby': 'mcp-confirm-text' }, text: verb + ' anyway', onclick: function () { confirmed[signature] = true; hidePrompt(); proceed(); } }));
+    promptEl.appendChild(h('button', { class: 'btn', id: 'mcp-confirm-cancel', attrs: { 'aria-describedby': 'mcp-confirm-text' }, text: 'Cancel', onclick: hidePrompt }));
     promptEl.hidden = false;
     return true;
   }
@@ -98,9 +99,10 @@ var Editor = (function () {
   /** Inline, non-blocking question in the editor bar: `action` runs only if the button with id `<name>-btn` is pressed. */
   function ask(question, name, verb, action, onCancel) {
     clearPrompt();
-    promptEl.appendChild(h('span', { text: question }));
-    promptEl.appendChild(h('button', { class: 'btn danger', id: name + '-btn', text: verb, onclick: function () { hidePrompt(); action(); } }));
-    promptEl.appendChild(h('button', { class: 'btn', id: name + '-cancel', text: 'Cancel', onclick: function () { hidePrompt(); if (onCancel) onCancel(); } }));
+    var described = { 'aria-describedby': 'prompt-question-' + (++questions) }; // the question is read out with either button
+    promptEl.appendChild(h('span', { id: described['aria-describedby'], text: question }));
+    promptEl.appendChild(h('button', { class: 'btn danger', id: name + '-btn', attrs: described, text: verb, onclick: function () { hidePrompt(); action(); } }));
+    promptEl.appendChild(h('button', { class: 'btn', id: name + '-cancel', attrs: described, text: 'Cancel', onclick: function () { hidePrompt(); if (onCancel) onCancel(); } }));
     promptEl.hidden = false;
   }
 

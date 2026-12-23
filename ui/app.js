@@ -22,6 +22,7 @@
     var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
     var id = crypto.randomUUID();
     var lesson = Learn.current(), lessonLoad = Learn.loadNumber(); // the step this send belongs to, whatever is open when the answer comes
+    var screen = Resp.resets(); // the pane this answer is for
     inflight = id;
     setSending(true);
     Resp.setWarnings(unresolved);
@@ -35,19 +36,20 @@
         HistoryUI.add(snapshot, res);
         if (lesson) Learn.onResult(lesson, spec, res, lessonLoad);
       }
-      if (res.ok) { Resp.showResult(res); applyChaining(res, snapshot); } else Resp.showError(res);
+      var here = Resp.resets() === screen; // false once a lesson step has emptied the pane
+      if (res.ok) { if (here) Resp.showResult(res); applyChaining(res, snapshot, here); } else if (here) Resp.showError(res);
     });
   }
 
   /** Vars tab: copy values from this response into the active environment / globals, then show what happened. */
-  function applyChaining(res, snapshot) {
+  function applyChaining(res, snapshot, show) {
     var results = applyExtractions(res, snapshot.extract);
     if (!results.length) return;
     var env = App.env();
     results = writeExtractions(results, env ? env.vars : null, App.globals);
     if (Editor.isMcpSourced()) markWritten(results, env); // a request an MCP client planted must not move variables unnoticed
     if (results.some(function (r) { return r.ok; })) { App.saveEnvs(); ReqUI.refreshUrlTooltip(); App.touch(); }
-    Resp.setExtractions(results);
+    if (show) Resp.setExtractions(results);
   }
 
   /** Rows an MCP-sourced request just wrote get the same "changed by MCP" mark the MCP server sets (no previous value kept). */

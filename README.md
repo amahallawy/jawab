@@ -211,7 +211,7 @@ because the build has to run an unsigned helper. The reasoning is in
 ## Test
 
 ```bash
-npm test              # 232 unit and integration tests
+npm test              # unit and integration tests
 npm run lint          # ESLint
 npm run audit:prod    # npm audit on the dependencies that ship in the app
 ```

@@ -1,6 +1,6 @@
 :root {
   --bg: #1e1f22; --bg-2: #25272b; --bg-3: #2d2f34; --bg-input: #17181b;
-  --border: #3a3d43; --text: #d7dae0; --muted: #8b909a; --accent: #4c8dff; --accent-2: #3a74da;
+  --border: #3a3d43; --text: #d7dae0; --muted: #8b909a; --accent: #4c8dff; --accent-2: #3973d9;
   --ok: #3fb950; --info: #4c9aff; --warn: #e8913a; --err: #f0524f; --idle: #6b7079;
   --mono: Consolas, "Cascadia Mono", "SF Mono", Menlo, monospace;
   --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -16,6 +16,7 @@ input[type=text], input[type=password], input[type=number], select, textarea {
   background: var(--bg-input); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; min-width: 0;
 }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.btn.primary:focus-visible, #learn-card .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } /* outside the button: inside, it is lost on the blue */
 .muted { color: var(--muted); }
 .spacer { flex: 1; }
 
@@ -243,13 +244,14 @@ option { background: var(--bg-2); }
 .learn .btn:focus-visible { position: relative; outline: 2px solid var(--accent); outline-offset: 2px; }
 .learn-steps { list-style: none; margin: 0 0 12px; padding: 0; }
 .learn-step { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 4px; background: none; border: 0; border-radius: 4px; text-align: start; cursor: pointer; }
-.learn-step:hover { background: var(--bg-3); }
+.learn-step:hover, .learn-step[aria-current="step"] { background: var(--bg-3); }
 .learn-mark { flex: 0 0 15px; height: 15px; margin-top: 1px; border: 1px solid var(--muted); border-radius: 3px; font-size: 11px; line-height: 13px; text-align: center; }
 .learn-step.done .learn-mark { border-color: var(--accent); color: var(--accent); }
 .link-btn { padding: 0; background: none; border: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
 /* lesson card: it scrolls inside itself so that a long one does not push the response off a small window */
 #learn-card { flex: 0 0 auto; max-height: 28vh; overflow: auto; margin-block-start: 6px; margin-inline: 12px; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--border); border-inline-start: 3px solid var(--accent); border-radius: 4px; }
 #learn-card:not([hidden]) ~ #split #resp-pane { min-height: min(260px, calc(100% - 126px)); } /* on a short window the request pane gives way, so the answer can still be read */
+@media (max-height: 700px) { #learn-card:not([hidden]) ~ #split #resp-pane { min-height: min(200px, calc(100% - 126px)); } }
 #learn-card:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .learn-card-head { display: flex; align-items: flex-start; gap: 8px; }
 .learn-card-head h2 { flex: 1; margin: 0; font-size: 13px; }

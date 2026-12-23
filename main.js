@@ -833,8 +833,22 @@ async function smokeLearn() {
     };
     const sent = (path, status) => [{ method: 'GET', url: origin + path }, { ok: true, status }];
     const focused = () => document.activeElement.id || document.activeElement.tagName;
+    // both buttons of a prompt are described by its question, so that it is read out with them
+    const described = (what, ...buttons) => {
+      const question = $('editor-prompt').querySelector('span');
+      check(!!question.id && document.querySelectorAll('#' + question.id).length === 1 && buttons.every((b) => !!$(b) && $(b).getAttribute('aria-describedby') === question.id), what + ': buttons not described by the question');
+      return question.id;
+    };
+    const status = () => $('resp-status').textContent;
+    const ring = (id) => {
+      $(id).focus();
+      const s = getComputedStyle($(id));
+      check(s.outlineStyle === 'solid' && s.outlineWidth === '2px' && s.outlineOffset === '2px', 'focus ring on #' + id + ': ' + s.outlineStyle + ' ' + s.outlineWidth + ' ' + s.outlineOffset);
+    };
+    const currentRows = () => [...document.querySelectorAll('#sb-learn [aria-current]')].map((e) => e.id + '=' + e.getAttribute('aria-current')).join();
     const promptSays = (lang, what) => {
       const p = $('editor-prompt'), w = LEARN_TEXT[lang];
+      described(what, 'replace-btn', 'replace-cancel');
       check(p.lang === lang && p.dir === (lang === 'ar' ? 'rtl' : 'ltr'), what + ': prompt lang/dir ' + p.lang + '/' + p.dir);
       check(!!$('replace-btn') && p.querySelector('span').textContent === w.replaceAsk && $('replace-btn').textContent === w.replace && $('replace-cancel').textContent === w.cancel, what + ': prompt words: ' + p.textContent);
     };
@@ -887,6 +901,11 @@ async function smokeLearn() {
     promptSays('ar', 'Arabic');
     click('learn-lang-en');
     promptSays('en', 'switched to English');
+    const firstQuestion = described('the first prompt', 'replace-btn', 'replace-cancel');
+    click('replace-cancel');
+    open('send');
+    await waitFor(() => $('replace-btn'), 'another prompt');
+    check(described('the second prompt', 'replace-btn', 'replace-cancel') !== firstQuestion, 'two prompts share a question id');
     // cleared by something else while it holds the focus: the address box takes it
     const clearedBy = async (what, action) => {
       open('send');
@@ -901,6 +920,7 @@ async function smokeLearn() {
     await clearedBy('the MCP gate', () => {
       App.mcpFromHistory = 'smoke';
       check(Editor.mcpGate('http://smoke.invalid/', 'url', 'Send', () => {}), 'the MCP gate did not ask');
+      described('the MCP prompt', 'mcp-confirm', 'mcp-confirm-cancel');
     });
     check($('editor-prompt').lang === '' && $('editor-prompt').dir === '', 'the MCP prompt kept the lesson language');
     Editor.clearPrompt();
@@ -911,11 +931,14 @@ async function smokeLearn() {
     click('replace-btn');
     check(url() === origin + '/books' && shown('learn-card'), 'Replace did not load step 1: ' + url());
     check(document.activeElement === $('learn-card'), 'focus was lost after Replace');
+    check($('learn-card').getAttribute('aria-describedby') === 'learn-card-text learn-card-result', 'the card is not described by its words');
+    check(currentRows() === 'learn-step-send=step', 'the open step is not marked: ' + currentRows());
     check(cardText().includes('Step 1 of 5: ' + stepText('send').title) && cardText().includes(stepText('send').task), 'step 1 text: ' + cardText());
     check(!shown('learn-do') && !shown('learn-next') && !shown('learn-retry') && result() === '', 'step 1 shows a button or a result it should not');
     click('learn-close');
     check(!shown('learn-card') && url() === origin + '/books' && Learn.current() === null, 'close did not hide the card and keep the request');
     check(document.activeElement === $('learn-step-send'), 'focus after close is not on the step');
+    check(currentRows() === '', 'a closed step is still marked: ' + currentRows());
 
     // an untouched saved request is replaced without asking
     App.collections = [{ id: 'smoke_lc', name: 'Smoke lesson', items: [{ id: 'smoke_lr', type: 'request', name: 'Mine', request: normalizeRequest({ url: 'http://example.com/saved' }) }] }];
@@ -923,11 +946,22 @@ async function smokeLearn() {
     Editor.load(App.collections[0].items[0].request, 'smoke_lr');
     await openAndWait('send');
     check(!$('replace-btn'), 'asked before replacing an untouched saved request');
+    check(focused() === 'learn-card', 'opening a step from its row: focus on ' + focused());
+    const probe3 = document.createElement('i');
+    probe3.style.background = 'var(--bg-3)';
+    document.body.appendChild(probe3);
+    $('learn-step-send').blur();
+    check(getComputedStyle($('learn-step-send')).backgroundColor === getComputedStyle(probe3).backgroundColor, 'the open row is not highlighted');
+    probe3.remove();
+    check(contrast($('send-btn')) >= 4.5, 'Send text contrast ' + contrast($('send-btn')).toFixed(2));
+    ring('send-btn');
 
     await send();
     check(ticked() === 'send' && progress() === '1 of 5 done', 'step 1 not ticked: ' + progress());
     check(result().includes(stepText('send').explain) && !cardText().includes(stepText('send').task), 'no explanation after step 1: ' + cardText());
     looksDone(true, 'step 1 done');
+    check(result().startsWith(words.success + ' '), 'success is not said in words: ' + result());
+    ring('learn-next');
     check(shown('learn-next') && !shown('learn-do'), 'buttons after step 1');
     check(App.history.length === 1, 'history entries after step 1: ' + App.history.length);
 
@@ -936,6 +970,8 @@ async function smokeLearn() {
     await waitFor(() => Learn.current() === 'filter', 'Next');
     check(!$('replace-btn') && url() === origin + '/books', 'Next asked or did not load step 2: ' + url());
     check(document.activeElement === $('learn-card'), 'focus was lost after Next');
+    check(status() === 'No response yet' && !/"title"/.test($('resp-content').textContent), 'the last response stayed on a new step: ' + status());
+    check(currentRows() === 'learn-step-filter=step', 'the open step after Next: ' + currentRows());
     await send();
     check(result() === stepText('filter').hint && ticked() === 'send' && cardText().includes(stepText('filter').task), 'unchanged step 2 should give the hint and no tick: ' + cardText());
     looksDone(false, 'a hint');
@@ -952,8 +988,16 @@ async function smokeLearn() {
     check(!$('replace-btn'), 'reloading the open step asked');
 
     const entries = App.history.length;
+    await send();
+    ring('learn-do');
     click('learn-do');
-    check(url() === origin + '/books?author=Taha' && App.history.length === entries && Learn.current() === 'filter', 'Do it for me: ' + url());
+    check(url() === origin + '/books?author=Taha' && App.history.length === entries + 1 && Learn.current() === 'filter', 'Do it for me: ' + url());
+    const filled = (lang) => result() === LEARN_TEXT[lang].filled && !$('learn-card-result').classList.contains('warn-text') && !$('learn-card-result').classList.contains('success-text');
+    check(filled('en'), 'Do it for me says: ' + result());
+    check(focused() === 'learn-do' && /^200/.test(status()), 'Do it for me moved the focus or cleared the response: ' + focused() + ', ' + status());
+    click('learn-lang-ar');
+    check(filled('ar'), 'Do it for me in Arabic: ' + result());
+    click('learn-lang-en');
     await send();
     check(ticked() === 'send,filter' && result().includes(stepText('filter').explain) && !shown('learn-do'), 'step 2 not done: ' + cardText());
 
@@ -991,6 +1035,20 @@ async function smokeLearn() {
     }
     check(progress() === '5 of 5 done' && result().includes(words.finished) && !shown('learn-next'), 'finished lesson: ' + progress() + ' / ' + cardText());
     looksDone(true, 'the finished lesson');
+
+    const finishedShown = () => result().includes(words.finished) && !shown('learn-next');
+    // replaying a finished lesson: a step before the last still offers Next
+    await openAndWait('error');
+    await openAndWait('filter');
+    Learn.onResult('filter', ...sent('/books?author=Taha', 200));
+    check(shown('learn-next') && !result().includes(words.finished), 'replay of step 2: ' + cardText());
+    // the tick that completes the fifth step may land on any step
+    App.learn.done['first-api'] = ['send', 'error', 'create', 'token'];
+    Learn.render();
+    await openAndWait('error');
+    await openAndWait('filter');
+    Learn.onResult('filter', ...sent('/books?author=Taha', 200));
+    check(finishedShown() && result().includes(stepText('filter').explain), 'step 2 completed the lesson: ' + cardText());
 
     // the last step with others unfinished offers Next, which opens the first of them
     App.learn.done['first-api'] = [];
@@ -1036,6 +1094,12 @@ async function smokeLearn() {
     };
     await asks('another step', 'https://example.com/mine', () => open('error'));
     await asks('Do it for me', 'https://example.com/mine', () => click('learn-do'));
+    type('https://example.com/mine');
+    click('learn-do');
+    await waitFor(() => $('replace-btn'), 'the prompt before Replace for Do it for me');
+    $('replace-btn').focus();
+    click('replace-btn');
+    check(focused() === 'learn-do' && result() === words.filled, 'Do it for me through Replace: focus on ' + focused() + ', ' + result());
     await asks('a look-alike host', origin + '.example.com/books', () => open('error'));
     await asks('an address with a variable', origin + '/books?a={{b}}', () => open('filter'));
     Learn.onResult('filter', ...sent('/books?author=Taha', 200));
@@ -1076,6 +1140,8 @@ async function smokeLearn() {
     $('learn-start').focus();
     click('learn-start');
     await waitFor(() => Learn.current() === 'send' && url() === origin + '/books', 'Start lesson');
+    check(focused() === 'learn-card', 'Start lesson: focus on ' + focused());
+    $('learn-start').focus(); // back on the button while the step is open
     await send();
     check(!shown('learn-start') && document.activeElement === $('learn-step-send'), 'focus after Start lesson went away: ' + (document.activeElement.id || document.activeElement.tagName));
 
@@ -1169,6 +1235,7 @@ async function smokeLearnOffline(wc) {
       $('url-input').value = 'https://example.com/keep'; $('url-input').dispatchEvent(new Event('input', { bubbles: true }));
       $('learn-step-send').click();
       await waitFor(() => shown('learn-card'), 'the no-server card');
+      check(document.activeElement === $('learn-card') && $('learn-card-result').getAttribute('aria-live') === 'off', 'the no-server card: focus on ' + (document.activeElement.id || document.activeElement.tagName) + ', live ' + $('learn-card-result').getAttribute('aria-live'));
       check($('learn-card-result').textContent === LEARN_TEXT.en.noServer && shown('learn-retry'), 'no-server card: ' + $('learn-card').textContent);
       check(!shown('learn-do') && !shown('learn-next') && !$('replace-btn') && url() === 'https://example.com/keep', 'a failed start touched the editor');
       $('learn-close').click();
@@ -1185,6 +1252,7 @@ async function smokeLearnOffline(wc) {
       check(retry.getAttribute('aria-disabled') === 'true' && result.textContent === '', 'Try again: not disabled, or the message was not taken away to be announced again');
       retry.click(); // ignored while it tries
       await waitFor(() => result.textContent === LEARN_TEXT.en.noServer, 'the message after a second failure');
+      check(result.getAttribute('aria-live') === 'polite', 'a second failure is not announced');
       check(retry.getAttribute('aria-disabled') !== 'true' && document.activeElement === retry, 'after the second failure: disabled ' + retry.getAttribute('aria-disabled') + ', focus on ' + (document.activeElement.id || document.activeElement.tagName));
     `);
     if (tries !== 1) problems.push('learn-card: Try again asked for the server ' + tries + ' times');
@@ -1238,6 +1306,47 @@ async function smokeLearnOffline(wc) {
       App.learn.done['first-api'] = done; Learn.render(); App.saveWorkspace();
       await Data.flush();
     `);
+    await run(`
+      const history = App.history.slice(), done = App.learn.done['first-api'], globals = JSON.stringify(App.globals);
+      App.learn.done['first-api'] = []; Learn.render();
+      Editor.load(normalizeRequest({}), null);
+      $('learn-step-send').click();
+      await waitFor(() => Learn.current() === 'send', 'step 1');
+      App.req.extract = [{ variable: 'smokeLate', source: 'status', expr: '', scope: 'globals', enabled: true }];
+      const entries = App.history.length;
+      $('send-btn').click();
+      $('learn-step-filter').click();
+      await waitFor(() => Learn.current() === 'filter', 'step 2');
+      check($('resp-status').textContent === 'No response yet', 'a new step while sending: ' + $('resp-status').textContent);
+      await waitFor(() => $('send-btn').textContent === 'Send', 'the slow answer');
+      await sleep(50);
+      check($('resp-status').textContent === 'No response yet' && $('resp-vars').hidden, 'the answer to the earlier step is shown: ' + $('resp-status').textContent);
+      check(App.history.length === entries + 1 && App.learn.done['first-api'].join() === 'send', 'the earlier send: history ' + (App.history.length - entries) + ', done ' + App.learn.done['first-api']);
+      check($('learn-card-result').textContent === '' && $('send-btn').classList.contains('primary'), 'step 2 took the earlier answer: ' + $('learn-card').textContent);
+      check(App.globals.some((g) => g.key === 'smokeLate' && g.value === '200'), 'the earlier send did not set its variable');
+      $('send-btn').click(); // the next send is shown again
+      await waitFor(() => /^200/.test($('resp-status').textContent), 'the next answer');
+      $('learn-close').click();
+      App.globals = JSON.parse(globals); App.saveEnvs();
+      App.history = history; HistoryUI.render(); App.saveHistory();
+      App.learn.done['first-api'] = done; Learn.render(); App.saveWorkspace();
+      await Data.flush();
+    `);
+    // a short window gives the request pane more room; a tall one keeps the answer's
+    const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize();
+    for (const [height, min] of [[600, '200px'], [800, '260px']]) {
+      win.setContentSize(900, height);
+      await run(`
+        await waitFor(() => Math.abs(window.innerHeight - ${height}) < 40, 'a window ${height} px high');
+        Editor.load(normalizeRequest({}), null);
+        $('learn-step-send').click();
+        await waitFor(() => Learn.current() === 'send', 'step 1');
+        const got = getComputedStyle($('resp-pane')).minHeight;
+        check(got.includes('${min}'), 'response minimum at ' + window.innerHeight + ' px: ' + got);
+        $('learn-close').click();
+      `);
+    }
+    win.setContentSize(...size);
     notes.push('no server: said so, Try again opened the step; the last click wins; an older answer leaves a reopened step alone');
   } finally {
     practiceStart(real);
