@@ -60,11 +60,22 @@
       if (!(await waitFor(function () { return byId('replace-btn'); }, 15000))) throw new Error('the lesson did not ask before replacing the edited request');
       out.contrast['#editor-prompt span'] = contrastOf('#editor-prompt span');
       out.contrast['#replace-cancel'] = contrastOf('#replace-cancel');
+      out.learn = { kept: false, card: false, ticked: false, history: null };
+      byId('replace-cancel').click(); // Cancel first: the address stays
+      out.learn.kept = !byId('replace-btn') && /&draft=1$/.test(url.value);
+      byId('learn-step-send').click();
+      if (!(await waitFor(function () { return byId('replace-btn'); }, 10000))) throw new Error('the lesson did not ask again after Cancel');
       byId('replace-btn').click();
-      out.learn = { card: false, ticked: false, history: null };
       out.learn.card = await waitFor(function () { return byId('learn-card').offsetParent !== null && /\/books$/.test(url.value); }, 10000);
       out.contrast['#learn-card-text'] = contrastOf('#learn-card-text'); // before Send: the finished step no longer shows the task
       out.contrast['.learn-step'] = contrastOf('.learn-step');
+      var type = function (value) { url.value = value; url.dispatchEvent(new Event('input', { bubbles: true })); };
+      var right = url.value;
+      type(right + '/nothing'); // a wrong request on the practice server, to see the hint
+      byId('send-btn').click();
+      await waitFor(function () { return byId('learn-card-result').textContent && byId('send-btn').textContent === 'Send'; }, 15000);
+      out.contrast['#learn-card-result.warn-text'] = contrastOf('#learn-card-result.warn-text');
+      type(right);
       byId('send-btn').click();
       out.learn.ticked = await waitFor(function () { return byId('learn-step-send').classList.contains('done'); }, 15000);
       out.contrast['#learn-card-result'] = contrastOf('#learn-card-result'); // the success colour

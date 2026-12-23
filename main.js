@@ -147,6 +147,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
+      backgroundThrottling: !SMOKE, // a covered smoke window would be slowed past the run's time limit
     },
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -182,6 +183,8 @@ function runSmoke(win) {
   setTimeout(() => finish('timeout: smoke run did not complete in 90 s'), 90000);
 
   wc.once('did-finish-load', async () => {
+    // a covered window is slowed by Chromium, which can push this run past its limit
+    if (wc.getBackgroundThrottling() !== false) errors.push('the smoke window is throttled when covered');
     const http = require('node:http');
     const seen = { introspection: null }; // what the fake /graphql endpoint saw for the introspection query
     const server = http.createServer((req, res) => {
@@ -231,7 +234,11 @@ function runSmoke(win) {
       const imp = await wc.executeJavaScript(`(${smokeImport.toString()})()`);
       if (imp.problems.length) imp.problems.forEach((p) => errors.push('import: ' + p));
       else console.log('  Import checks: ' + imp.notes.join('; '));
+      // :focus only matches while the window has the system's focus, which a run cannot count on: emulate it for the focus ring checks
+      wc.debugger.attach();
+      await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
       const learn = await wc.executeJavaScript(`(${smokeLearn.toString()})()`);
+      wc.debugger.detach();
       if (learn.problems.length) learn.problems.forEach((p) => errors.push('learn: ' + p));
       else console.log('  Learn checks: ' + learn.notes.join('; '));
       const offline = await smokeLearnOffline(wc);
@@ -825,7 +832,8 @@ async function smokeLearn() {
     const result = () => $('learn-card-result').textContent;
     const ticked = () => App.learn.done['first-api'].join();
     const open = (id) => click('learn-step-' + id);
-    const openAndWait = async (id) => { open(id); await waitFor(() => Learn.current() === id && url().startsWith(origin), 'step ' + id); };
+    // a new load number, not just the step's id: the step may be open already
+    const openAndWait = async (id) => { const was = Learn.loadNumber(); open(id); await waitFor(() => Learn.current() === id && Learn.loadNumber() !== was && url().startsWith(origin), 'step ' + id); };
     const send = async () => {
       const n = App.history.length;
       click('send-btn');
@@ -1100,7 +1108,7 @@ async function smokeLearn() {
     $('replace-btn').focus();
     click('replace-btn');
     check(focused() === 'learn-do' && result() === words.filled, 'Do it for me through Replace: focus on ' + focused() + ', ' + result());
-    await asks('a look-alike host', origin + '.example.com/books', () => open('error'));
+    await asks('a look-alike host', origin + '@example.com/books', () => open('error')); // parses to example.com
     await asks('an address with a variable', origin + '/books?a={{b}}', () => open('filter'));
     Learn.onResult('filter', ...sent('/books?author=Taha', 200));
     await asks('Next', 'https://example.com/mine', () => click('learn-next'));

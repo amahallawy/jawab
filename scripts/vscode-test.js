@@ -139,8 +139,9 @@ async function main() {
     const learn = r.learn || {};
     if (!learn.card) problems.push('the lesson card did not open on step 1');
     if (!learn.ticked) problems.push('lesson step 1 was not ticked after Send');
-    if (learn.history !== 2) problems.push('expected a second history entry for the lesson\'s request, got ' + learn.history);
-    const faint = ['#editor-prompt span', '#replace-cancel', '#learn-card-text', '.learn-step', '#learn-card-result'].filter((k) => !(r.contrast && r.contrast[k] >= 4.5));
+    if (!learn.kept) problems.push('Cancel on the Replace prompt did not keep the address');
+    if (learn.history !== 3) problems.push('expected two history entries for the lesson (a wrong send and the right one), got ' + learn.history);
+    const faint = ['#editor-prompt span', '#replace-cancel', '#learn-card-text', '.learn-step', '#learn-card-result.warn-text', '#learn-card-result'].filter((k) => !(r.contrast && r.contrast[k] >= 4.5));
     if (faint.length) problems.push('lesson text under 4.5:1: ' + faint.map((k) => k + ' ' + (r.contrast || {})[k]).join(', '));
     if (r.errors && r.errors.length) problems.push('errors in the panel: ' + r.errors.join(' | '));
     if (hits < 1) problems.push('the local server saw no request');
@@ -156,7 +157,7 @@ async function main() {
   console.log('  mcp: ' + m.serverInfo.name + ' ' + m.serverInfo.version + ' started with ' + path.basename(m.spec.command) + ', ' + m.tools.length + ' tools');
   console.log('  tree: lists the seeded collection > folder > request');
   console.log('  panel: started, themed, request opened from the tree, GET -> "' + r.status + '", 1 history entry written to the data folder, no errors');
-  console.log('  learn: asked before replacing the edited request, card ' + r.learn.card + ', step 1 ticked ' + r.learn.ticked + ', ' + r.learn.history + ' history entries');
+  console.log('  learn: asked before replacing the edited request, Cancel kept it ' + r.learn.kept + ', card ' + r.learn.card + ', step 1 ticked ' + r.learn.ticked + ', ' + r.learn.history + ' history entries');
   console.log('VSCODE TEST OK');
 }
 
