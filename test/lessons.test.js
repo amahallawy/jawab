@@ -50,6 +50,7 @@ test('what the hints and explanations have to say', () => {
   assert.deepStrictEqual([LEARN_TEXT.en.filled, LEARN_TEXT.ar.filled], ['Done for you. Now press Send.', 'عُدِّل الطلب. اضغط Send الآن.']);
   assert.deepStrictEqual([LEARN_TEXT.en.success, LEARN_TEXT.ar.success], ['Correct.', 'أحسنت.']);
   assert.strictEqual(LEARN_TEXT.ar.doIt, 'عدِّل الطلب بدلًا مني');
+  assert.ok(step('send').text.ar.task.startsWith('الطلب (request) رسالة'));
   assert.ok(step('send').text.ar.task.includes('يردّ عليها'));
   assert.ok(step('error').text.ar.task.includes('غيّر الرقم 1 الذي في آخر العنوان إلى 99'));
   assert.strictEqual(step('error').text.ar.task.split('العنوان').length, 2);

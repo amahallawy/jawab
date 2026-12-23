@@ -11,12 +11,13 @@ All notable changes to Jawab are recorded here. The format follows
 - **A Learn tab with a first lesson, for people new to APIs.** "Your first
   API" has five steps in the real request editor: send a request, filter with
   a parameter, read an error, send data and use a token. The lesson is in
-  English or Arabic; the rest of Jawab's interface stays in English. It works
-  with no internet, because its requests go to a practice server on your own
-  computer. Only this computer can reach that server. It starts only when the
-  lesson, or a request to `http://127.0.0.1:47615` sent from Jawab, needs it.
-  Jawab asks before the lesson replaces a request you have not saved. (#115,
-  #116)
+  English or Arabic; the rest of Jawab's interface stays in English. The Arabic
+  text gives the English word beside the terms request, parameter and token. It
+  works with no internet, because its requests go to a practice server
+  on your own computer. Only this computer can reach that server. It starts only
+  when the lesson, or a request to `http://127.0.0.1:47615` sent from Jawab,
+  needs it. Jawab asks before the lesson replaces a request you have not saved.
+  (#115, #116)
 
 ### Fixed
 
