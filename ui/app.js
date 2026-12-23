@@ -21,7 +21,7 @@
     if (Editor.mcpGate(spec.url, 'url', 'Send', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
     var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
     var id = crypto.randomUUID();
-    var lesson = Learn.current(); // the step this send belongs to, whatever is open when the answer comes
+    var lesson = Learn.current(), lessonLoad = Learn.loadNumber(); // the step this send belongs to, whatever is open when the answer comes
     inflight = id;
     setSending(true);
     Resp.setWarnings(unresolved);
@@ -33,7 +33,7 @@
       setSending(false);
       if (res.code !== 'CANCELLED' && res.code !== 'INVALID') {
         HistoryUI.add(snapshot, res);
-        if (lesson) Learn.onResult(lesson, spec, res);
+        if (lesson) Learn.onResult(lesson, spec, res, lessonLoad);
       }
       if (res.ok) { Resp.showResult(res); applyChaining(res, snapshot); } else Resp.showError(res);
     });

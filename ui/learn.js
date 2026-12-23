@@ -5,7 +5,8 @@
 var Learn = (function () {
   var content, title, progress, startBtn, againBtn, langBtns = {}, rows = [];
   var card = {};
-  var active = null; // {id, result: null | 'done' | 'hint' | 'elsewhere'} while a step's request is in the editor
+  var active = null; // {id, load, result: null | 'done' | 'hint' | 'elsewhere'} while a step's request is in the editor
+  var loads = 0; // numbers each load, so that an answer to an older one leaves the card alone
   var failed = null; // the step the practice server did not start for
   var origins = {}; // step id -> the practice origin its request was loaded with
   var clicks = 0; // a step waiting for the server is dropped when this has moved on
@@ -14,11 +15,23 @@ var Learn = (function () {
   function stepById(id) { return LESSON.steps.filter(function (s) { return s.id === id; })[0]; }
   function firstUnfinished() { return LESSON.steps.filter(function (s) { return done().indexOf(s.id) < 0; })[0]; }
   function current() { return active ? active.id : null; }
+  function loadNumber() { return active ? active.load : null; }
+
+  /** Is the editor's address still on the practice server the open step was loaded with? */
+  function onPractice() {
+    if (App.req.url.indexOf('{{') >= 0) return false;
+    try { return new URL(App.req.url).origin === new URL(origins[active.id]).origin; } catch (e) { return false; }
+  }
+
+  /** Puts a step's request over what the editor holds: straight away only while that is still the lesson's own. */
+  function overEditor(go) {
+    if (active && !Editor.isDirty() && onPractice()) go(); else Editor.replaceable(go);
+  }
 
   function load(step, origin, solved) {
     Editor.clearPrompt(); // a prompt still showing is about a request that is being replaced
     origins[step.id] = origin;
-    active = { id: step.id, result: null };
+    active = { id: step.id, load: ++loads, result: null };
     failed = null;
     Editor.load(lessonRequest(step, origin, solved), null, { lesson: true });
     Collections.render();
@@ -32,9 +45,8 @@ var Learn = (function () {
     var mine = ++clicks, step = stepById(stepId);
     window.api.practiceStart().then(function (server) {
       if (mine !== clicks) return;
-      function go() { load(step, server.origin, false); }
-      // moving between steps does not ask; anything else in the editor is someone's work
-      if (active && !Editor.isDirty()) go(); else Editor.replaceable(go);
+      if (failed) { failed = null; renderCard(); } // it started: a Replace prompt may come next, and Cancel must not leave the failure up
+      overEditor(function () { load(step, server.origin, false); });
     }, function () {
       if (mine !== clicks) return;
       failed = stepId;
@@ -44,8 +56,7 @@ var Learn = (function () {
 
   function doIt() {
     var step = stepById(active.id), origin = origins[active.id];
-    function go() { load(step, origin, true); }
-    if (Editor.isDirty()) Editor.replaceable(go); else go(); // the step was saved and then edited
+    overEditor(function () { load(step, origin, true); });
   }
 
   function next() {
@@ -60,25 +71,31 @@ var Learn = (function () {
     renderCard();
   }
 
+  function rowOf(stepId) { return rows.filter(function (r) { return r.step.id === stepId; })[0].button; }
+
   function close() {
     var id = failed || active.id;
     leave();
-    var row = rows.filter(function (r) { return r.step.id === id; })[0].button;
+    var row = rowOf(id);
     if (row.offsetParent) row.focus(); else document.getElementById('url-input').focus();
   }
 
-  /** A send that went out while `stepId` was in the editor has come back. */
-  function onResult(stepId, spec, res) {
+  /** A send that went out while `stepId` was in the editor has come back. `sentLoad` is loadNumber() as it was then. */
+  function onResult(stepId, spec, res, sentLoad) {
     var verdict = checkStep(stepById(stepId), spec, res, origins[stepId]);
     if (verdict === 'done' && done().indexOf(stepId) < 0) {
       var ticked = done().concat(stepId); // kept in lesson order, as cleanLearn keeps the saved ones
       App.learn.done[LESSON.id] = LESSON.steps.map(function (s) { return s.id; }).filter(function (i) { return ticked.indexOf(i) >= 0; });
       App.saveWorkspace();
     }
-    var open = current() === stepId;
+    var open = current() === stepId && (sentLoad === undefined || sentLoad === active.load);
+    var onStart = document.activeElement === startBtn;
     if (open && active.result !== 'done') active.result = verdict; // a finished step stays finished
     render();
-    if (open) card.result.scrollIntoView({ block: 'nearest' }); // a small window scrolls the card
+    if (onStart && startBtn.hidden) rowOf(stepId).focus(); // the first tick hides Start lesson
+    if (!open) return;
+    card.result.scrollIntoView({ block: 'nearest' }); // a small window scrolls the card
+    if (!card.next.hidden) card.next.scrollIntoView({ block: 'nearest' }); // Next wins when both do not fit
   }
 
   /**
@@ -216,5 +233,5 @@ var Learn = (function () {
     render();
   }
 
-  return { init: init, render: render, openStep: openStep, current: current, leave: leave, onResult: onResult };
+  return { init: init, render: render, openStep: openStep, current: current, loadNumber: loadNumber, leave: leave, onResult: onResult };
 })();

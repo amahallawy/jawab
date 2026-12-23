@@ -844,10 +844,13 @@ async function smokeLearn() {
     // an unsaved request with a URL is protected
     App.linkedItemId = null;
     type('https://example.com/mine');
+    $('learn-step-send').focus();
     open('send');
     await waitFor(() => $('replace-btn'), 'the Replace prompt');
     check(!shown('learn-card'), 'shown before Replace was chosen');
+    check(document.activeElement === $('replace-cancel'), 'the Replace prompt did not take the focus');
     click('replace-cancel');
+    check(document.activeElement === $('learn-step-send'), 'Cancel did not give the focus back');
     check(url() === 'https://example.com/mine' && !shown('learn-card'), 'Cancel did not keep the request: ' + url());
     open('send');
     await waitFor(() => $('replace-btn'), 'the Replace prompt again');
@@ -888,6 +891,7 @@ async function smokeLearn() {
     await waitFor(() => $('send-btn').textContent === 'Send', 'the refused send');
     check(cardText() === wasCard && /only http/.test(document.querySelector('#resp-pane').textContent), 'an INVALID send changed the card: ' + cardText());
 
+    type(origin + '/books?author=x'); // still the practice server: no question
     await openAndWait('filter'); // the open step again restores its request
     await waitFor(() => url() === origin + '/books' && result() === '', 'the restored step 2');
     check(!$('replace-btn'), 'reloading the open step asked');
@@ -949,6 +953,57 @@ async function smokeLearn() {
     await waitFor(() => $('replace-btn'), 'the prompt for an edited saved practice request');
     click('replace-cancel');
     check(url() === origin + '/books?mine=1' && Learn.current() === 'send', 'Cancel on the saved practice request');
+
+    // an address of the person's own, typed over an open step, is not replaced silently
+    App.linkedItemId = null;
+    type('');
+    await openAndWait('filter');
+    const asks = async (what, address, action) => {
+      type(address);
+      action();
+      if (!(await waitFor(() => $('replace-btn'), 'the prompt: ' + what))) return;
+      click('replace-cancel');
+      check(url() === address && shown('learn-card') && Learn.current() === 'filter', what + ': Cancel did not keep the address and the card: ' + url());
+    };
+    await asks('another step', 'https://example.com/mine', () => open('error'));
+    await asks('Do it for me', 'https://example.com/mine', () => click('learn-do'));
+    await asks('a look-alike host', origin + '.example.com/books', () => open('error'));
+    await asks('an address with a variable', origin + '/books?a={{b}}', () => open('filter'));
+    Learn.onResult('filter', ...sent('/books?author=Taha', 200));
+    await asks('Next', 'https://example.com/mine', () => click('learn-next'));
+    type('https://example.com/mine');
+    open('error');
+    await waitFor(() => $('replace-btn'), 'the prompt before Replace');
+    if ($('replace-btn')) click('replace-btn');
+    check(Learn.current() === 'error' && url() === origin + '/books/1', 'Replace did not open the step: ' + url());
+    type('');
+    await openAndWait('send');
+    check(!$('replace-btn'), 'asked about an empty address');
+
+    // the first tick hides Start lesson: the focus moves to that step
+    App.learn.done['first-api'] = [];
+    Learn.render();
+    $('learn-start').focus();
+    click('learn-start');
+    await waitFor(() => Learn.current() === 'send' && url() === origin + '/books', 'Start lesson');
+    await send();
+    check(!shown('learn-start') && document.activeElement === $('learn-step-send'), 'focus after Start lesson went away: ' + (document.activeElement.id || document.activeElement.tagName));
+
+    // a short card scrolls to the result and Next, or at least to Next
+    const inCard = (id) => {
+      const c = $('learn-card').getBoundingClientRect(), r = $(id).getBoundingClientRect();
+      return r.top >= c.top - 1 && r.bottom <= c.bottom + 1;
+    };
+    const need = $('learn-next').getBoundingClientRect().bottom - $('learn-card-result').getBoundingClientRect().top;
+    for (const [height, both] of [[need + 8, true], [44, false]]) {
+      type('');
+      await openAndWait('send');
+      $('learn-card').style.maxHeight = height + 'px';
+      $('learn-card').scrollTop = 0;
+      Learn.onResult('send', ...sent('/books', 200));
+      check(inCard('learn-next') && (!both || inCard('learn-card-result')), 'a card ' + Math.round(height) + ' px high does not show ' + (both ? 'the result and Next' : 'Next'));
+    }
+    $('learn-card').style.maxHeight = '';
 
     // anything else opened in the editor closes the card
     const closedBy = async (what, expected, action) => {
@@ -1033,8 +1088,15 @@ async function smokeLearnOffline(wc) {
     `);
     practiceStart(async () => { await new Promise((r) => setTimeout(r, 200)); return real(); });
     await run(`
+      $('learn-retry').focus();
       $('learn-retry').click();
       await waitFor(() => $('replace-btn'), 'the prompt after Try again');
+      check(!shown('learn-card'), 'the no-server card is still up beside the prompt');
+      check(document.activeElement === $('replace-cancel'), 'the prompt after Try again did not take the focus');
+      $('replace-cancel').click();
+      check(!shown('learn-card') && document.activeElement === $('url-input'), 'after Cancel: card ' + shown('learn-card') + ', focus on ' + (document.activeElement.id || document.activeElement.tagName));
+      $('learn-step-send').click();
+      await waitFor(() => $('replace-btn'), 'the prompt again');
       $('replace-btn').click();
       check(Learn.current() === 'send' && url().endsWith('/books') && !shown('learn-retry'), 'Try again did not open the step: ' + url());
 
@@ -1056,9 +1118,29 @@ async function smokeLearnOffline(wc) {
       $('sb-tab-collections').click();
       await Data.flush();
     `);
-    notes.push('no server: said so, Try again opened the step; the last click wins');
+    ipcMain.removeHandler('send-request');
+    ipcMain.handle('send-request', async (e, payload) => { trustedSender(e); await new Promise((r) => setTimeout(r, 500)); return host.call('sendRequest', payload); });
+    await run(`
+      const history = App.history.slice(), done = App.learn.done['first-api'];
+      App.learn.done['first-api'] = []; Learn.render();
+      $('url-input').value = ''; $('url-input').dispatchEvent(new Event('input', { bubbles: true }));
+      $('learn-step-send').click();
+      await waitFor(() => Learn.current() === 'send', 'step 1');
+      $('send-btn').click();
+      $('learn-step-send').click(); // reopened before the answer is back
+      await waitFor(() => $('send-btn').textContent === 'Send', 'the slow answer');
+      check(App.learn.done['first-api'].join() === 'send', 'the older send did not tick its step');
+      check($('learn-card-result').textContent === '' && !shown('learn-next'), 'the older answer landed on the fresh card: ' + $('learn-card').textContent);
+      $('learn-close').click();
+      App.history = history; HistoryUI.render(); App.saveHistory();
+      App.learn.done['first-api'] = done; Learn.render(); App.saveWorkspace();
+      await Data.flush();
+    `);
+    notes.push('no server: said so, Try again opened the step; the last click wins; an older answer leaves a reopened step alone');
   } finally {
     practiceStart(real);
+    ipcMain.removeHandler('send-request');
+    ipcMain.handle('send-request', (e, payload) => { trustedSender(e); return host.call('sendRequest', payload); });
   }
   return { problems, notes };
 }

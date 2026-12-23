@@ -68,11 +68,11 @@ var Editor = (function () {
   function clearPrompt() { promptEl.hidden = true; clear(promptEl); }
 
   /** Inline, non-blocking question in the editor bar: `action` runs only if the button with id `<name>-btn` is pressed. */
-  function ask(question, name, verb, action) {
+  function ask(question, name, verb, action, onCancel) {
     clear(promptEl);
     promptEl.appendChild(h('span', { text: question }));
     promptEl.appendChild(h('button', { class: 'btn danger', id: name + '-btn', text: verb, onclick: function () { clearPrompt(); action(); } }));
-    promptEl.appendChild(h('button', { class: 'btn', id: name + '-cancel', text: 'Cancel', onclick: clearPrompt }));
+    promptEl.appendChild(h('button', { class: 'btn', id: name + '-cancel', text: 'Cancel', onclick: function () { clearPrompt(); if (onCancel) onCancel(); } }));
     promptEl.hidden = false;
   }
 
@@ -85,7 +85,12 @@ var Editor = (function () {
   /** As guarded, for something nobody picked a request for (a lesson step): an unsaved request with a URL is protected too. */
   function replaceable(action) {
     if (!isDirty() && (linked() || !App.req.url.trim())) { clearPrompt(); action(); return; }
-    ask('Replace the request in the editor? Unsaved changes will be lost. ', 'replace', 'Replace', action);
+    var from = document.activeElement;
+    ask('Replace the request in the editor? Unsaved changes will be lost. ', 'replace', 'Replace', action, function () {
+      var back = from.isConnected && from.offsetParent ? from : document.getElementById('url-input');
+      back.focus();
+    });
+    document.getElementById('replace-cancel').focus(); // so that the question is noticed, and read out
   }
 
   /** Put a request model into the editor. linkedId = saved item to link to, or null for an unsaved request. opts.lesson keeps the lesson card open. */
