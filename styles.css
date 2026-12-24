@@ -191,6 +191,13 @@ option { background: var(--bg-2); }
   .tabs { flex-wrap: wrap; padding: 0 8px; }
   .tab { padding-inline: 5px; }
   .kv-row { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 28px; }
+  .kv.typed .kv-row { grid-template-columns: 22px minmax(50px, 1fr) minmax(60px, 1.2fr) 76px 28px; }
+  .kv-row.auto { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 40px; }
+  /* Vars: the path and where to save it go on a second line, under the variable and its source */
+  .kv-row.vx-row { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1fr) 28px; }
+  .vx-row > :nth-child(4) { grid-area: 2 / 2; }
+  .vx-row > :nth-child(5) { grid-area: 2 / 3; }
+  .vx-row > :nth-child(6) { grid-area: 1 / 4; }
 }
 #sidebar { flex: 0 0 280px; min-width: 200px; display: flex; flex-direction: column; background: var(--bg-2); border-right: 1px solid var(--border); }
 #sb-resizer { flex: 0 0 5px; margin-left: -3px; cursor: col-resize; z-index: 2; }
@@ -270,12 +277,17 @@ option { background: var(--bg-2); }
 #learn-card .warn-text { color: var(--warn); }
 #learn-card .success-text { color: var(--ok); }
 #learn-card .success-text::before { content: "\2713" / ""; margin-inline-end: 6px; font-weight: 700; } /* the empty text after / keeps it from being read out */
-/* A narrow editor: the card gives up the task once a hint repeats it, and the request pane has room for the Auth tab's Token box. A short one scrolls. */
+/* A narrow editor: the card gives up the task once a hint repeats it, and the open Auth tab has room for its Token box. A short one scrolls. */
 @container editor (max-width: 560px) {
   #learn-card.hinted #learn-card-text { display: none; }
   #learn-card:not([hidden]) ~ #split { overflow-y: auto; }
-  #learn-card:not([hidden]) ~ #split #req-pane { min-height: 176px; }
-  #learn-card:not([hidden]) ~ #split #resp-pane { min-height: 170px; }
+  #learn-card:not([hidden]) ~ #split #req-pane { min-height: 100px; }
+  #learn-card:not([hidden]) ~ #split #resp-pane { min-height: 150px; }
+  #learn-card:not([hidden]) ~ #split:has(.panel:not([hidden]) #auth-type) #req-pane { min-height: 176px; } /* only there: elsewhere the answer needs the room */
+}
+@media (max-height: 700px) {
+  #learn-card:not([hidden]) ~ #split #req-panels .panel { padding-top: 4px; }
+  #learn-card:not([hidden]) ~ #split #req-panels .field { gap: 2px; margin-bottom: 4px; }
 }
 .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 .learn-card-actions { display: flex; gap: 8px; }

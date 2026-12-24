@@ -66,10 +66,12 @@ var Sidebar = (function () {
       e.preventDefault();
       var left = side.getBoundingClientRect().left;
       document.body.classList.add('dragging-x');
-      function move(ev) { setWidth(ev.clientX - left); }
+      var moved = false; // a click alone must not save the width a narrow window forced
+      function move(ev) { moved = true; setWidth(ev.clientX - left); }
       function up() {
         document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
         document.body.classList.remove('dragging-x');
+        if (!moved) return;
         wanted = Math.round(side.getBoundingClientRect().width);
         Store.set('sidebarPx', wanted);
       }

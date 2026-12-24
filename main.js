@@ -1403,13 +1403,14 @@ async function smokeLearnOffline(wc) {
     // a panel as narrow as a new VS Code gives (552 px: its own side bar and Chat are open): everything a lesson names stays in view
     const least = win.getMinimumSize(), before = await wc.executeJavaScript("document.getElementById('sidebar').offsetWidth");
     win.setMinimumSize(400, 400);
-    win.setContentSize(552, 700);
+    win.setContentSize(552, 636); // as high as a maximised VS Code leaves on a 768 px screen
     await run(`
       await waitFor(() => Math.abs(window.innerWidth - 552) < 20, 'a window 552 px wide');
       Editor.load(normalizeRequest({}), null);
       $('learn-step-create').click();
       await waitFor(() => Learn.current() === 'create', 'step 4');
       const edge = window.innerWidth;
+      const tab = (name) => [...document.querySelectorAll('#req-tabs .tab')].find((t) => t.textContent.startsWith(name)).click();
       const wide = (el, min, what) => { const r = el.getBoundingClientRect(); check(r.width >= min && r.right <= edge + 1, what + ' at 552 px: ' + Math.round(r.width) + ' px wide, ends at ' + Math.round(r.right) + ' of ' + Math.round(edge)); };
       wide($('method-select'), 80, 'method');
       wide($('url-input'), 215, 'address');
@@ -1417,13 +1418,29 @@ async function smokeLearnOffline(wc) {
       document.querySelectorAll('#req-tabs .tab').forEach((t) => wide(t, 20, t.textContent + ' tab'));
       [...document.querySelectorAll('#req-tabs .tab')].find((t) => t.textContent.startsWith('Params')).click();
       document.querySelectorAll('#req-panels .panel:not([hidden]) .kv-row input[type=text]').forEach((el, i) => wide(el, 60, 'Params box ' + (i + 1)));
+      const boxes = (what) => { const all = [...document.querySelectorAll('#req-panels .panel:not([hidden]) .kv-row > *')].filter((el) => el.offsetParent && el.offsetWidth); check(all.length > 3, what + ': no table to measure'); const pane = $('req-panels'); check(pane.scrollWidth <= pane.clientWidth, what + ' at 552 px: ' + pane.scrollWidth + ' px wide in ' + pane.clientWidth); all.forEach((el) => wide(el, 1, what + ' ' + (el.className || el.tagName))); };
+      tab('Vars'); boxes('Vars');
+      tab('Headers'); boxes('Headers');
+      Editor.load(normalizeRequest({ method: 'POST', url: 'https://example.com', body: { mode: 'formdata', formdata: [{ enabled: true, key: 'a', value: 'b', type: 'text' }] } }), null);
+      tab('Body'); boxes('Form data');
+      $('learn-step-create').click();
+      await waitFor(() => !!$('replace-btn'), 'the question over a form request');
+      $('replace-btn').click();
+      const side = $('sidebar'), bar = $('sb-resizer'), stored = Store.get('sidebarPx', null);
+      bar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      check(Store.get('sidebarPx', null) === stored, 'a click on the sidebar edge saved the narrow width: ' + Store.get('sidebarPx', null));
       // step 5 with its longest words, after the 401: the Token box and Do it for me are both in view without scrolling
       for (const lang of ['en', 'ar']) {
         App.learn.lang = lang;
         $('learn-step-token').click();
         await waitFor(() => Learn.current() === 'token', 'step 5');
         Learn.onResult('token', buildSpec(App.req), { ok: true, status: 401 });
-        [...document.querySelectorAll('#req-tabs .tab')].find((t) => t.textContent.startsWith('Auth')).click();
+        tab('Params');
+        const whole = Math.round($('resp-pane').getBoundingClientRect().bottom - $('split').getBoundingClientRect().bottom);
+        check(whole <= 1, 'the answer (' + lang + ') at 552 x 636 px runs ' + whole + ' px below the window');
+        const row = document.querySelector('#req-panels .panel:not([hidden]) input[placeholder=Key]').getBoundingClientRect();
+        check(row.bottom <= $('req-panels').getBoundingClientRect().bottom + 1, 'the first Params row (' + lang + ') at 552 x 636 px is cut');
+        tab('Auth');
         $('auth-type').value = 'bearer'; $('auth-type').dispatchEvent(new Event('change', { bubbles: true }));
         const inside = (el, box, what) => { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); check(r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1, what + ' (' + lang + ') at 552 px: ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' in ' + Math.round(b.top) + '-' + Math.round(b.bottom)); };
         inside([...document.querySelectorAll('#req-panels .panel:not([hidden]) input')].find((el) => el.offsetParent), $('req-panels'), 'Token box');
