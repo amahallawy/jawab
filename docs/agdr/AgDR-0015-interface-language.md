@@ -45,9 +45,10 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
 ## Consequences
 
 - `workspace.json` is written whole, and the last window to save wins. A window
-  where nobody chose a language, or a host still on 0.8.0, writes it without
-  `lang`, so a choice made elsewhere is lost and has to be made again. Nothing
-  else is affected.
+  or host that saves later writes its own choice, or none (nobody chose there,
+  or it is still 0.8.0), over one made elsewhere, which then has to be made
+  again. The rest of the file (draft, open folders, lesson progress) is also
+  the last writer's, as before.
 - Code that writes `textContent`, `title` or `placeholder` directly must move
   to `setText` or `setProp`. The safety net cannot see the same words written
   again (Chromium keeps the text node): the message would be written over them
