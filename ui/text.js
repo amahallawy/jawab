@@ -476,11 +476,11 @@
       'import.notJson': 'الملف «{name}» ليس JSON صالحًا',
       'import.notRecognised': 'هذا الملف ليس من Jawab ولا من Postman.',
       'import.overridden': {
-        one: 'تُستخدم الآن قيمة هذه البيئة بدلًا من قيمة المتغير العام التالي: {names}',
-        two: 'تُستخدم الآن قيم هذه البيئة بدلًا من قيم المتغيرين العامين التاليين: {names}',
-        few: 'تُستخدم الآن قيم هذه البيئة بدلًا من قيم المتغيرات العامة التالية: {names}',
-        many: 'تُستخدم الآن قيم هذه البيئة بدلًا من قيم المتغيرات العامة التالية: {names}',
-        other: 'تُستخدم الآن قيم هذه البيئة بدلًا من قيم المتغيرات العامة التالية: {names}'
+        one: 'تُستخدم الآن القيمة الموجودة في هذه البيئة بدلًا من قيمة المتغير العام التالي: {names}',
+        two: 'تُستخدم الآن القيم الموجودة في هذه البيئة بدلًا من قيم المتغيرين العامين التاليين: {names}',
+        few: 'تُستخدم الآن القيم الموجودة في هذه البيئة بدلًا من قيم المتغيرات العامة التالية: {names}',
+        many: 'تُستخدم الآن القيم الموجودة في هذه البيئة بدلًا من قيم المتغيرات العامة التالية: {names}',
+        other: 'تُستخدم الآن القيم الموجودة في هذه البيئة بدلًا من قيم المتغيرات العامة التالية: {names}'
       },
       'import.postmanV1': 'هذه مجموعة Postman من الإصدار v1. صدِّرها من Postman بصيغة Collection v2.1 ثم استورد الملف الجديد.',
       'import.usesActive': 'ستستخدم الطلبات البيئة النشطة «{name}».',
@@ -524,7 +524,7 @@
       'data.reloadFailed': 'تعذّرت إعادة تحميل {name}: {why}',
       'data.reloadFailedLost': 'تعذّرت إعادة تحميل {name}، ولم يُحفظ آخر تغيير أجريته في {name}: {why}',
       'data.saveFailed': 'تعذّر حفظ {name}: {why}',
-      'data.updated': 'تم تحديث البيانات من برنامج آخر',
+      'data.updated': 'حدّث برنامج آخر البيانات',
       // Editor bar
       'editor.unsavedChanges': 'تغييرات غير محفوظة',
       'editor.unsavedRequest': 'طلب غير محفوظ',
@@ -533,7 +533,7 @@
       'editor.discardQuestion': 'هل تريد تجاهل التغييرات غير المحفوظة في هذا الطلب؟ ',
       'editor.linkedTitle': 'مرتبط بطلب محفوظ. اضغط Ctrl+S لاستبدال الطلب المحفوظ، أو «حفظ باسم» لإنشاء طلب جديد.',
       'editor.mcpEdited': 'تعديل عبر MCP: راجعه قبل الإرسال',
-      'editor.mcpEditedClient': 'تعديل عبر MCP: راجعه قبل الإرسال (أرسله برنامج متصل عبر MCP)',
+      'editor.mcpEditedClient': 'تعديل عبر MCP: راجعه قبل الإرسال (هذا الطلب أرسله برنامج متصل عبر MCP)',
       'editor.mcpEditedVars': {
         one: 'تعديل عبر MCP: راجعه قبل الإرسال (المتغير {names})',
         two: 'تعديل عبر MCP: راجعه قبل الإرسال (المتغيران {names})',
@@ -635,9 +635,9 @@
       'oauth.tokenUrlExample': 'https://auth.example.com/oauth/token',
       // Request settings
       'settings.followRedirects': 'متابعة إعادة التوجيه',
-      'settings.timeout': 'مهلة الطلب (بالمللي ثانية، 0 = بدون مهلة)',
-      'settings.timeoutInvalid': 'أدخل المهلة بالمللي ثانية من 0 إلى {limit} (0 = بدون مهلة). ما زالت المهلة المستخدمة {current} مللي ثانية.',
-      'settings.timeoutLongest': 'أطول مهلة ممكنة هي {limit} مللي ثانية (ساعة واحدة)، وستُستخدم هذه المهلة.',
+      'settings.timeout': 'مهلة الطلب (ms، 0 = بدون مهلة)',
+      'settings.timeoutInvalid': 'أدخل المهلة بوحدة ms من 0 إلى {limit} (0 = بدون مهلة). ما زالت المهلة المستخدمة \u2066{current} ms\u2069.',
+      'settings.timeoutLongest': 'أطول مهلة ممكنة هي \u2066{limit} ms\u2069 (ساعة واحدة)، وستُستخدم هذه المهلة.',
       // Key and value rows
       'kv.changedByMcp': 'غيّره برنامج متصل عبر MCP. عدِّل هذا الصف لتأكيد أنك راجعته.',
       'kv.changedByMcpWas': 'غيّره برنامج متصل عبر MCP (القيمة السابقة: {value}). عدِّل هذا الصف لتأكيد أنك راجعته.',
@@ -679,8 +679,8 @@
       'graphql.kindHead': '{name} · {kind}',
       'graphql.noMatchingRoot': 'لا توجد حقول رئيسية مطابقة.',
       'graphql.noRoot': 'لا توجد حقول رئيسية في Schema.',
-      'graphql.noSchema': 'لا يوجد Schema لهذا URL',
-      'graphql.noSchemaYet': 'لا يوجد Schema لهذا URL بعد. زر «جلب Schema» يرسل Query من نوع introspection مع Headers وAuth الحالية.',
+      'graphql.noSchema': 'لا يوجد Schema لعنوان URL هذا',
+      'graphql.noSchemaYet': 'لا يوجد Schema لعنوان URL هذا بعد. زر «جلب Schema» يرسل Query من نوع introspection مع Headers وAuth الحالية.',
       'graphql.notJson': 'رمز الحالة {status} - الرد ليس بصيغة JSON',
       'graphql.open': 'فتح «{name}»',
       'graphql.operationName': 'اسم العملية (اختياري)',
@@ -794,7 +794,8 @@
 
   /**
    * What stays in English in the Arabic texts, as the design lists it: terms of APIs, not ordinary words. After the list of the
-   * design come the names of protocols found while translating.
+   * design come the names of protocols found while translating. A name that is also an ordinary word (Host, Range) is not here:
+   * test/text.test.js allows it in the one text that needs it.
    */
   var API_TERMS = [
     'Params', 'Headers', 'Body', 'Auth', 'Cookies', 'Key', 'Value', 'Token', 'Bearer Token', 'Basic Auth', 'API Key',
@@ -802,8 +803,8 @@
     'GraphQL', 'Query', 'Variables', 'Schema', 'form-data', 'x-www-form-urlencoded', 'raw', 'URL', 'cURL',
     'HTTP', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'DEL', 'OPT', 'JavaScript', 'MCP', 'Postman',
     'Domain', 'Path', 'Expires', 'HttpOnly', 'Secure', 'Query params', 'Client authentication', 'ms', 'KB', 'MB',
-    'Header', 'Cookie', 'API', 'Access token', 'access_token', 'Bearer', 'Client Credentials', 'Authorization', 'Max-Age',
-    'Host', 'Connection', 'Content-Length', 'Range', 'introspection'
+    'Header', 'Cookie', 'API', 'Access token', 'access_token', 'Bearer', 'Client Credentials', 'Max-Age',
+    'Content-Length'
   ];
 
   /** The codes of lib/ and the system that have words of their own; see errorKey. */

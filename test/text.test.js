@@ -206,13 +206,16 @@ test('counted Arabic texts have every form', () => {
 /** Latin words that are not API terms, each allowed in these texts only. */
 const LATIN = {
   'auth.keyExample': ['X-API-Key'],
+  'auth.noneNote': ['Authorization'], // the header
   'curl.example': [TEXT.en['curl.example']],
   'curl.paste': ['bash', 'Windows cmd', 'PowerShell'],
   'editor.linkedTitle': ['Ctrl+S'],
   'extract.help': ['$.a.b', '$.items[0]', '$.items[-1]', "$['key with spaces']", '$.items.length'],
   'extract.jsonPlaceholder': ['$.data.token', '$.items[0].id'],
+  'graphql.noSchemaYet': ['introspection'],
   'graphql.queryExample': [TEXT.en['graphql.queryExample']],
   'graphql.variablesExample': [TEXT.en['graphql.variablesExample']],
+  'headers.sentTitle': ['Host', 'Connection', 'Range'], // header names
   'history.mcpTitle': ['Claude', 'Cursor'],
   'import.notRecognised': ['Jawab'],
   'import.postmanV1': ['Collection v2.1'], // the name of the choice in Postman
