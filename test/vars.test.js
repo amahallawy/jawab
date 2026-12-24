@@ -74,12 +74,8 @@ test('issue 49: cleanVarRows keeps the rows that are objects and drops the rest'
 
 /* ---- many distinct variable names (issue 58) ---- */
 
-/** Run fn, fail when it takes longer than ms (issue 58: these inputs took seconds before the fix). */
-function within58(ms, fn) {
-  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
-  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
-  return out;
-}
+// within: these inputs took seconds before the fix
+const { within: within58 } = require('./slow');
 
 const { mcpMarkedVarsUsed } = require('../lib/mcpmarks');
 const { normalizeRequest, collectUnresolved } = require('../lib/request');

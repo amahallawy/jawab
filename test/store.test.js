@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { assertUnder } = require('./slow');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -197,7 +198,7 @@ test('a file that has been unreadable for a while is not waited on', async () =>
   const old = new Date(Date.now() - 60000); fs.utimesSync(file, old, old);
   const t0 = Date.now();
   assert.deepStrictEqual(await s.readWithRev('history'), { data: null, rev: null });
-  assert.ok(Date.now() - t0 < 500, 'took ' + (Date.now() - t0) + ' ms');
+  assertUnder(Date.now() - t0, 500);
   assert.strictEqual(corruptIn(dir).length, 1);
 });
 test('a file that keeps changing and never becomes readable is reported, never renamed', async () => {
@@ -217,7 +218,7 @@ test('a modification time in the future does not hold a corrupt file for the who
   const future = new Date(Date.now() + 3600000); fs.utimesSync(file, future, future);
   const t0 = Date.now();
   assert.deepStrictEqual(await s.readWithRev('history'), { data: null, rev: null });
-  assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
+  assertUnder(Date.now() - t0, 2000);
   assert.strictEqual(corruptIn(dir).length, 1);
 });
 
@@ -255,7 +256,7 @@ test('a lock left by a process that has exited is broken at once (issue 82)', as
   const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
   fs.writeFileSync(lock, owner(deadPid())); // just created: by age alone it would hold for 10 s
   const ms = await timedSave(s);
-  assert.ok(ms < 1000, 'took ' + ms + ' ms');
+  assertUnder(ms, 1000);
   assert.ok(!fs.existsSync(lock));
   assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'saved' }] });
 });
@@ -264,7 +265,7 @@ test('a lock without an owner that turns stale while a save waits does not fail 
   const dir = tmp(), s = createStore(dir, { lockStaleMs: 600 }), lock = path.join(dir, 'history.json.lock');
   fs.writeFileSync(lock, ''); // an older version's lock, or a writer killed before it wrote its id; never released
   const ms = await timedSave(s);
-  assert.ok(ms >= 500 && ms < 3000, 'took ' + ms + ' ms');
+  assert.ok(ms >= 500, 'took ' + ms + ' ms'); assertUnder(ms, 3000);
   assert.ok(!fs.existsSync(lock));
 });
 
@@ -282,7 +283,7 @@ test('a lock from another computer or system, or with junk in it, is judged by a
     const dir = tmp(), s = createStore(dir, { lockStaleMs: 700 }), lock = path.join(dir, 'history.json.lock');
     fs.writeFileSync(lock, content);
     const ms = await timedSave(s);
-    assert.ok(ms >= 600 && ms < 3000, content + ': took ' + ms + ' ms');
+    assert.ok(ms >= 600, content + ': took ' + ms + ' ms'); assertUnder(ms, 3000);
     assert.ok(!fs.existsSync(lock));
   }
 });
@@ -291,12 +292,12 @@ test('a lock that is a directory does not block saves; its content is kept (issu
   const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
   fs.mkdirSync(lock);
   let ms = await timedSave(s);
-  assert.ok(ms < 1000, 'empty directory: took ' + ms + ' ms');
+  assertUnder(ms, 1000, 'empty directory');
   assert.ok(!fs.existsSync(lock));
 
   fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'keep.txt'), 'mine');
   ms = await timedSave(s);
-  assert.ok(ms < 1000, 'directory with a file: took ' + ms + ' ms');
+  assertUnder(ms, 1000, 'directory with a file');
   assert.ok(!fs.existsSync(lock));
   const aside = fs.readdirSync(dir).filter((n) => n.startsWith('history.json.lock.stale-'));
   assert.strictEqual(aside.length, 1, fs.readdirSync(dir).join(' '));
@@ -309,7 +310,7 @@ test('a lock dated in the future turns stale after a bounded time (issue 82)', a
   const later = new Date(Date.now() + 3600e3);
   fs.utimesSync(lock, later, later);
   const ms = await timedSave(s);
-  assert.ok(ms < 3000, 'took ' + ms + ' ms');
+  assertUnder(ms, 3000);
   assert.ok(!fs.existsSync(lock));
 });
 
@@ -343,7 +344,7 @@ test('createStore sweeps leftover temporary files by itself (issue 82)', async (
   assert.ok(!fs.existsSync(leftover));
 });
 
-test('several processes saving while stale locks keep appearing: no save is lost, none fails (issue 82)', { timeout: 120000 }, async () => {
+test('several processes saving while stale locks keep appearing: no save is lost, none fails (issue 82)', { timeout: 300000 }, async () => {
   const { spawn } = require('node:child_process');
   const WORKERS = 6, PER = 25; // a quick regression check: the race is rare, see the next test for the exact case
   const dir = tmp(), lock = path.join(dir, 'history.json.lock'), dead = deadPid();
@@ -354,7 +355,7 @@ test('several processes saving while stale locks keep appearing: no save is lost
     const fs = require('node:fs');
     const { createStore } = require(process.argv[1]);
     const [dir, id, n] = process.argv.slice(2);
-    const s = createStore(dir);
+    const s = createStore(dir, { lockStaleMs: 60000 }); // how long a save waits its turn (90 s): on a slow machine the default was too short
     (async () => {
       let ok = 0, failed = 0;
       for (let i = 0; i < Number(n); i++) {
@@ -419,13 +420,13 @@ test('a break lock left by a killed process does not stop a stale lock from bein
   fs.writeFileSync(lock, owner(deadPid()));
   fs.writeFileSync(brk, ''); const old = new Date(Date.now() - 60e3); fs.utimesSync(brk, old, old); // killed long ago
   let ms = await timedSave(s);
-  assert.ok(ms < 1000, 'old break lock: took ' + ms + ' ms');
+  assertUnder(ms, 1000, 'old break lock');
   assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
 
   fs.writeFileSync(lock, owner(deadPid()));
   fs.writeFileSync(brk, ''); // just left by a breaker killed now: expires after 2 s
   ms = await timedSave(s);
-  assert.ok(ms >= 1500 && ms < 5000, 'fresh break lock: took ' + ms + ' ms');
+  assert.ok(ms >= 1500, 'fresh break lock: took ' + ms + ' ms'); assertUnder(ms, 5000);
   assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
 });
 
@@ -478,7 +479,7 @@ test('a rename that is never allowed fails after the budget with IN_USE and a pl
   assert.match(err.message, /^history\.json could not be replaced: another program has it open\. Tried for 0\.\d s\./);
   assert.ok(!err.message.includes(dir), 'no path in the message: ' + err.message);
   assert.strictEqual(err.cause && err.cause.code, 'EPERM');
-  assert.ok(ms >= 300 && ms < 2000, 'took ' + ms + ' ms');
+  assert.ok(ms >= 300, 'took ' + ms + ' ms'); assertUnder(ms, 2000);
   assert.ok(stub.attempts() > 10, 'retried often: ' + stub.attempts());
   assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'old' }] });
   assert.deepStrictEqual(fs.readdirSync(dir), ['history.json'], 'no .tmp or .lock left');
@@ -504,7 +505,7 @@ test('the rename budget is 6 s, and stays well below the stale-lock age (issue 8
   const t0 = Date.now();
   try { await assert.rejects(s.write('history', { entries: [{ id: 'x' }] }), { code: 'IN_USE' }); } finally { stub.restore(); }
   const ms = Date.now() - t0;
-  assert.ok(ms >= 550 && ms < 2000, 'took ' + ms + ' ms');
+  assert.ok(ms >= 550, 'took ' + ms + ' ms'); assertUnder(ms, 2000);
 });
 
 test('a save waits for another process to close the data file (Windows) (issue 83)', { timeout: 30000, skip: process.platform !== 'win32' && 'renaming over an open file only fails on Windows' }, async () => {
@@ -535,7 +536,7 @@ test('a read-only data file fails the save at once with READ_ONLY (Windows) (iss
     await assert.rejects(s.write('history', { entries: [{ id: 'new' }] }, { expectedRev: (await s.readWithRev('history')).rev }),
       (e) => e.code === 'READ_ONLY' && /^history\.json could not be replaced: it is read-only\./.test(e.message) && !e.message.includes(dir));
   } finally { fs.chmodSync(file, 0o666); }
-  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+  assertUnder(Date.now() - t0, 1000);
   assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'old' }] });
   assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
 });

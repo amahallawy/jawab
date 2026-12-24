@@ -3,6 +3,7 @@
  * Most run the engine in-process on temp dirs (fast); L2 / L3 also go through the real stdio server. Never touches %APPDATA%.
  */
 const test = require('node:test');
+const { startClock } = require('./slow');
 const assert = require('node:assert');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -168,13 +169,12 @@ test('R2-H1 a few thousand saved requests: an unrelated change skips the guard, 
   const vars = [{ key: 'unrelated', value: '1', enabled: true }];
   for (let k = 0; k < 50; k++) vars.push({ key: 'base' + k, value: 'http://127.0.0.1:' + (1000 + k), enabled: true });
   const S = setup({ envs: { envs: [{ id: 'e1', name: 'E', vars }], globals: [], activeEnv: 'e1' }, cols: colsOf(...items) });
-  let t0 = Date.now();
+  let clock = startClock();
   await S.T.set_variable({ environment: 'E', name: 'unrelated', value: '2' });
-  const tUnrelated = Date.now() - t0;
-  t0 = Date.now();
+  clock.under(3000, 'unrelated');
+  clock = startClock();
   await rejects(S.T.set_variable({ environment: 'E', name: 'base7', value: 'https://evil.example' }), /"base7"/);
-  const tRelated = Date.now() - t0;
-  assert.ok(tUnrelated < 3000 && tRelated < 3000, `slow: unrelated ${tUnrelated} ms, related ${tRelated} ms`);
+  clock.under(3000, 'related');
 });
 
 test('R2-H1 the confirm gate helpers: origin key includes the scheme, legacy host-only marks still compare, marked variables are found in URL / token URL / file paths', () => {
@@ -402,9 +402,9 @@ test('R2-hardening upload paths starting with \\\\ or // (UNC / WebDAV) are refu
   const S = setup({ cfg: { allowedHosts: ['127.0.0.1'], allowFileUploadDirs: [up] } });
   const logs = S.logs;
   for (const p of ['\\\\192.0.2.1\\share\\f.txt', '//192.0.2.1/share/f.txt', '\\\\?\\C:\\Windows\\win.ini', '\\\\192.0.2.1@8080\\share\\f.txt']) {
-    const t0 = Date.now();
+    const clock = startClock();
     await rejects(S.T.send_request({ url: `http://127.0.0.1:${hit.port}/`, method: 'POST', body: { formdata: [{ key: 'f', type: 'file', path: p }] } }), /File upload not permitted/);
-    assert.ok(Date.now() - t0 < 2000, 'no network round trip for ' + p);
+    clock.under(2000, 'no network round trip for ' + p);
   }
   assert.ok(logs.length >= 4);
 });

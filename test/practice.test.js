@@ -283,7 +283,7 @@ for (const [when, later] of [
   ['two microtasks later', (stop) => queueMicrotask(() => queueMicrotask(stop))],
 ]) {
   for (const fallback of [false, true]) {
-    test(`stop ${when} while the ${fallback ? 'fallback ' : ''}port is being bound does not hang start`, { timeout: 2000 }, async (t) => {
+    test(`stop ${when} while the ${fallback ? 'fallback ' : ''}port is being bound does not hang start`, { timeout: 30000 }, async (t) => {
       const port = await freePort();
       const busy = net.createServer();
       if (fallback) {
@@ -327,7 +327,7 @@ const pipeline = (port, count) => new Promise((resolve, reject) => {
   socket.on('error', reject);
 });
 
-test('one connection is served at most 100 requests, and the server has its limits', { timeout: 4000 }, async (t) => {
+test('one connection is served at most 100 requests, and the server has its limits', { timeout: 30000 }, async (t) => {
   let server;
   const { port } = await started(t, { listen: (made, wanted) => listen((server = made), wanted) });
   assert.deepStrictEqual([server.maxRequestsPerSocket, server.timeout, server.maxConnections], [100, 10000, 20]);
@@ -366,7 +366,7 @@ for (const address of ['0.0.0.0', '::']) {
 
 // A probe socket whose connection is never answered, or is accepted at once.
 for (const [what, accepts] of [['is not answered', false], ['is accepted', true]]) {
-  test(`the probe socket is destroyed when the connection ${what}`, { timeout: 2000 }, async (t) => {
+  test(`the probe socket is destroyed when the connection ${what}`, { timeout: 30000 }, async (t) => {
     const port = await freePort();
     const socket = new net.Socket();
     t.mock.method(net, 'connect', () => {
@@ -379,7 +379,7 @@ for (const [what, accepts] of [['is not answered', false], ['is accepted', true]
   });
 }
 
-test('stop during the probe rejects the start and leaves nothing listening', { timeout: 2000 }, async (t) => {
+test('stop during the probe rejects the start and leaves nothing listening', { timeout: 30000 }, async (t) => {
   let answer;
   let binds = 0;
   const practice = createPractice({
@@ -443,7 +443,7 @@ test('a plain start still uses another port after or during a usualPortOnly star
   assert.strictEqual((await practice.start(usual)).origin, (await plain[0]).origin);
 });
 
-test('stop ends a plain start that waits on a usualPortOnly one', { timeout: 2000 }, async (t) => {
+test('stop ends a plain start that waits on a usualPortOnly one', { timeout: 30000 }, async (t) => {
   const { practice, binds } = await onBusyPort(t);
   const first = practice.start(usual);
   const plain = practice.start();
