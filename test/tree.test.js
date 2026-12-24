@@ -37,6 +37,11 @@ test('insert: into folder at index, rejects bad parents, collections only top le
   assert.strictEqual(c.length, 3);
 });
 
+test('duplicate: the copy takes the suffix given, else " copy"', () => {
+  assert.strictEqual(T.duplicateNode(sample(), 'f1', ' (نسخة)').name, 'Admin (نسخة)');
+  assert.strictEqual(T.duplicateNode(sample(), 'f1').name, 'Admin copy');
+});
+
 test('remove', () => {
   const c = sample();
   assert.strictEqual(T.removeNode(c, 'f1').id, 'f1');

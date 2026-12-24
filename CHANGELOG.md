@@ -6,6 +6,12 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Exporting a collection with an Arabic name, or one in any other non-Latin
+  script, suggests a file name with those letters.** They became `_` before.
+  (#126)
+
 ## [0.8.0] — 2026-12-24
 
 ### Added

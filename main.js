@@ -15,6 +15,7 @@ let host = null; // the bridge the interface talks to (lib/host.js): requests, d
 let dataDir = null;
 let updates = null; // the version and the in-app update (lib/updates.js)
 let smokeInstalled = false; // a smoke run's stand-in for "the installer was started"
+let smokeSaveName = null; // the file name a smoke run's last save dialog would have suggested
 
 // Saved data stays in %APPDATA%\api-tester whatever the product name is (the installed app is called Jawab); the MCP server computes the same path (mcp/config.js).
 app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
@@ -107,7 +108,10 @@ function registerIpc() {
     dialogs: {
       pickFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] })),
       openTextFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] })),
-      saveFile: async (name) => { const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath; },
+      saveFile: async (name) => {
+        if (SMOKE) { smokeSaveName = name; return null; } // no dialog in a smoke run: note the suggested name, as if cancelled
+        const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath;
+      },
     },
     onStoreChanged: (name) => {
       if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
@@ -231,6 +235,9 @@ function runSmoke(win) {
       } else gql.notes.push('introspection sent as POST with the Bearer token and a JSON Content-Type');
       if (gql.problems.length) gql.problems.forEach((p) => errors.push('graphql: ' + p));
       else console.log('  GraphQL checks: ' + gql.notes.join('; '));
+      const exported = await smokeExportName(wc);
+      if (exported.problems.length) exported.problems.forEach((p) => errors.push('export: ' + p));
+      else console.log('  Export checks: ' + exported.notes.join('; '));
       const imp = await wc.executeJavaScript(`(${smokeImport.toString()})()`);
       if (imp.problems.length) imp.problems.forEach((p) => errors.push('import: ' + p));
       else console.log('  Import checks: ' + imp.notes.join('; '));
@@ -620,6 +627,23 @@ async function smokeGraphql(port) {
   return { problems, notes };
 }
 
+/** Smoke: exporting a collection with an Arabic name suggests that name. Leaves the collections as it found them. */
+async function smokeExportName(wc) {
+  const problems = [], notes = [];
+  smokeSaveName = null;
+  await wc.executeJavaScript(`(() => {
+    App.collections.push({ id: 'smoke_ar', name: 'مجموعة 1', items: [] });
+    Collections.render();
+    document.querySelector('#collections-tree .tree-row[data-id="smoke_ar"] .tree-menu').click();
+    [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent === 'Export').click();
+  })()`);
+  for (let i = 0; i < 40 && smokeSaveName === null; i++) await new Promise((r) => setTimeout(r, 50));
+  if (smokeSaveName !== 'مجموعة 1.json') problems.push('suggested export name: ' + smokeSaveName);
+  else notes.push('an Arabic collection name is kept in the file name');
+  await wc.executeJavaScript(`(() => { App.collections = App.collections.filter((c) => c.id !== 'smoke_ar'); Collections.render(); })()`);
+  return { problems, notes };
+}
+
 // Runs inside the renderer, after smokeGraphql: Collections.importFile with small inline Postman documents (never files).
 // Puts App.envs, App.globals, App.activeEnv and App.collections back as it found them, so the steps after it see what they expect.
 async function smokeImport() {
@@ -917,6 +941,15 @@ async function smokeLearn() {
     open('send');
     await waitFor(() => $('replace-btn'), 'another prompt');
     check(described('the second prompt', 'replace-btn', 'replace-cancel') !== firstQuestion, 'two prompts share a question id');
+    // the interface language is not the lesson's: its three texts stay. This prompt was opened in English, so
+    // the Cancel that ask() made was given the same words again: only setText() takes its message away
+    const arCancel = UIText.TEXT.ar['common.cancel'];
+    UIText.TEXT.ar['common.cancel'] = 'إلغاء';
+    I18n.set('ar');
+    promptSays('en', 'interface switched to Arabic');
+    I18n.set('en');
+    promptSays('en', 'interface switched back to English');
+    if (arCancel === undefined) delete UIText.TEXT.ar['common.cancel']; else UIText.TEXT.ar['common.cancel'] = arCancel;
     // cleared by something else while it holds the focus: the address box takes it
     const clearedBy = async (what, action) => {
       open('send');
@@ -930,7 +963,7 @@ async function smokeLearn() {
     await clearedBy('an outside reload', async () => { await Data.flush(); await App.applyExternal('environments'); });
     await clearedBy('the MCP gate', () => {
       App.mcpFromHistory = 'smoke';
-      check(Editor.mcpGate('http://smoke.invalid/', 'url', 'Send', () => {}), 'the MCP gate did not ask');
+      check(Editor.mcpGate('http://smoke.invalid/', 'url', 'mcp.sendAnyway', () => {}), 'the MCP gate did not ask');
       described('the MCP prompt', 'mcp-confirm', 'mcp-confirm-cancel');
     });
     check($('editor-prompt').lang === '' && $('editor-prompt').dir === '', 'the MCP prompt kept the lesson language');
@@ -1505,7 +1538,7 @@ async function smokeExternal(wc, ext) {
       await Data.flush();
       window.__toasts = [];
       const orig = window.toast;
-      window.toast = function (m, k) { window.__toasts.push(String(m)); return orig.apply(this, arguments); };
+      window.toast = function (m, k) { const out = orig.apply(this, arguments); window.__toasts.push(document.getElementById('toast').textContent); return out; };
       const col = App.collections.find((c) => c.items.some((n) => n.type === 'request'));
       const req = col.items.find((n) => n.type === 'request');
       App.expanded[col.id] = true;
@@ -1681,7 +1714,7 @@ async function smokeExternal(wc, ext) {
       });
       await waitFor(`!!(App.collections[0] && JSON.stringify(App.collections).includes('"previousHost":"https://127.0.0.1:1"'))`, 3000);
       await js(`Editor.load(findNode(App.collections, window.__linked).node.request, window.__linked)`);
-      const gate = await js(`({ down: Editor.mcpGate('http://127.0.0.1:1/x', 'url', 'Send', function () {}), same: (Editor.clearPrompt(), Editor.mcpGate('https://127.0.0.1:1/x', 'url', 'Send', function () {})) })`);
+      const gate = await js(`({ down: Editor.mcpGate('http://127.0.0.1:1/x', 'url', 'mcp.sendAnyway', function () {}), same: (Editor.clearPrompt(), Editor.mcpGate('https://127.0.0.1:1/x', 'url', 'mcp.sendAnyway', function () {})) })`);
       await js(`Editor.clearPrompt()`);
       if (!gate.down || gate.same) problems.push('R2-hardening: https -> http on the same host did not ask / the unchanged scheme asked: ' + JSON.stringify(gate));
       else notes.push('R2-hardening scheme downgrade asks, same origin does not');

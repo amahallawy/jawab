@@ -62,7 +62,7 @@ var GqlUI = (function () {
       urlencoded: [], formdata: [], graphql: m.body.graphql
     };
     var spec = buildSpec(m);
-    if (Editor.mcpGate(spec.url, 'url', 'Fetch schema', fetchSchema)) return; // same confirm as Send: this sends the request's headers and auth too
+    if (Editor.mcpGate(spec.url, 'url', 'mcp.schemaAnyway', fetchSchema)) return; // same confirm as Send: this sends the request's headers and auth too
     fetching = true;
     els.fetchBtn.disabled = true;
     setStatus('Fetching schema…');

@@ -18,7 +18,7 @@
     var problem = bodyError(resolved); // e.g. GraphQL variables that are not valid JSON
     if (problem) { ReqUI.selectTab('Body'); GqlUI.refreshError(); toast(problem, 'error'); return; }
     var spec = buildSpec(resolved);
-    if (Editor.mcpGate(spec.url, 'url', 'Send', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
+    if (Editor.mcpGate(spec.url, 'url', 'mcp.sendAnyway', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
     var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
     var fromMcp = Editor.isMcpSourced(); // of the request sent, not of the one in the editor when the answer comes
     var id = crypto.randomUUID();

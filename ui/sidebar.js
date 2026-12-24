@@ -41,7 +41,7 @@ var Sidebar = (function () {
     panes.History = document.getElementById('sb-history');
     panes.Learn = document.getElementById('sb-learn');
     tabs.forEach(function (t) {
-      tabBtns[t] = h('button', { class: 'tab', role: 'tab', id: 'sb-tab-' + t.toLowerCase(), text: t, onclick: function () { selectTab(t); } });
+      tabBtns[t] = h('button', { class: 'tab', role: 'tab', id: 'sb-tab-' + t.toLowerCase(), text: T('sidebar.' + t.toLowerCase()), onclick: function () { selectTab(t); } });
       bar.appendChild(tabBtns[t]);
     });
     Collections.init(panes.Collections);

@@ -198,7 +198,7 @@ var ReqUI = (function () {
     }
     function onGetToken() {
       var tokenUrl = resolveModel(App.req, App.vars()).auth.tokenUrl; // something MCP changed decides the token URL: ask first (the click comes back here, so it is re-checked)
-      if (tokenUrl && Editor.mcpGate(normalizeUrl(tokenUrl), 'token', 'Get new token', onGetToken)) return;
+      if (tokenUrl && Editor.mcpGate(normalizeUrl(tokenUrl), 'token', 'mcp.tokenAnyway', onGetToken)) return;
       requestToken();
     }
     getBtn.addEventListener('click', onGetToken);
