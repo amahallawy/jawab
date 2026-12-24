@@ -945,16 +945,19 @@
   }
 
   /**
-   * The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. In Arabic each value and detail
-   * is to be isolated by whoever shows it, so they come without what could break that isolation or reorder the words around it:
-   * line and paragraph ends become spaces, and controls of direction are dropped. This is for showing only.
+   * The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. Values and details come without
+   * controls of direction, which could reorder the words around them, such as the address in a question about sending. In
+   * Arabic each is also to be isolated by whoever shows it, so line and paragraph ends, which would end that, become spaces.
+   * This is for showing only.
    */
   function parts(lang, msg) {
     var out = [];
     addMessage(out, lang, msg);
-    if (lang === 'ar') {
-      out.forEach(function (part) { if (part.kind !== 'own') part.text = part.text.replace(LINE_ENDS, ' ').replace(ORDER_CONTROLS, ''); });
-    }
+    out.forEach(function (part) {
+      if (part.kind === 'own') return;
+      part.text = part.text.replace(ORDER_CONTROLS, '');
+      if (lang === 'ar') part.text = part.text.replace(LINE_ENDS, ' ');
+    });
     return out;
   }
 

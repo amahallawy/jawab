@@ -99,3 +99,20 @@ test('R3-C assertVarChange stays fast with many environments and requests', asyn
   assert.ok(ms < 5000, 'took ' + ms + ' ms');
   await rejects(S.T.set_variable({ environment: 'globals', name: 'base', value: 'https://evil.example' }), /"base"/);
 });
+
+test('a new variable name cannot hold invisible control characters; one that is there already can be updated and deleted', async () => {
+  const old = 'a\u202Eb', values = { envs: [{ id: 'e1', name: 'E', vars: [{ key: old, value: '1', enabled: true }] }], globals: [], activeEnv: 'e1' };
+  const S = setup({ envs: values });
+  for (const c of ['\u0000', '\n', '\u0085', '\u061C', '\u200B', '\u200E', '\u200F', '\u2028', '\u202A', '\u202E', '\u2060', '\u2066', '\u2069', '\uFEFF']) {
+    const name = 'x' + c + 'y', what = JSON.stringify(c) + ' U+' + c.charCodeAt(0).toString(16);
+    const err = await rejects(S.T.set_variable({ environment: 'E', name, value: '1' }), /invisible control characters/);
+    assert.ok(!err.message.includes(c), what);
+    await rejects(S.T.create_environment({ name: 'N', variables: { [name]: '1' } }), /invisible control characters/);
+  }
+  assert.strictEqual(S.read('environments').envs.length, 1, 'nothing was created');
+  for (const name of ['token', 'متغير', 'می\u200Cخواهم', 'a b', 'ключ-1']) await S.T.set_variable({ environment: 'E', name, value: '1' }); // the joiner is part of Persian spelling
+  await S.T.set_variable({ environment: 'E', name: old, value: '2' });
+  assert.strictEqual(S.read('environments').envs[0].vars[0].value, '2');
+  await S.T.delete_variable({ environment: 'E', name: old });
+  assert.ok(!S.read('environments').envs[0].vars.some((v) => v.key === old));
+});

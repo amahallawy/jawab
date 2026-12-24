@@ -708,6 +708,13 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
   const newRowSecret = (key, flag) => !(flag === false && !M.isSecretVarName(key));
   const refuseMaskInside = (v) => { if (v !== MASK && v.includes(MASK)) throw new ToolError(`A value containing "${MASK}" is refused: send the real value, or exactly "${MASK}" to keep the stored one.`); };
 
+  // Format and control characters, but not the two joiners that spelling needs (Persian, Indic scripts).
+  const INVISIBLE = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+  /** For a name that is about to be created: what the user reads must be what is there. */
+  function refuseInvisible(name) {
+    if (INVISIBLE.test(name)) throw new ToolError('A variable name cannot contain invisible control characters');
+  }
+
   async function create_environment(a) {
     const name = cleanName(a.name, 'environment');
     const given = Array.isArray(a.variables) ? a.variables : null;
@@ -718,6 +725,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
       if (row.value === MASK) row.value = ''; // nothing stored to keep for a brand-new environment
       return row;
     }).filter((r) => r.key.trim());
+    vars.forEach((r) => refuseInvisible(r.key));
     return data.mutate('environments', async (doc) => {
       if (doc.envs.some((e) => String(e.name).toLowerCase() === name.toLowerCase())) throw new ToolError(`An environment named "${name}" already exists`);
       const before = clone(doc);
@@ -752,6 +760,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
       const { rows, label } = varRowsOf(doc, a.environment);
       const find = () => rows.filter((r) => r && String(r.key || '').trim() === name).pop();
       const existing = find();
+      if (!existing) refuseInvisible(name);
       const was = existing ? clone(existing) : null;
       if (existing && existing.secret === true && a.secret === false) {
         throw new ToolError(`"${name}" is flagged secret in ${label}; the MCP server cannot clear that flag. Un-flag secrets in the app.`);

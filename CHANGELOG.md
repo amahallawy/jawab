@@ -6,6 +6,13 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **Names and values are shown without invisible direction controls, in English
+  as in Arabic.** This includes the question Jawab asks before it sends
+  something an AI tool changed. The MCP server also refuses a new variable name
+  that holds invisible control characters. (#142)
+
 ## [0.9.0] — 2026-12-24
 
 ### Added

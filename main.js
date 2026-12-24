@@ -2179,7 +2179,7 @@ async function smokeLanguage() {
     const inside = hostile.querySelector('bdi');
     check(!!inside && inside.textContent === 'ab', 'a value keeps its controls of direction inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
     I18n.set('en');
-    check(hostile.textContent === 'Saved a\u2066\u2069\u202Eb', 'in English a value is shown as it came: ' + JSON.stringify(hostile.textContent));
+    check(hostile.textContent === 'Saved ab', 'in English a value keeps its controls of direction: ' + JSON.stringify(hostile.textContent));
     notes.push('values and English details isolated');
 
     // whoever writes last wins: a direct write is not undone by a language change, for words and title apart
@@ -2754,7 +2754,7 @@ async function smokeArabic(port, closed) {
     check([...$('mcp-banner').querySelectorAll('bdi')].some((b) => b.textContent === strip(bad)), 'the notice does not isolate the variable name: ' + $('mcp-banner').textContent);
     $('mcp-confirm-cancel').click();
     const asWritten = asked('en');
-    check(asWritten.values.length === 0 && [prev, bad, old].every((v) => asWritten.text.includes(v)), 'in English the question changed: ' + JSON.stringify(asWritten.text));
+    check(asWritten.values.length === 0 && [prev, bad, old].every((v) => asWritten.text.includes(strip(v))) && asWritten.text === strip(asWritten.text), 'in English the question keeps controls of direction: ' + JSON.stringify(asWritten.text));
     $('mcp-confirm-cancel').click();
     App.globals = [];
     notes.push('hostile names and addresses are isolated, without their isolate controls');
