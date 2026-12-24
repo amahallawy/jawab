@@ -76,11 +76,11 @@ var Editor = (function () {
     var signature = sig.join('|');
     if (confirmed[signature]) return false;
     clearPrompt();
-    promptEl.appendChild(h('span', { id: 'mcp-confirm-text', text: T('mcp.question', { reasons: { items: reasons, separator: 'mcp.reasonSeparator' }, key: key }) }));
+    var question = h('span', { id: 'mcp-confirm-text', text: T('mcp.question', { reasons: { items: reasons, separator: 'mcp.reasonSeparator' }, key: key }) });
+    promptEl.appendChild(h('span', { class: 'ask-scroll' }, question)); // if too long for its box, it shows its end, where the address is
     promptEl.appendChild(h('button', { class: 'btn danger', id: 'mcp-confirm', attrs: { 'aria-describedby': 'mcp-confirm-text' }, text: T(verbKey), onclick: function () { confirmed[signature] = true; hidePrompt(); proceed(); } }));
     promptEl.appendChild(h('button', { class: 'btn', id: 'mcp-confirm-cancel', attrs: { 'aria-describedby': 'mcp-confirm-text' }, text: T('common.cancel'), onclick: hidePrompt }));
     promptEl.hidden = false;
-    promptEl.firstChild.scrollTop = promptEl.firstChild.scrollHeight; // a question too long for its box shows its end, where the address is
     return true;
   }
 

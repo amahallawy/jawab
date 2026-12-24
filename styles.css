@@ -289,7 +289,10 @@ option { background: var(--bg-2); }
 .mcp-banner { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 3px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; max-width: 100%; overflow-wrap: break-word; }
 #editor-prompt { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--warn); overflow-wrap: anywhere; } /* a long server name breaks: the buttons stay in the window */
 @container editor (max-width: 560px) { #editor-prompt { flex-wrap: wrap; } #editor-prompt > :first-child { flex-basis: 100%; } } /* the question, then both buttons */
-#editor-prompt > :first-child { max-height: 40vh; overflow: auto; } /* a very long question scrolls in its own box, the buttons stay outside it */
+/* A very long question scrolls in its own box, the buttons stay outside it. The box is held at its end, where the address is, so that a
+   new size of the window or another language cannot move the address out of view. The notice above cannot push it out either. */
+.ask-scroll { display: flex; flex-direction: column-reverse; min-width: 0; max-height: 35vh; overflow: auto; }
+#editor-bar:has(#editor-prompt:not([hidden])) > .mcp-banner { max-height: 12vh; overflow: auto; }
 #editor-prompt .btn { padding: 2px 10px; overflow-wrap: normal; }
 .pick-tree { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-input); }
 .pick-row { display: block; width: 100%; text-align: start; background: none; border: 0; padding: 4px 8px; cursor: pointer; }

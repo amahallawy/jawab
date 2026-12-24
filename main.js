@@ -934,7 +934,7 @@ async function smokeLearn() {
     const focused = () => document.activeElement.id || document.activeElement.tagName;
     // both buttons of a prompt are described by its question, so that it is read out with them
     const described = (what, ...buttons) => {
-      const question = $('editor-prompt').querySelector('span');
+      const question = $('editor-prompt').querySelector('span[id]');
       check(!!question.id && document.querySelectorAll('#' + question.id).length === 1 && buttons.every((b) => !!$(b) && $(b).getAttribute('aria-describedby') === question.id), what + ': buttons not described by the question');
       return question.id;
     };
@@ -1849,7 +1849,7 @@ async function smokeResize(win, width, height) {
   for (let attempt = 0; attempt < 4; attempt++) {
     if (win.isMinimized()) win.restore();
     if (win.isMaximized()) win.unmaximize();
-    if (attempt) { win.setPosition(0, 0); await win.webContents.capturePage(); } // a fresh frame, in case the page waits for one
+    if (attempt) { win.setPosition(0, 0); await win.webContents.capturePage().catch((e) => console.log('  resize: no picture: ' + e.message)); } // a fresh frame, in case the page waits for one
     win.setContentSize(...ask);
     for (const end = Date.now() + 2000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) {
       got = await win.webContents.executeJavaScript('[window.innerWidth, window.innerHeight]');
@@ -1868,22 +1868,40 @@ async function smokeResize(win, width, height) {
 }
 
 // Runs in the main process: many very long variable names, or a very long server name, in the question and the notice about
-// a change an AI tool made leave the address the request goes to and both buttons in the window, in both languages.
+// a change an AI tool made leave the address the request goes to and both buttons in the window, in both languages, also
+// when the language or the size of the window changes while the question is open.
 async function smokeLongNames(wc, port) {
   const problems = [], win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
   win.setMinimumSize(400, 400); // 600 wide is what a VS Code panel can be
   const js = (code) => wc.executeJavaScript(code);
   const base = 'http://127.0.0.1:' + port;
   const host = 'a-very-long-server-name.'.repeat(130) + 'test'; // .test never leads anywhere
-  await js(`window.longKept = { globals: App.globals, width: Store.get('sidebarPx', 280) }; Sidebar.setWidth(280)`);
+  await js(`window.longKept = { globals: App.globals, width: Store.get('sidebarPx', 280) }; Sidebar.setWidth(280);
+    window.longLook = (key, whole) => { // what is wrong with the open question: key is the address, whole: all of it must show
+      const $ = (id) => document.getElementById(id), question = $('mcp-confirm-text');
+      if (!question) return ['no question'];
+      const wrong = [], inside = (r) => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+      const hit = (r, el) => { const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!at && el.contains(at); };
+      const from = question.textContent.lastIndexOf(key), walk = document.createTreeWalker(question, NodeFilter.SHOW_TEXT), range = document.createRange();
+      for (let node, at = 0; (node = walk.nextNode()); at += node.data.length) {
+        if (from >= at && from < at + node.data.length) range.setStart(node, from - at);
+        if (from + key.length > at && from + key.length <= at + node.data.length) range.setEnd(node, from + key.length - at);
+      }
+      const rects = [...range.getClientRects()], shown = whole ? rects : rects.slice(-1);
+      if (from < 0 || !shown.length || !shown.every((r) => inside(r) && hit(r, question))) wrong.push('the address is not all in the window: ' + shown.map((r) => [r.top, r.bottom].map(Math.round) + (hit(r, question) ? '' : ' under ' + (document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) || {}).id)) + ' of ' + innerHeight);
+      for (const id of ['mcp-confirm', 'mcp-confirm-cancel']) { const r = $(id).getBoundingClientRect(); if (!inside(r) || !hit(r, $(id))) wrong.push(id + ' is not in the window: ' + [r.left, r.right, r.top, r.bottom].map(Math.round) + ' of ' + innerWidth + 'x' + innerHeight); }
+      if (document.documentElement.scrollWidth > innerWidth) wrong.push('the window scrolls sideways');
+      return wrong;
+    }; 0`);
   for (const [width, height] of [[900, 600], [600, 700]]) {
     problems.push(...await smokeResize(win, width, height));
     for (const lang of ['en', 'ar']) {
-      for (const kind of ['names with spaces', 'names without spaces', 'a long server name']) {
+      for (const kind of ['names with spaces', 'names without spaces', 'names of tall characters', 'a long server name']) {
         const found = await js(`(async () => {
           const $ = (id) => document.getElementById(id), kind = ${JSON.stringify(kind)};
           App.setLang(${JSON.stringify(lang)}); Learn.leave(); Editor.clearPrompt();
-          const names = Array.from({ length: 20 }, (_, i) => kind === 'names with spaces' ? 'v' + i + ' ' + 'word '.repeat(520) + 'end' : 'v' + i + 'n'.repeat(2600));
+          const tall = kind === 'names of tall characters';
+          const names = Array.from({ length: tall ? 5 : 20 }, (_, i) => tall ? 'v' + i + '\\u{12031}'.repeat(90) : kind === 'names with spaces' ? 'v' + i + ' ' + 'word '.repeat(520) + 'end' : 'v' + i + 'n'.repeat(2600));
           const many = kind !== 'a long server name';
           const key = many ? ${JSON.stringify(base)} : 'http://${host}:80';
           App.globals = many ? names.map((n, i) => ({ key: n, value: 'x', enabled: true, modifiedBy: 'mcp', modifiedAt: i + 1, previousValue: kind === 'names with spaces' ? 'p'.repeat(200) : undefined }))
@@ -1893,34 +1911,34 @@ async function smokeLongNames(wc, port) {
           await new Promise((r) => setTimeout(r, 150));
           const question = $('mcp-confirm-text');
           if (!question) return ['no question'];
-          const wrong = [], inside = (r) => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
-          const hit = (r, el) => { const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!at && el.contains(at); };
+          const wrong = longLook(key, many), whole = question.textContent, box = question.closest('.ask-scroll') || question;
           // names alone leave the whole question in view; with old values or a huge server name it scrolls, and opens at its end
-          if (kind === 'names without spaces' && question.scrollHeight > question.clientHeight + 1) wrong.push('the question needs scrolling: ' + question.scrollHeight + ' in ' + question.clientHeight);
-          const whole = question.textContent, from = whole.lastIndexOf(key), walk = document.createTreeWalker(question, NodeFilter.SHOW_TEXT);
-          const range = document.createRange();
-          for (let node, at = 0; (node = walk.nextNode()); at += node.data.length) {
-            if (from >= at && from < at + node.data.length) range.setStart(node, from - at);
-            if (from + key.length > at && from + key.length <= at + node.data.length) range.setEnd(node, from + key.length - at);
-          }
-          const rects = [...range.getClientRects()], shown = many ? rects : rects.slice(-1);
-          if (from < 0 || !shown.length || !shown.every((r) => inside(r) && hit(r, question))) wrong.push('the address is not all in the window: ' + shown.map((r) => [r.top, r.bottom].map(Math.round) + (hit(r, question) ? '' : ' under ' + (document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) || {}).id)) + ' of ' + innerHeight);
-          for (const id of ['mcp-confirm', 'mcp-confirm-cancel']) { const r = $(id).getBoundingClientRect(); if (!inside(r) || !hit(r, $(id))) wrong.push(id + ' is not in the window: ' + [r.left, r.right, r.top, r.bottom].map(Math.round) + ' of ' + innerWidth + 'x' + innerHeight); }
-          if (document.documentElement.scrollWidth > innerWidth) wrong.push('the window scrolls sideways');
-          if (many) {
+          if (kind === 'names without spaces' && box.scrollHeight > box.clientHeight + 1) wrong.push('the question needs scrolling: ' + box.scrollHeight + ' in ' + box.clientHeight);
+          if (many && !tall) {
             for (const text of [whole, $('mcp-banner').textContent]) {
               const plainText = text.replace(/[\\u2066-\\u2069]/g, '');
               if (/n{80}/.test(plainText) || !plainText.includes('…') || !plainText.includes('15') || plainText.includes('v5')) wrong.push('the names are not shortened to 5 of 79 characters: ' + plainText.slice(0, 300));
             }
           }
-          $('mcp-confirm-cancel').click();
+          for (const other of [${JSON.stringify(lang === 'en' ? 'ar' : 'en')}, ${JSON.stringify(lang)}]) { // the question stays open
+            App.setLang(other);
+            await new Promise((r) => setTimeout(r, 50));
+            longLook(key, many).forEach((p) => wrong.push('after a change to ' + other + ': ' + p));
+          }
+          window.longKey = key;
           return wrong;
         })()`);
         found.forEach((p) => problems.push(width + 'x' + height + ', ' + lang + ', ' + kind + ': ' + p));
+        for (const [w, h] of width === 900 ? [[1100, 700], [600, 700], [400, 500], [900, 600]] : []) { // the question stays open
+          problems.push(...await smokeResize(win, w, h));
+          (await js(`new Promise((r) => setTimeout(r, 50)).then(() => longLook(longKey, ${kind !== 'a long server name'}))`))
+            .forEach((p) => problems.push('resized to ' + w + 'x' + h + ', ' + lang + ', ' + kind + ': ' + p));
+        }
+        await js(`document.getElementById('mcp-confirm-cancel').click()`);
       }
     }
   }
-  await js(`App.setLang('en'); App.globals = window.longKept.globals; Sidebar.setWidth(window.longKept.width); delete window.longKept; Editor.load(normalizeRequest({}), null); App.saveWorkspace()`);
+  await js(`App.setLang('en'); App.globals = window.longKept.globals; Sidebar.setWidth(window.longKept.width); delete window.longKept; delete window.longLook; delete window.longKey; Editor.load(normalizeRequest({}), null); App.saveWorkspace()`);
   problems.push(...await smokeResize(win, size[0], size[1]));
   win.setMinimumSize(...least);
   return { problems, notes: ['very long variable and server names leave the address and both buttons in the window, in both languages'] };
