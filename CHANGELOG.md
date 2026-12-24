@@ -15,8 +15,15 @@ All notable changes to Jawab are recorded here. The format follows
   when you choose, choose in both. Until you choose, Jawab starts in Arabic
   when your system, or VS Code for the extension, is in Arabic, and in English
   otherwise. In Arabic the interface and the desktop app's menu use Arabic
-  words; API terms such as Headers, Body and JSON stay in English. The first
-  lesson keeps its own language buttons for now. (#127)
+  words; API terms such as Headers, Body and JSON stay in English. (#127)
+
+### Changed
+
+- **The first lesson follows the language menu.** Its own EN / عربي buttons are
+  gone, and a language chosen there before is not carried over. Its Arabic
+  sentences name the buttons and tabs as they now appear on screen, such as
+  «إرسال» for Send. Finished steps stay ticked, and changing the language in the
+  middle of a step keeps the step open. (#128)
 
 ### Fixed
 
