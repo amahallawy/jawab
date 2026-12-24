@@ -72,9 +72,21 @@ Open the **Learn** tab in the sidebar and choose **Start lesson**. "Your first
 API" has five steps: send a request, filter with a parameter, read an error,
 send data and use a token. You work in the real request editor.
 
-The lesson is in English or Arabic; the rest of Jawab is in English. It needs
-no internet, because its requests go to a practice server that Jawab runs on
-your own computer.
+It needs no internet, because its requests go to a practice server that Jawab
+runs on your own computer.
+
+## English or Arabic
+
+Choose **English** or **العربية** in the language menu in the top bar. The
+whole interface changes at once, the lesson included, and what you are working
+on stays open. In Arabic the layout runs right to left.
+
+API terms such as Headers, Body and JSON stay in English, and so do some
+detailed messages, such as the notes after an import. A server's own messages
+are shown as they arrive. The language never changes the requests you send.
+
+Until you choose, Jawab starts in Arabic when your system, or VS Code for the
+extension, is in Arabic, and in English otherwise.
 
 ## Features
 
@@ -82,7 +94,7 @@ your own computer.
 - Collections, environments and `{{variable}}` chaining
 - Response extraction into variables, history, cookies
 - cURL and Postman import, cURL export, GraphQL with schema fetch
-- A first lesson for people new to APIs, in English or Arabic
+- An interface in English or Arabic, with a first lesson for people new to APIs
 - MCP server with a host allow-list and secret masking (see [`mcp/README.md`](mcp/README.md))
 
 ## Coming from Postman

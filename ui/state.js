@@ -100,7 +100,7 @@ var App = {
   activeEnv: '',
   schemas: {}, // GraphQL schemas by origin+path: {fetchedAt, size, schema}; persisted (capped) in workspace.json
   lang: null, // the interface language chosen with the top bar's menu, 'en' or 'ar'; null: never chosen
-  learn: null, // the lesson's language and finished steps, see cleanLearn in lib/lessons.js
+  learn: null, // the lesson's finished steps, see cleanLearn in lib/lessons.js
   listeners: [],
 
   /** Build state from the loaded documents (call after Data.load()). */
@@ -128,7 +128,7 @@ var App = {
     }
     I18n.set(UIText.pickLang(App.lang || Store.get('lang'), navigator.language));
 
-    App.learn = cleanLearn(ws.learn, /^ar\b/i.test(navigator.language) ? 'ar' : 'en');
+    App.learn = cleanLearn(ws.learn);
 
     App.setEnvironments(Data.docs.environments);
     App.history = App.parseHistory(Data.docs.history);

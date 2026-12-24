@@ -144,6 +144,7 @@ async function main() {
     if (r.history !== 1) problems.push('expected 1 history entry in the interface, got ' + r.history);
     const learn = r.learn || {};
     if (!learn.card) problems.push('the lesson card did not open on step 1');
+    if (!learn.named) problems.push('the lesson does not name the Send button by its words: ' + r.sendLabel);
     if (!learn.ticked) problems.push('lesson step 1 was not ticked after Send');
     if (!learn.kept) problems.push('Cancel on the Replace prompt did not keep the address');
     if (learn.history !== 3) problems.push('expected two history entries for the lesson (a wrong send and the right one), got ' + learn.history);

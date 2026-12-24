@@ -26,7 +26,9 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
 - **One text file**, `ui/text.js`, holds the interface's words, used by the
   page and by the tests. The English and the Arabic words are there, under the
   same keys. The desktop menu and its file dialog (`main.js`) use it too. The
-  lessons keep their own text (`lib/lessons.js`, `ui/learn.js`).
+  lessons keep their own text (`lib/lessons.js`), but name every button and tab
+  by its key, as in `[[request.send]]`; `fillNames` puts in the words on screen,
+  so an instruction cannot name a button that is not there (#128).
 - **The first language follows the system, and is not saved** until someone
   uses the menu, so the first host opened does not decide for the other. The
   choice is `lang` in `workspace.json`. A copy in `localStorage`, which follows

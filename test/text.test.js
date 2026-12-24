@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey, pickLang } = require('../ui/text.js');
+const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey, pickLang, fillNames } = require('../ui/text.js');
 const LATIN = require('./latin.js');
 
 /** Adds entries under test keys and takes them out again when the test ends. */
@@ -315,7 +315,7 @@ test('in the page it adds the one global UIText', () => {
   const before = Object.keys(window);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui', 'text.js'), 'utf8'), window);
   assert.deepEqual(Object.keys(window).filter((k) => !before.includes(k)), ['UIText']);
-  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey', 'pickLang', 'API_TERMS']);
+  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey', 'pickLang', 'fillNames', 'API_TERMS']);
 });
 
 test('every word of index.html has a key, with the same English', () => {
@@ -335,4 +335,13 @@ test('every word of index.html has a key, with the same English', () => {
   }
   assert.ok(seen > 20, 'only ' + seen + ' keys found');
   assert.equal(names, 2, 'the language menu offers both languages by their own names');
+});
+
+test('fillNames puts a key’s text in the place that names it', (t) => {
+  add(t, 'en', { 't.latin': 'Params', 't.word': 'Go', 't.mixed': 'Kind' });
+  add(t, 'ar', { 't.latin': 'Params', 't.word': 'اذهب', 't.mixed': 'نوع API' });
+  assert.equal(fillNames('en', 'Press [[t.word]], open [[t.latin]] and [[t.word]] [].'), 'Press Go, open Params and Go [].');
+  assert.equal(fillNames('ar', 'اضغط [[t.word]] في [[t.latin]] ثم [[t.mixed]]'), 'اضغط «اذهب» في Params ثم «نوع API»');
+  assert.throws(() => fillNames('en', '[[t.none]]'), /t\.none/);
+  assert.throws(() => fillNames('ar', '[[toString]]'), /toString/);
 });

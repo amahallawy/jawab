@@ -72,13 +72,14 @@
       if (!(await waitFor(function () { return byId('replace-btn'); }, 15000))) throw new Error('the lesson did not ask before replacing the edited request');
       out.contrast['#editor-prompt span'] = contrastOf('#editor-prompt span');
       out.contrast['#replace-cancel'] = contrastOf('#replace-cancel');
-      out.learn = { kept: false, card: false, ticked: false, history: null };
+      out.learn = { kept: false, card: false, named: false, ticked: false, history: null };
       byId('replace-cancel').click(); // Cancel first: the address stays
       out.learn.kept = !byId('replace-btn') && /&draft=1$/.test(url.value);
       byId('learn-step-send').click();
       if (!(await waitFor(function () { return byId('replace-btn'); }, 10000))) throw new Error('the lesson did not ask again after Cancel');
       byId('replace-btn').click();
       out.learn.card = await waitFor(function () { return byId('learn-card').offsetParent !== null && /\/books$/.test(url.value); }, 10000);
+      out.learn.named = text('learn-card-text').indexOf(text('send-btn')) >= 0; // the sentence names the button by the words it shows
       out.contrast['#learn-card-text'] = contrastOf('#learn-card-text'); // before Send: the finished step no longer shows the task
       out.contrast['.learn-step'] = contrastOf('.learn-step');
       var type = function (value) { url.value = value; url.dispatchEvent(new Event('input', { bubbles: true })); };

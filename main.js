@@ -841,7 +841,7 @@ async function smokeLearn() {
   const searchFor = (q) => { $('sb-search').value = q; $('sb-search').dispatchEvent(new Event('input', { bubbles: true })); };
   try {
     for (const id of ['sb-tab-learn', 'sb-learn', 'learn-card']) if (!$(id)) return { problems: ['missing #' + id], notes };
-    const before = { lang: App.learn.lang, done: App.learn.done['first-api'], collections: App.collections, width: $('sidebar').getBoundingClientRect().width, request: JSON.stringify(App.req) };
+    const before = { lang: I18n.lang(), done: App.learn.done['first-api'], collections: App.collections, width: $('sidebar').getBoundingClientRect().width, request: JSON.stringify(App.req) };
 
     click('sb-tab-learn');
     if (!shown('sb-learn') || shown('sb-collections') || shown('sb-search')) problems.push('Learn tab: pane not shown, or the search box not hidden');
@@ -849,25 +849,25 @@ async function smokeLearn() {
     if (!shown('sb-collections') || !shown('sb-search')) problems.push('back on Collections the search box is missing');
 
     click('sb-tab-learn');
-    click('learn-lang-en');
+    App.setLang('en');
     const steps = document.querySelectorAll('#sb-learn [id^="learn-step-"]');
     if (steps.length !== 5) problems.push('expected 5 steps, got ' + steps.length);
     const progress = () => $('learn-progress').textContent;
     if (progress() !== '0 of 5 done') problems.push('progress: "' + progress() + '"');
     if (!shown('learn-start') || shown('learn-again')) problems.push('with nothing done: Start lesson must show and Start again must not');
+    if ($('learn-lang-en') || $('learn-lang-ar')) problems.push('the lesson still has its own language buttons');
 
-    $('learn-lang-ar').focus();
-    click('learn-lang-ar');
+    // the lesson follows the interface's language
+    App.setLang('ar');
     const content = $('learn-content');
-    if (content.dir !== 'rtl' || content.lang !== 'ar') problems.push('Arabic: dir/lang are ' + content.dir + '/' + content.lang);
-    if ($('learn-lang-ar').getAttribute('aria-pressed') !== 'true' || $('learn-lang-en').getAttribute('aria-pressed') !== 'false') problems.push('Arabic: aria-pressed is wrong');
-    if (document.activeElement !== $('learn-lang-ar')) problems.push('focus left the language button');
-    if ($('sb-tab-learn').textContent !== 'Learn') problems.push('tab label changed with the language');
+    if (content.hasAttribute('lang') || content.hasAttribute('dir') || getComputedStyle(content).direction !== 'rtl') problems.push('Arabic: the pane does not follow the page');
+    if (content.querySelector('h2').textContent !== LESSON.title.ar || $('learn-step-send').textContent.indexOf(LESSON.steps[0].text.ar.title) < 0 || progress() !== 'اكتمل 0 من 5') problems.push('Arabic pane: ' + content.textContent);
     await Data.flush();
     const ws = await window.api.storeRead('workspace');
-    if (!ws.learn || ws.learn.lang !== 'ar') problems.push('workspace.json learn: ' + JSON.stringify(ws.learn));
-    else notes.push('Arabic is right to left and saved');
-    click('learn-lang-en');
+    if (ws.lang !== 'ar' || !ws.learn || 'lang' in ws.learn) problems.push('workspace.json: lang ' + ws.lang + ', learn ' + JSON.stringify(ws.learn));
+    else notes.push('the lesson follows the interface into Arabic, and keeps no language of its own');
+    App.setLang('en');
+    if (progress() !== '0 of 5 done' || content.querySelector('h2').textContent !== LESSON.title.en) problems.push('back to English: ' + content.textContent);
 
     App.learn.done['first-api'] = ['filter'];
     Learn.render();
@@ -880,13 +880,14 @@ async function smokeLearn() {
     if (document.activeElement !== $('learn-start')) problems.push('focus was lost after Start again');
 
     for (const lang of ['en', 'ar']) {
-      click('learn-lang-' + lang);
+      App.setLang(lang);
       Sidebar.setWidth(200);
       const side = $('sidebar').getBoundingClientRect();
       const bad = [...document.querySelectorAll('#sb-tabs .tab')].filter((t) => { const r = t.getBoundingClientRect(); return t.scrollWidth > t.clientWidth || r.left < side.left || r.right > side.right; });
       if (Math.round(side.width) !== 200 || bad.length) problems.push('at ' + side.width + ' px these tab labels overflow: ' + bad.map((t) => t.textContent));
       if ($('sb-learn').scrollWidth > $('sb-learn').clientWidth) problems.push('the Learn pane overflows at 200 px (' + lang + ')');
     }
+    App.setLang('en');
     click('sb-tab-collections');
     if ($('sb-collections').scrollWidth > $('sb-collections').clientWidth) problems.push('the Collections pane overflows at 200 px');
     Sidebar.setWidth(before.width);
@@ -910,7 +911,14 @@ async function smokeLearn() {
     const origin = practice.origin;
     const kept = { history: App.history, linked: App.linkedItemId, fromMcp: App.mcpFromHistory, expanded: Object.assign({}, App.expanded) };
     const words = LEARN_TEXT.en;
-    const stepText = (id, lang) => LESSON.steps.find((s) => s.id === id).text[lang || 'en'];
+    // the lesson's texts as they are shown: with the buttons and tabs they name
+    const stepText = (id, lang = 'en') => Object.fromEntries(Object.entries(LESSON.steps.find((s) => s.id === id).text[lang]).map(([k, v]) => [k, UIText.fillNames(lang, v)]));
+    const learnText = (lang, key) => UIText.fillNames(lang, LEARN_TEXT[lang][key]);
+    // the sentence names the Send button by the very words the button shows
+    const namesSend = (what) => {
+      const words = $('send-btn').textContent, quoted = I18n.lang() === 'ar' ? '«' + words + '»' : words;
+      check(shown('send-btn') && words === UIText.TEXT[I18n.lang()]['request.send'] && $('learn-card-text').textContent.includes(quoted), what + ': the lesson does not name the Send button "' + words + '": ' + $('learn-card-text').textContent);
+    };
     const check = (ok, what) => { if (!ok) problems.push('learn-card: ' + what); return ok; };
     const waitFor = async (fn, what) => {
       for (const end = Date.now() + 4000; Date.now() < end;) { if (fn()) return true; await new Promise((r) => setTimeout(r, 20)); }
@@ -928,7 +936,7 @@ async function smokeLearn() {
     const send = async () => {
       const n = App.history.length;
       click('send-btn');
-      await waitFor(() => App.history.length > n && $('send-btn').textContent === 'Send', 'a send to finish');
+      await waitFor(() => App.history.length > n && $('send-btn').textContent === UIText.TEXT[I18n.lang()]['request.send'], 'a send to finish');
     };
     const sent = (path, status) => [{ method: 'GET', url: origin + path }, { ok: true, status }];
     const focused = () => document.activeElement.id || document.activeElement.tagName;
@@ -948,7 +956,7 @@ async function smokeLearn() {
     const promptSays = (lang, what) => {
       const p = $('editor-prompt'), w = LEARN_TEXT[lang];
       described(what, 'replace-btn', 'replace-cancel');
-      check(p.lang === lang && p.dir === (lang === 'ar' ? 'rtl' : 'ltr'), what + ': prompt lang/dir ' + p.lang + '/' + p.dir);
+      check(!p.hasAttribute('lang') && !p.hasAttribute('dir') && getComputedStyle(p).direction === (lang === 'ar' ? 'rtl' : 'ltr'), what + ': the prompt does not follow the page');
       check(!!$('replace-btn') && p.querySelector('span').textContent === w.replaceAsk && $('replace-btn').textContent === w.replace && $('replace-cancel').textContent === w.cancel, what + ': prompt words: ' + p.textContent);
     };
     // success looks different from an instruction: its own colour and a check mark that is not read out
@@ -972,7 +980,7 @@ async function smokeLearn() {
     };
 
     App.history = [];
-    App.learn.lang = 'en';
+    App.setLang('en');
     App.learn.done['first-api'] = [];
     App.collections = [];
     Learn.render();
@@ -993,24 +1001,23 @@ async function smokeLearn() {
     check(document.activeElement === $('learn-step-send'), 'Cancel did not give the focus back');
     check(url() === 'https://example.com/mine' && !shown('learn-card'), 'Cancel did not keep the request: ' + url());
 
-    // the prompt speaks the lesson's language, also when that changes while it is open
-    click('learn-lang-ar');
+    // the prompt speaks the interface's language, also when that changes while it is open
+    App.setLang('ar');
     open('send');
     await waitFor(() => $('replace-btn'), 'the Arabic Replace prompt');
     promptSays('ar', 'Arabic');
-    click('learn-lang-en');
+    App.setLang('en');
     promptSays('en', 'switched to English');
     const firstQuestion = described('the first prompt', 'replace-btn', 'replace-cancel');
     click('replace-cancel');
     open('send');
     await waitFor(() => $('replace-btn'), 'another prompt');
     check(described('the second prompt', 'replace-btn', 'replace-cancel') !== firstQuestion, 'two prompts share a question id');
-    // the interface language is not the lesson's: its three texts stay. This prompt was opened in English, so
-    // the Cancel that ask() made was given the same words again: only setText() takes its message away
-    I18n.set('ar');
-    promptSays('en', 'interface switched to Arabic');
-    I18n.set('en');
-    promptSays('en', 'interface switched back to English');
+    // the Cancel that ask() made is bound to a message of its own: the lesson's words still win
+    App.setLang('ar');
+    promptSays('ar', 'switched to Arabic while open');
+    App.setLang('en');
+    promptSays('en', 'switched back to English');
     // cleared by something else while it holds the focus: the address box takes it
     const clearedBy = async (what, action) => {
       open('send');
@@ -1027,15 +1034,22 @@ async function smokeLearn() {
       check(Editor.mcpGate('http://smoke.invalid/', 'url', 'mcp.sendAnyway', () => {}), 'the MCP gate did not ask');
       described('the MCP prompt', 'mcp-confirm', 'mcp-confirm-cancel');
     });
-    check($('editor-prompt').lang === '' && $('editor-prompt').dir === '', 'the MCP prompt kept the lesson language');
+    App.setLang('ar'); // the question of the MCP gate is not the lesson's to word
+    check(!!$('mcp-confirm-cancel') && $('mcp-confirm-cancel').textContent === UIText.TEXT.ar['common.cancel'] && !$('editor-prompt').textContent.includes(LEARN_TEXT.ar.replaceAsk), 'the MCP prompt after a change of language: ' + $('editor-prompt').textContent);
+    App.setLang('en');
     Editor.clearPrompt();
     App.mcpFromHistory = null;
     open('send');
     await waitFor(() => $('replace-btn'), 'the Replace prompt again');
+    App.setLang('ar'); // its buttons still work after their words change
+    promptSays('ar', 'Arabic, before Replace');
     $('replace-btn').focus(); // as a keyboard user: the button goes away with the prompt
     click('replace-btn');
     check(url() === origin + '/books' && shown('learn-card'), 'Replace did not load step 1: ' + url());
     check(document.activeElement === $('learn-card'), 'focus was lost after Replace');
+    namesSend('step 1 in Arabic');
+    App.setLang('en');
+    namesSend('step 1 in English');
     check($('learn-card').getAttribute('aria-describedby') === 'learn-card-text learn-card-result', 'the card is not described by its words');
     check(currentRows() === 'learn-step-send=step', 'the open step is not marked: ' + currentRows());
     check(cardText().includes('Step 1 of 5: ' + stepText('send').title) && cardText().includes(stepText('send').task), 'step 1 text: ' + cardText());
@@ -1079,6 +1093,10 @@ async function smokeLearn() {
     check(currentRows() === 'learn-step-filter=step', 'the open step after Next: ' + currentRows());
     await send();
     check(result() === stepText('filter').hint && ticked() === 'send' && cardText().includes(stepText('filter').task), 'unchanged step 2 should give the hint and no tick: ' + cardText());
+    App.setLang('ar'); // in the middle of a step: the step, its result and the ticks stay
+    check(Learn.current() === 'filter' && result() === stepText('filter', 'ar').hint && ticked() === 'send' && cardText().includes(stepText('filter', 'ar').task) && progress() === 'اكتمل 1 من 5', 'mid-step in Arabic: ' + cardText());
+    App.setLang('en');
+    check(Learn.current() === 'filter' && result() === stepText('filter').hint && ticked() === 'send', 'mid-step back in English: ' + cardText());
     looksDone(false, 'a hint');
 
     type('ftp://example.com/x'); // refused as INVALID before it goes anywhere
@@ -1097,12 +1115,12 @@ async function smokeLearn() {
     ring('learn-do');
     click('learn-do');
     check(url() === origin + '/books?author=Taha' && App.history.length === entries + 1 && Learn.current() === 'filter', 'Do it for me: ' + url());
-    const filled = (lang) => result() === LEARN_TEXT[lang].filled && !$('learn-card-result').classList.contains('warn-text') && !$('learn-card-result').classList.contains('success-text');
+    const filled = (lang) => result() === learnText(lang, 'filled') && !$('learn-card-result').classList.contains('warn-text') && !$('learn-card-result').classList.contains('success-text');
     check(filled('en'), 'Do it for me says: ' + result());
     check(focused() === 'learn-do' && /^200/.test(status()), 'Do it for me moved the focus or cleared the response: ' + focused() + ', ' + status());
-    click('learn-lang-ar');
+    App.setLang('ar');
     check(filled('ar'), 'Do it for me in Arabic: ' + result());
-    click('learn-lang-en');
+    App.setLang('en');
     await send();
     check(ticked() === 'send,filter' && result().includes(stepText('filter').explain) && !shown('learn-do'), 'step 2 not done: ' + cardText());
 
@@ -1118,14 +1136,14 @@ async function smokeLearn() {
     check(cardText() === second && ticked() === 'send,filter', 'a later wrong result changed a done card');
 
     // Arabic in place, keeping the result
-    click('learn-lang-ar');
+    App.setLang('ar');
     const card = $('learn-card');
-    check(card.dir === 'rtl' && card.lang === 'ar' && result().includes(stepText('filter', 'ar').explain), 'Arabic card: ' + cardText());
+    check(!card.hasAttribute('lang') && !card.hasAttribute('dir') && getComputedStyle(card).direction === 'rtl' && result().includes(stepText('filter', 'ar').explain), 'Arabic card: ' + cardText());
     const isolated = [...card.querySelectorAll('bdi[dir="ltr"]')].map((e) => e.textContent);
     check(isolated.includes('?') && isolated.includes('[]'), 'code not isolated in Arabic: ' + isolated.join('|'));
     check($('learn-close').getAttribute('aria-label') === LEARN_TEXT.ar.close, 'close label in Arabic');
-    click('learn-lang-en');
-    check(card.dir === 'ltr' && result().includes(stepText('filter').explain), 'back to English: ' + cardText());
+    App.setLang('en');
+    check(getComputedStyle(card).direction === 'ltr' && result().includes(stepText('filter').explain), 'back to English: ' + cardText());
 
     for (const [id, path] of [['error', '/books/99'], ['create', '/books'], ['token', '/me']]) {
       await openAndWait(id);
@@ -1140,6 +1158,23 @@ async function smokeLearn() {
     }
     check(progress() === '5 of 5 done' && result().includes(words.finished) && !shown('learn-next'), 'finished lesson: ' + progress() + ' / ' + cardText());
     looksDone(true, 'the finished lesson');
+
+    // the whole lesson again, in Arabic from start to finish
+    App.setLang('ar');
+    click('learn-again');
+    for (const { id, solution } of LESSON.steps) {
+      await openAndWait(id);
+      if (id === 'token') {
+        await send();
+        check(result() === stepText(id, 'ar').hint, 'Arabic: no hint after the first 401: ' + result());
+      }
+      if (solution) click('learn-do');
+      await send();
+      check(result().includes(stepText(id, 'ar').explain), 'Arabic: step ' + id + ' not done: ' + result());
+    }
+    check(progress() === 'اكتمل 5 من 5' && result().includes(LEARN_TEXT.ar.finished) && !shown('learn-next'), 'the lesson finished in Arabic: ' + progress() + ' / ' + cardText());
+    App.setLang('en');
+    check(progress() === '5 of 5 done' && result().includes(words.finished), 'the finished lesson back in English: ' + cardText());
 
     const finishedShown = () => result().includes(words.finished) && !shown('learn-next');
     // replaying a finished lesson: a step before the last still offers Next
@@ -1171,10 +1206,13 @@ async function smokeLearn() {
     open('filter');
     await waitFor(() => $('replace-btn'), 'the prompt for an edited saved practice request');
     promptSays('en', 'the edited saved request');
-    // the app's own prompts stay English, and are not the lesson's to clear
+    // the app's own prompts are not the lesson's to word or to clear
     if ($('replace-cancel')) $('replace-cancel').focus();
     Editor.guarded(() => {});
-    check(!!$('discard-btn') && $('editor-prompt').lang === '' && $('editor-prompt').dir === '' && /Discard unsaved changes/.test($('editor-prompt').textContent), 'the Discard prompt: ' + $('editor-prompt').textContent);
+    check(!!$('discard-btn') && /Discard unsaved changes/.test($('editor-prompt').textContent), 'the Discard prompt: ' + $('editor-prompt').textContent);
+    App.setLang('ar');
+    check(!!$('discard-cancel') && $('discard-cancel').textContent === UIText.TEXT.ar['common.cancel'] && $('editor-prompt').textContent.includes(UIText.TEXT.ar['editor.discardQuestion']), 'the Discard prompt in Arabic: ' + $('editor-prompt').textContent);
+    App.setLang('en');
     check(focused() === 'url-input', 'another prompt took the focused one away: focus on ' + focused());
     Editor.clearPrompt();
     open('filter');
@@ -1204,7 +1242,7 @@ async function smokeLearn() {
     await waitFor(() => $('replace-btn'), 'the prompt before Replace for Do it for me');
     $('replace-btn').focus();
     click('replace-btn');
-    check(focused() === 'learn-do' && result() === words.filled, 'Do it for me through Replace: focus on ' + focused() + ', ' + result());
+    check(focused() === 'learn-do' && result() === learnText('en', 'filled'), 'Do it for me through Replace: focus on ' + focused() + ', ' + result());
     await asks('a look-alike host', origin + '@example.com/books', () => open('error')); // parses to example.com
     await asks('an address with a variable', origin + '/books?a={{b}}', () => open('filter'));
     Learn.onResult('filter', ...sent('/books?author=Taha', 200));
@@ -1296,7 +1334,7 @@ async function smokeLearn() {
     App.touch();
 
     App.collections = before.collections;
-    App.learn.lang = before.lang;
+    App.setLang(before.lang);
     App.learn.done['first-api'] = before.done;
     Learn.render();
     Collections.render();
@@ -1334,14 +1372,17 @@ async function smokeLearnOffline(wc) {
   try {
     practiceStart(() => { throw new Error('smoke: the practice server cannot start'); });
     await run(`
-      window.__smokeBefore = { request: JSON.stringify(App.req), lang: App.learn.lang };
-      App.learn.lang = 'en'; Learn.render();
+      window.__smokeBefore = { request: JSON.stringify(App.req), lang: I18n.lang() };
+      App.setLang('en');
       $('sb-tab-learn').click();
       $('url-input').value = 'https://example.com/keep'; $('url-input').dispatchEvent(new Event('input', { bubbles: true }));
       $('learn-step-send').click();
       await waitFor(() => shown('learn-card'), 'the no-server card');
       check(document.activeElement === $('learn-card') && $('learn-card-result').getAttribute('aria-live') === 'off', 'the no-server card: focus on ' + (document.activeElement.id || document.activeElement.tagName) + ', live ' + $('learn-card-result').getAttribute('aria-live'));
       check($('learn-card-result').textContent === LEARN_TEXT.en.noServer && shown('learn-retry'), 'no-server card: ' + $('learn-card').textContent);
+      App.setLang('ar');
+      check($('learn-card-result').textContent === LEARN_TEXT.ar.noServer && $('learn-retry').textContent === LEARN_TEXT.ar.retry && shown('learn-retry'), 'no-server card in Arabic: ' + $('learn-card').textContent);
+      App.setLang('en');
       check(!shown('learn-do') && !shown('learn-next') && !$('replace-btn') && url() === 'https://example.com/keep', 'a failed start touched the editor');
       $('learn-close').click();
       check(!shown('learn-card') && url() === 'https://example.com/keep', 'close on the no-server card');
@@ -1389,7 +1430,7 @@ async function smokeLearnOffline(wc) {
 
       $('learn-close').click();
       App.req = JSON.parse(window.__smokeBefore.request); ReqUI.refreshAll(); App.touch();
-      App.learn.lang = window.__smokeBefore.lang; Learn.render();
+      App.setLang(window.__smokeBefore.lang);
       $('sb-tab-collections').click();
       await Data.flush();
     `);
@@ -1528,7 +1569,7 @@ async function smokeLearnOffline(wc) {
       check(Store.get('sidebarPx', null) === stored, 'a click on the sidebar edge saved the narrow width: ' + Store.get('sidebarPx', null));
       // step 5 with its longest words, after the 401: the Token box and Do it for me are both in view without scrolling
       for (const lang of ['en', 'ar']) {
-        App.learn.lang = lang;
+        App.setLang(lang);
         $('learn-step-token').click();
         await waitFor(() => Learn.current() === 'token', 'step 5');
         Learn.onResult('token', buildSpec(App.req), { ok: true, status: 401 });
@@ -1545,7 +1586,7 @@ async function smokeLearnOffline(wc) {
         inside($('req-pane'), $('split'), 'request pane');
         Editor.load(normalizeRequest({}), null);
       }
-      App.learn.lang = 'en'; Learn.render();
+      App.setLang('en');
       // Jawab reopened in mid-lesson: the request is back without its card. Untouched, it is replaced without a question; changed, Jawab asks.
       const step = LESSON.steps[2], origin = (await window.api.practiceStart()).origin;
       Editor.load(lessonRequest(step, origin, false), null);
@@ -1981,9 +2022,8 @@ async function smokeLanguageChoice(wc) {
     check(first.i18n === system && first.page === system && first.menu === system && first.dir === (system === 'ar' ? 'rtl' : 'ltr'), 'the first language is not the system\'s: ' + JSON.stringify(first));
     await menuIs(system, 'at the first start'); // nobody has touched the language menu
     const before = does();
-    await js(`App.learn.lang = 'ar'`);
     const unchosen = await saved();
-    check(!('lang' in unchosen) && unchosen.learn.lang === 'ar', 'a language nobody chose was saved: ' + JSON.stringify({ lang: unchosen.lang, learn: unchosen.learn }));
+    check(!('lang' in unchosen) && !('lang' in unchosen.learn), 'a language nobody chose was saved: ' + JSON.stringify({ lang: unchosen.lang, learn: unchosen.learn }));
     notes.push('system ' + first.system + ' starts in ' + system + ', desktop menu too, nothing saved');
 
     // the copy kept for the first paint does not outlive a workspace with no choice; an unknown saved value is no choice
@@ -2990,12 +3030,13 @@ async function smokeLeftover(port, closed, latin) {
     $('clear-history').click(); look('clearing the history', () => $('clear-history').textContent.includes(arabic['common.confirm']));
     Sidebar.selectTab('Learn');
     const lesson = $('learn-content');
-    check(!!lesson && lesson.hasAttribute('lang') && lesson.hasAttribute('dir'), 'the Learn pane does not carry its language and direction');
+    const follows = (el) => !!el && !el.hasAttribute('lang') && !el.hasAttribute('dir') && getComputedStyle(el).direction === 'rtl';
+    check(follows(lesson), 'the Learn pane does not follow the page');
     $('learn-step-send').click();
     await until(() => !!$('replace-btn') || !$('learn-card').hidden, 'the lesson or its question'); // the practice server is started first
-    if ($('replace-btn')) { check($('editor-prompt').hasAttribute('lang') && $('editor-prompt').hasAttribute('dir'), 'the lesson\'s question does not carry its language and direction'); $('replace-btn').click(); }
+    if ($('replace-btn')) { check(follows($('editor-prompt')) && $('replace-btn').textContent === LEARN_TEXT.ar.replace, 'the lesson\'s question does not follow the page'); $('replace-btn').click(); }
     await until(() => !$('learn-card').hidden, 'the lesson card');
-    check($('learn-card').hasAttribute('lang') && $('learn-card').hasAttribute('dir'), 'the lesson card does not carry its language and direction');
+    check(follows($('learn-card')), 'the lesson card does not follow the page');
     look('the lesson');
     Learn.leave(); Sidebar.selectTab('Collections');
     App.collections = [{ id: 'c_look', name: 'متجر', items: [{ type: 'folder', id: 'f_look', name: 'كتب', items: [] }, saved('r_look', 'قائمة', { url: base + '/a' })] }];
