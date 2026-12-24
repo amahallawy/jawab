@@ -264,16 +264,17 @@ option { background: var(--bg-2); }
 
 /* editor bar + save dialog */
 #editor-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px 0; min-height: 24px; font-size: 12px; }
-#editor-bar:has(#editor-prompt:not([hidden])) { flex-wrap: wrap; } /* a question takes a line of its own rather than squeeze the path of the request */
+#editor-bar:has(#editor-prompt:not([hidden])) { flex-wrap: wrap; flex-shrink: 0; } /* a question takes a line of its own rather than squeeze the path of the request */
 #editor-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The path of a saved request in Arabic: each name is an element of its own, and a long one loses its own end. */
 #editor-label:has(> bdi) { display: flex; white-space: pre; }
 #editor-label > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: 0 0 8px; }
 .kv-row.mcp-mod { box-shadow: inset calc(3px * var(--forward)) 0 0 var(--warn); }
-.mcp-banner { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 3px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; }
+.mcp-banner { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 3px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; max-width: 100%; overflow-wrap: break-word; }
 #editor-prompt { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--warn); overflow-wrap: anywhere; } /* a long server name breaks: the buttons stay in the window */
 @container editor (max-width: 560px) { #editor-prompt { flex-wrap: wrap; } #editor-prompt > :first-child { flex-basis: 100%; } } /* the question, then both buttons */
+#editor-prompt > :first-child { max-height: 40vh; overflow: auto; } /* a very long question scrolls in its own box, the buttons stay outside it */
 #editor-prompt .btn { padding: 2px 10px; overflow-wrap: normal; }
 .pick-tree { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-input); }
 .pick-row { display: block; width: 100%; text-align: start; background: none; border: 0; padding: 4px 8px; cursor: pointer; }

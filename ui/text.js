@@ -863,7 +863,8 @@
   };
 
   var PLACE = /(\{\{[^{}]*\}\}|\{\w+\})/;
-  var ISOLATE_CONTROLS = /[\u2066-\u2069]/g;
+  var LINE_ENDS = /[\n\r\u001c-\u001e\u0085\u2028\u2029]/g;
+  var ORDER_CONTROLS = /[\u202a-\u202e\u2066-\u2069]/g;
   var messages = new WeakSet();
   var plurals = {};
 
@@ -942,14 +943,14 @@
 
   /**
    * The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. In Arabic each value and detail
-   * is to be isolated by whoever shows it, so they come without isolate controls of their own, which could end that isolation
-   * early.
+   * is to be isolated by whoever shows it, so they come without what could break that isolation or reorder the words around it:
+   * line and paragraph ends become spaces, and controls of direction are dropped. This is for showing only.
    */
   function parts(lang, msg) {
     var out = [];
     addMessage(out, lang, msg);
     if (lang === 'ar') {
-      out.forEach(function (part) { if (part.kind !== 'own') part.text = part.text.replace(ISOLATE_CONTROLS, ''); });
+      out.forEach(function (part) { if (part.kind !== 'own') part.text = part.text.replace(LINE_ENDS, ' ').replace(ORDER_CONTROLS, ''); });
     }
     return out;
   }

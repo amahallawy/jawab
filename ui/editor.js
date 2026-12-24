@@ -16,10 +16,19 @@ var Editor = (function () {
     var env = App.env();
     return mcpMarkedVarsUsed(App.req, App.globals, env ? env.vars : []);
   }
+  /* The question and the notice name at most 5 variables, each in at most 80 characters: whatever wrote the names must not be
+     able to push the address, or the buttons, out of the window. */
+  function shortName(name) {
+    var chars = Array.from(name);
+    return chars.length > 80 ? chars.slice(0, 79).join('') + '\u2026' : name;
+  }
+  function firstNames(list) { return list.length > 5 ? T('import.namesMore', { names: list.slice(0, 5), n: list.length - 5 }) : list; }
+
   /** A marked variable as the confirm question names it: a value of a text. */
   function varNote(v) {
-    if (typeof v.previousValue !== 'string') return v.name;
-    return v.previousValue === '' ? T('mcp.varWasEmpty', { name: v.name }) : T('mcp.varWas', { name: v.name, value: v.previousValue.slice(0, 80) });
+    var name = shortName(v.name);
+    if (typeof v.previousValue !== 'string') return name;
+    return v.previousValue === '' ? T('mcp.varWasEmpty', { name: name }) : T('mcp.varWas', { name: name, value: v.previousValue.slice(0, 80) });
   }
 
   /** Cheap UI sync; call after request edits and after any collection change. */
@@ -32,7 +41,7 @@ var Editor = (function () {
     var vars = markedVars(), nodeMcp = !!(l && l.node.modifiedBy === 'mcp');
     banner.hidden = !(nodeMcp || App.mcpFromHistory || vars.length);
     var notice = '';
-    if (!banner.hidden && vars.length) notice = T('editor.mcpEditedVars', { n: vars.length, names: vars.map(function (v) { return v.name; }) });
+    if (!banner.hidden && vars.length) notice = T('editor.mcpEditedVars', { n: vars.length, names: firstNames(vars.map(function (v) { return shortName(v.name); })) });
     else if (!banner.hidden) notice = nodeMcp ? T('editor.mcpEdited') : T('editor.mcpEditedClient');
     setText(banner, notice);
   }
@@ -60,7 +69,7 @@ var Editor = (function () {
     if (App.mcpFromHistory) { reasons.push(T('mcp.reasonHistory')); sig.push('h' + App.mcpFromHistory); }
     var vars = markedVars();
     if (vars.length) {
-      reasons.push(T('mcp.reasonVars', { n: vars.length, vars: vars.map(varNote) }));
+      reasons.push(T('mcp.reasonVars', { n: vars.length, vars: firstNames(vars.map(varNote)) }));
       sig.push(vars.map(function (v) { return v.name + '@' + v.modifiedAt; }).join(','));
     }
     if (!reasons.length) return false;
@@ -71,6 +80,7 @@ var Editor = (function () {
     promptEl.appendChild(h('button', { class: 'btn danger', id: 'mcp-confirm', attrs: { 'aria-describedby': 'mcp-confirm-text' }, text: T(verbKey), onclick: function () { confirmed[signature] = true; hidePrompt(); proceed(); } }));
     promptEl.appendChild(h('button', { class: 'btn', id: 'mcp-confirm-cancel', attrs: { 'aria-describedby': 'mcp-confirm-text' }, text: T('common.cancel'), onclick: hidePrompt }));
     promptEl.hidden = false;
+    promptEl.firstChild.scrollTop = promptEl.firstChild.scrollHeight; // a question too long for its box shows its end, where the address is
     return true;
   }
 

@@ -102,7 +102,7 @@ test('a value comes out unchanged, markup included', (t) => {
 test('a value cannot close or open an isolate in an Arabic sentence', (t) => {
   add(t, 'en', { 't.v': '[{v}]' });
   const msg = message('t.v', { v: 'a\u2069\u202Eb\u2067c' });
-  assert.equal(plain('ar', msg), '[' + iso('a\u202Ebc') + ']');
+  assert.equal(plain('ar', msg), '[' + iso('abc') + ']');
   assert.equal(plain('en', msg), '[a\u2069\u202Eb\u2067c]');
 });
 
@@ -110,8 +110,20 @@ test('in Arabic parts() gives other people\'s words without isolate controls, fo
   add(t, 'en', { 't.v': '[{v}] {why}' });
   const msg = message('t.v', { v: 'a\u2069\u202E', why: detail('\u2066b\u2067c\u2068') });
   const values = (lang) => parts(lang, msg).filter((p) => p.kind !== 'own').map((p) => p.text);
-  assert.deepEqual(values('ar'), ['a\u202E', 'bc']);
+  assert.deepEqual(values('ar'), ['a', 'bc']);
   assert.deepEqual(values('en'), ['a\u2069\u202E', '\u2066b\u2067c\u2068']); // English is shown as it came
+});
+
+test('in Arabic a value cannot break the line of the sentence or turn its words round', (t) => {
+  add(t, 'en', { 't.v': '[{v}] {why}' });
+  const lines = 'a\nb\rc\u001Cd\u001De\u001Ef\u0085g\u2028h\u2029i';
+  const turns = 'j\u202Ak\u202Bl\u202Cm\u202Dn\u202Eo\u2066p\u2067q\u2068r\u2069s';
+  const msg = message('t.v', { v: lines, why: detail(turns) });
+  const values = (lang) => parts(lang, msg).filter((p) => p.kind !== 'own').map((p) => p.text);
+  assert.deepEqual(values('ar'), ['a b c d e f g h i', 'jklmnopqrs']);
+  assert.equal(plain('ar', msg), '[' + iso('a b c d e f g h i') + '] ' + iso('jklmnopqrs'));
+  assert.deepEqual(values('en'), [lines, turns]);
+  assert.equal(bare(plain('ar', message('t.v', { v: 'ba\u001C\u202Dse', why: 'x' }))), '[ba se] x');
 });
 
 test('message() is frozen and isMessage() knows only its results', () => {

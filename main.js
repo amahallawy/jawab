@@ -304,6 +304,9 @@ function runSmoke(win) {
       const same = await smokeSameInBoth(wc, port);
       if (same.problems.length) same.problems.forEach((p) => errors.push('both languages: ' + p));
       else console.log('  Both languages: ' + same.notes.join('; '));
+      const long = await smokeLongNames(wc, port);
+      if (long.problems.length) long.problems.forEach((p) => errors.push('long names: ' + p));
+      else console.log('  Long name checks: ' + long.notes.join('; '));
       // the exceptions are test data: read here, never by the page
       const left = await wc.executeJavaScript(`(${smokeLeftover.toString()})(${port}, ${closed}, ${JSON.stringify(require('./test/latin.js'))})`);
       if (left.problems.length) left.problems.forEach((p) => errors.push('leftover: ' + p));
@@ -1859,6 +1862,65 @@ async function smokeResize(win, width, height) {
     (win.isFocused() ? ', focused' : ', not focused')];
 }
 
+// Runs in the main process: many very long variable names, or a very long server name, in the question and the notice about
+// a change an AI tool made leave the address the request goes to and both buttons in the window, in both languages.
+async function smokeLongNames(wc, port) {
+  const problems = [], win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
+  win.setMinimumSize(400, 400); // 600 wide is what a VS Code panel can be
+  const js = (code) => wc.executeJavaScript(code);
+  const base = 'http://127.0.0.1:' + port;
+  const host = 'a-very-long-server-name.'.repeat(130) + 'test'; // .test never leads anywhere
+  await js(`window.longKept = { globals: App.globals, width: Store.get('sidebarPx', 280) }; Sidebar.setWidth(280)`);
+  for (const [width, height] of [[900, 600], [600, 700]]) {
+    problems.push(...await smokeResize(win, width, height));
+    for (const lang of ['en', 'ar']) {
+      for (const kind of ['names with spaces', 'names without spaces', 'a long server name']) {
+        const found = await js(`(async () => {
+          const $ = (id) => document.getElementById(id), kind = ${JSON.stringify(kind)};
+          App.setLang(${JSON.stringify(lang)}); Learn.leave(); Editor.clearPrompt();
+          const names = Array.from({ length: 20 }, (_, i) => kind === 'names with spaces' ? 'v' + i + ' ' + 'word '.repeat(520) + 'end' : 'v' + i + 'n'.repeat(2600));
+          const many = kind !== 'a long server name';
+          const key = many ? ${JSON.stringify(base)} : 'http://${host}:80';
+          App.globals = many ? names.map((n, i) => ({ key: n, value: 'x', enabled: true, modifiedBy: 'mcp', modifiedAt: i + 1, previousValue: kind === 'names with spaces' ? 'p'.repeat(200) : undefined }))
+            : [{ key: 'h', value: ${JSON.stringify(host)}, enabled: true, modifiedBy: 'mcp', modifiedAt: 1 }];
+          Editor.load(normalizeRequest({ url: many ? key + '/' + names.map((n) => '{{' + n + '}}').join('') : 'http://{{h}}/x' }), null);
+          $('send-btn').click();
+          await new Promise((r) => setTimeout(r, 150));
+          const question = $('mcp-confirm-text');
+          if (!question) return ['no question'];
+          const wrong = [], inside = (r) => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+          const hit = (r, el) => { const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!at && el.contains(at); };
+          // names alone leave the whole question in view; with old values or a huge server name it scrolls, and opens at its end
+          if (kind === 'names without spaces' && question.scrollHeight > question.clientHeight + 1) wrong.push('the question needs scrolling: ' + question.scrollHeight + ' in ' + question.clientHeight);
+          const whole = question.textContent, from = whole.lastIndexOf(key), walk = document.createTreeWalker(question, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          for (let node, at = 0; (node = walk.nextNode()); at += node.data.length) {
+            if (from >= at && from < at + node.data.length) range.setStart(node, from - at);
+            if (from + key.length > at && from + key.length <= at + node.data.length) range.setEnd(node, from + key.length - at);
+          }
+          const rects = [...range.getClientRects()], shown = many ? rects : rects.slice(-1);
+          if (from < 0 || !shown.length || !shown.every((r) => inside(r) && hit(r, question))) wrong.push('the address is not all in the window: ' + shown.map((r) => [r.top, r.bottom].map(Math.round) + (hit(r, question) ? '' : ' under ' + (document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) || {}).id)) + ' of ' + innerHeight);
+          for (const id of ['mcp-confirm', 'mcp-confirm-cancel']) { const r = $(id).getBoundingClientRect(); if (!inside(r) || !hit(r, $(id))) wrong.push(id + ' is not in the window: ' + [r.left, r.right, r.top, r.bottom].map(Math.round) + ' of ' + innerWidth + 'x' + innerHeight); }
+          if (document.documentElement.scrollWidth > innerWidth) wrong.push('the window scrolls sideways');
+          if (many) {
+            for (const text of [whole, $('mcp-banner').textContent]) {
+              const plainText = text.replace(/[\\u2066-\\u2069]/g, '');
+              if (/n{80}/.test(plainText) || !plainText.includes('…') || !plainText.includes('15') || plainText.includes('v5')) wrong.push('the names are not shortened to 5 of 79 characters: ' + plainText.slice(0, 300));
+            }
+          }
+          $('mcp-confirm-cancel').click();
+          return wrong;
+        })()`);
+        found.forEach((p) => problems.push(width + 'x' + height + ', ' + lang + ', ' + kind + ': ' + p));
+      }
+    }
+  }
+  await js(`App.setLang('en'); App.globals = window.longKept.globals; Sidebar.setWidth(window.longKept.width); delete window.longKept; Editor.load(normalizeRequest({}), null); App.saveWorkspace()`);
+  problems.push(...await smokeResize(win, size[0], size[1]));
+  win.setMinimumSize(...least);
+  return { problems, notes: ['very long variable and server names leave the address and both buttons in the window, in both languages'] };
+}
+
 // Runs in the main process, before every other check: the first language of a new profile, the choice made with the top
 // bar's menu, what is saved, the desktop menu and the top bar's fit. Ends with English chosen.
 async function smokeLanguageChoice(wc) {
@@ -2052,7 +2114,7 @@ async function smokeLanguage() {
     const hostile = put(h('span', { text: T('smoke.value', { name: 'a\u2066\u2069\u202Eb' }) }));
     I18n.set('ar');
     const inside = hostile.querySelector('bdi');
-    check(!!inside && inside.textContent === 'a\u202Eb', 'a value keeps its isolate controls inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
+    check(!!inside && inside.textContent === 'ab', 'a value keeps its controls of direction inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
     I18n.set('en');
     check(hostile.textContent === 'Saved a\u2066\u2069\u202Eb', 'in English a value is shown as it came: ' + JSON.stringify(hostile.textContent));
     notes.push('values and English details isolated');
@@ -2595,14 +2657,14 @@ async function smokeArabic(port, closed) {
 
     // hostile names and addresses in the question about a change an AI tool made
     const bad = 'a\u202E\u2066\u2069<b>عربي</b>', old = 'o\u2067ld\u2068 <b>قديم</b>\u202E', prev = 'http://\u202Eo\u2066ld.test:80 <b>';
-    const strip = (s) => s.replace(/[\u2066-\u2069]/g, '');
+    const strip = (s) => s.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
     App.globals = [{ key: bad, value: 'echo', enabled: true, modifiedBy: 'mcp', modifiedAt: 2, previousValue: old }];
     collect([saved('r_bad', 'Bad', { url: base + '/{{' + bad + '}}' }, { modifiedBy: 'mcp', modifiedAt: 3, previousHost: prev })]);
     Editor.load(App.collections[0].items[0].request, 'r_bad');
     const hostile = asked('ar');
     const want = [base, strip(prev), strip(bad), strip(old)];
     check(want.every((v) => hostile.values.includes(v)), 'a hostile value is not in a <bdi> of its own: ' + JSON.stringify(hostile.values));
-    check(hostile.values.every((v) => !/[\u2066-\u2069]/.test(v)) && !one('#editor-prompt b') && !one('#mcp-banner b'), 'an isolate control or markup got through: ' + JSON.stringify(hostile.values));
+    check(hostile.values.every((v) => !/[\u202a-\u202e\u2066-\u2069]/.test(v)) && !one('#editor-prompt b') && !one('#mcp-banner b'), 'an isolate control or markup got through: ' + JSON.stringify(hostile.values));
     check([...$('mcp-banner').querySelectorAll('bdi')].some((b) => b.textContent === strip(bad)), 'the notice does not isolate the variable name: ' + $('mcp-banner').textContent);
     $('mcp-confirm-cancel').click();
     const asWritten = asked('en');
@@ -2610,6 +2672,29 @@ async function smokeArabic(port, closed) {
     $('mcp-confirm-cancel').click();
     App.globals = [];
     notes.push('hostile names and addresses are isolated, without their isolate controls');
+
+    // a name holding a character that ends a paragraph and one that overrides the order: the words around it stay in order
+    const turner = 'ba\u001c\u202dse';
+    App.globals = [{ key: turner, value: 'echo', enabled: true, modifiedBy: 'mcp', modifiedAt: 4 }];
+    load({ url: base + '/{{' + turner + '}}' });
+    asked('ar');
+    const units = []; // the words of the sentence and each value, in the order of the text, with where each is drawn
+    const drawn = (node, from, to) => { const range = document.createRange(); range.setStart(node, from); range.setEnd(node, to); return range.getClientRects()[0]; };
+    $('mcp-confirm-text').childNodes.forEach((node) => {
+      if (node.nodeType !== 3) units.push({ text: node.textContent, box: node.getClientRects()[0] });
+      else for (const word of node.data.matchAll(/\p{L}+/gu)) units.push({ text: word[0], box: drawn(node, word.index, word.index + word[0].length) });
+    });
+    const address = units.map((u) => u.text).lastIndexOf(base);
+    check(address > 3 && units.every((u) => u.box), 'the words of the question: ' + JSON.stringify(units.map((u) => u.text)));
+    units.slice(0, address + 1).forEach((u, i) => {
+      const prev = units[i - 1];
+      if (!prev || !u.box || !prev.box) return;
+      const sameLine = Math.abs(u.box.top - prev.box.top) < 8;
+      check(sameLine ? u.box.right <= prev.box.left + 1 : u.box.top > prev.box.top, 'the question reads out of order at "' + prev.text + '" then "' + u.text + '"');
+    });
+    $('mcp-confirm-cancel').click();
+    App.globals = [];
+    notes.push('a name cannot turn the words of the question round');
 
     // 3) a saved request with a token's description has no unsaved change in either language
     App.setLang('en');
