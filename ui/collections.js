@@ -156,7 +156,7 @@ var Collections = (function () {
   /** When the added environment became the active one, the Globals it now overrides (Jawab reads Globals first, the environment on top). */
   function overriddenLine(env, madeActive) {
     var names = madeActive ? overriddenGlobals(App.globals, env.vars) : [];
-    return names.length ? line(T('import.overridden', { names: nameList(names) })) : null;
+    return names.length ? line(T('import.overridden', { n: names.length, names: nameList(names) })) : null;
   }
   /** The "Not imported" heading and its list, or nothing when there are no lines. */
   function notImported(lines) {
@@ -213,7 +213,7 @@ var Collections = (function () {
     afterVariablesChanged();
     showSummary(env.name, [
       line(T('import.addedToGlobals', { n: merged.added })),
-      merged.kept.length ? line(T('import.keptGlobals', { names: nameList(merged.kept) })) : null
+      merged.kept.length ? line(T('import.keptGlobals', { n: merged.kept.length, names: nameList(merged.kept) })) : null
     ]);
   }
 

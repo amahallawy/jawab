@@ -50,8 +50,8 @@ var Resp = (function () {
     clear(els.warn);
     els.warn.hidden = !names.length;
     if (names.length) {
-      els.warn.appendChild(h('strong', { text: T('response.unresolved') }));
-      els.warn.appendChild(h('span', { text: T('response.sentAsWritten', { names: names.map(function (n) { return '{{' + n + '}}'; }) }) }));
+      els.warn.appendChild(h('strong', { text: T('response.unresolved', { n: names.length }) }));
+      els.warn.appendChild(h('span', { text: T('response.sentAsWritten', { n: names.length, names: names.map(function (n) { return '{{' + n + '}}'; }) }) }));
     }
   }
 

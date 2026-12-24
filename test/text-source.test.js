@@ -193,3 +193,11 @@ test('every key the interface names is in the text file', () => {
   }
   assert.deepEqual(missing, []);
 });
+
+test('a text that is counted in either language is given its number', () => {
+  const counted = Object.keys(TEXT.en).filter((key) => [TEXT.en[key], TEXT.ar[key]].some((entry) => entry && typeof entry === 'object'));
+  const calls = MOVED.flatMap((file) => code(file)).flatMap((line) => counted.filter((key) => line.includes("T('" + key + "'"))
+    .flatMap((key) => line.split("T('" + key + "'").slice(1).map((rest) => ({ key, rest }))));
+  assert.deepEqual(calls.filter(({ rest }) => !/^,\s*\{[^}]*\bn:/.test(rest)).map(({ key }) => key), []); // without one, every count would read as "other"
+  assert.deepEqual(counted.filter((key) => !calls.some((call) => call.key === key)), []);
+});

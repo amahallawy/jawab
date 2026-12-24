@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { TEXT, message, isMessage, detail, parts, plain, errorKey } = require('../ui/text.js');
+const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey } = require('../ui/text.js');
 
 /** Adds entries under test keys and takes them out again when the test ends. */
 function add(t, lang, entries) {
@@ -144,6 +144,145 @@ test('English and Arabic have a list separator', () => {
   assert.equal(TEXT.ar['list.separator'], '، ');
 });
 
+/** The forms of an entry: { other: text } for a plain string. */
+const forms = (entry) => (typeof entry === 'string' ? { other: entry } : entry);
+const LITERAL = /\{\{[^{}]*\}\}/g; // one of Jawab's own variables, shown as written
+/** The places of a text, sorted, and its {{variables}} too: both must be the same in the two languages. */
+const placesOf = (text) => [...new Set([...(text.match(LITERAL) || []), ...(text.replace(LITERAL, '').match(/\{\w+\}/g) || [])])].sort();
+
+/** What is wrong with the places of an entry in two languages. zero, one and two may say the number in words. */
+function placeProblems(key, en, ar) {
+  const all = (entry) => [...new Set(Object.values(forms(entry)).flatMap(placesOf))].sort();
+  const problems = [];
+  if (all(en).join() !== all(ar).join()) problems.push(key + ': en ' + all(en) + ' / ar ' + all(ar));
+  for (const [lang, entry] of [['en', en], ['ar', ar]]) {
+    for (const [form, text] of Object.entries(forms(entry))) {
+      const left = all(entry).filter((p) => !placesOf(text).includes(p) && !(p === '{n}' && ['zero', 'one', 'two'].includes(form)));
+      if (left.length) problems.push(key + ': ' + lang + '.' + form + ' has no ' + left);
+    }
+  }
+  return problems;
+}
+
+test('both languages have the same keys and the same places', () => {
+  assert.deepEqual(Object.keys(TEXT.ar).sort(), Object.keys(TEXT.en).sort());
+  const problems = [];
+  for (const key of Object.keys(TEXT.en)) {
+    problems.push(...placeProblems(key, TEXT.en[key], TEXT.ar[key]));
+    for (const lang of ['en', 'ar']) {
+      for (const text of Object.values(forms(TEXT[lang][key]))) if (typeof text !== 'string' || !text.trim()) problems.push(key + ': empty in ' + lang);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('a place in only one language, or missing from one count form, is found', () => {
+  const bad = [
+    ['{a} x', 'x'], ['x', 'x {a}'], ['x', { one: 'x', other: '{n} x' }], ['{a} {{b}}', '{a}'], ['x', 'x {{b}}'],
+    [{ one: '{n} {a}', other: '{n} {a}' }, { one: 'x', two: '{a}', few: '{n} {a}', many: '{n} {a}', other: '{n} {a}' }],
+    [{ one: '{n}', other: '{n}' }, { one: 'x', two: 'x', few: 'x', many: '{n}', other: '{n}' }],
+  ];
+  assert.deepEqual(bad.filter(([en, ar]) => !placeProblems('k', en, ar).length), []);
+  assert.deepEqual(placeProblems('k', { one: '{n} {a}', other: '{n} {a}' }, { zero: '{a}', one: '{a}', two: '{a}', few: '{n} {a}', many: '{a} {n}', other: '{n} {a}' }), []);
+});
+
+test('spaces and line breaks around a text are the same in both languages', () => {
+  const around = (text) => [text.match(/^\s*/)[0], text.match(/\s*$/)[0]];
+  for (const key of Object.keys(TEXT.en)) {
+    const [english] = Object.values(forms(TEXT.en[key]));
+    for (const text of Object.values(forms(TEXT.ar[key] ?? ''))) assert.deepEqual(around(text), around(english), key);
+  }
+});
+
+test('counted Arabic texts have every form', () => {
+  const need = ['one', 'two', 'few', 'many', 'other'];
+  for (const key of Object.keys(TEXT.en)) {
+    const entry = TEXT.ar[key];
+    if (typeof TEXT.en[key] === 'object') assert.equal(typeof entry, 'object', key + ' is counted in English only');
+    if (typeof entry === 'object') assert.deepEqual(Object.keys(entry).filter((f) => f !== 'zero'), need, key);
+  }
+});
+
+/** Latin words that are not API terms, each allowed in these texts only. */
+const LATIN = {
+  'auth.keyExample': ['X-API-Key'],
+  'curl.example': [TEXT.en['curl.example']],
+  'curl.paste': ['bash', 'Windows cmd', 'PowerShell'],
+  'editor.linkedTitle': ['Ctrl+S'],
+  'extract.help': ['$.a.b', '$.items[0]', '$.items[-1]', "$['key with spaces']", '$.items.length'],
+  'extract.jsonPlaceholder': ['$.data.token', '$.items[0].id'],
+  'graphql.queryExample': [TEXT.en['graphql.queryExample']],
+  'graphql.variablesExample': [TEXT.en['graphql.variablesExample']],
+  'history.mcpTitle': ['Claude', 'Cursor'],
+  'import.notRecognised': ['Jawab'],
+  'import.postmanV1': ['Collection v2.1'], // the name of the choice in Postman
+  'oauth.tokenUrlExample': [TEXT.en['oauth.tokenUrlExample']],
+  'request.saveAsTitle': ['Ctrl+Shift+S'],
+  'request.saveTitle': ['Ctrl+S'],
+  'request.urlPlaceholder': ['https://api.example.com/path?query=1'],
+  'response.start': ['Ctrl+Enter'],
+  'topbar.feedbackTitle': ['Jawab', 'GitHub'],
+  'topbar.toggleSidebar': ['Ctrl+B'],
+  'topbar.versionTitle': ['Jawab'],
+  'update.ready': ['Jawab'],
+  'update.upToDate': ['Jawab'],
+};
+
+test('Latin words in Arabic are API terms', () => {
+  assert.ok(Object.keys(TEXT.ar).length > 1 && API_TERMS.length > 1);
+  const terms = [...API_TERMS].sort((a, b) => b.length - a.length);
+  const whole = (term) => new RegExp('(?<![A-Za-z])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g');
+  const found = [];
+  for (const [key, entry] of Object.entries(TEXT.ar)) {
+    for (const text of Object.values(forms(entry))) {
+      let rest = text;
+      for (const allowed of LATIN[key] || []) {
+        if (!rest.includes(allowed)) found.push(key + ': the exception "' + allowed + '" is not in the text');
+        rest = rest.split(allowed).join(' ');
+      }
+      rest = rest.replace(LITERAL, ' ').replace(/\{\w+\}/g, ' ');
+      for (const term of terms) rest = rest.replace(whole(term), ' ');
+      if (/[A-Za-z]{2,}/.test(rest)) found.push(key + ': ' + rest.match(/[A-Za-z]{2,}/g));
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test('Arabic texts use Arabic punctuation and the digits 0 to 9', () => {
+  const code = ['curl.example', 'graphql.queryExample', 'graphql.variablesExample', 'extract.help'];
+  for (const [key, entry] of Object.entries(TEXT.ar)) {
+    for (const text of Object.values(forms(entry))) {
+      assert.doesNotMatch(text, /[\u0660-\u0669\u06f0-\u06f9]/, key);
+      if (!code.includes(key)) assert.doesNotMatch(text.replace(/https?:\S+/, ''), /[,;?"]/, key);
+    }
+  }
+});
+
+test('names that become a person\'s own data are plain text', () => {
+  for (const lang of ['en', 'ar']) {
+    for (const key of Object.keys(TEXT.en).filter((k) => k.startsWith('name.'))) {
+      assert.equal(typeof TEXT[lang][key], 'string', key);
+      assert.doesNotMatch(TEXT[lang][key], /[{}\u200e\u200f\u202a-\u202e\u2066-\u2069]/, key);
+    }
+    assert.match(TEXT[lang]['name.copySuffix'], /^ \S/);
+  }
+});
+
+test('counted Arabic sentences read correctly together', () => {
+  const say = (key, values) => bare(plain('ar', message(key, values)));
+  const imported = (requests, folders) => say('import.counts', { requests: message('count.requests', { n: requests }), folders: message('count.folders', { n: folders }) });
+  assert.deepEqual([[0, 0], [1, 1], [2, 2], [3, 0], [11, 3], [100, 11], [3, 100]].map(([r, f]) => imported(r, f)), [
+    'لا توجد طلبات (بدون مجلدات)', 'طلب واحد في مجلد واحد', 'طلبان في مجلدين', '3 طلبات (بدون مجلدات)',
+    '11 طلبًا في 3 مجلدات', '100 طلب في 11 مجلدًا', '3 طلبات في 100 مجلد']);
+  const empty = (count, n) => say('import.emptyValues', { count: message('count.variables', { n: count }), n });
+  assert.deepEqual([[1, 1], [3, 2], [11, 3], [100, 11]].map(([c, n]) => empty(c, n)), [
+    'متغير واحد، والقيمة فارغة في متغير واحد', '3 متغيرات، والقيمة فارغة في متغيرين',
+    '11 متغيرًا، والقيمة فارغة في 3 متغيرات', '100 متغير، والقيمة فارغة في 11 متغيرًا']);
+  const warning = (names) => ['response.unresolved', 'response.sentAsWritten'].map((key) => say(key, { n: names.length, names })).join('');
+  assert.deepEqual([['a'], ['a', 'b'], ['a', 'b', 'c']].map(warning), [
+    'متغير غير معرّف: a. أُرسل كما كُتب.', 'متغيران غير معرّفين: a، b. أُرسلا كما كُتبا.', 'متغيرات غير معرّفة: a، b، c. أُرسلت كما كُتبت.']);
+});
+
 test('in the page it adds the one global UIText', () => {
   const window = {};
   window.self = window;
@@ -151,7 +290,7 @@ test('in the page it adds the one global UIText', () => {
   const before = Object.keys(window);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui', 'text.js'), 'utf8'), window);
   assert.deepEqual(Object.keys(window).filter((k) => !before.includes(k)), ['UIText']);
-  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey']);
+  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey', 'API_TERMS']);
 });
 
 test('every word of index.html has a key, with the same English', () => {

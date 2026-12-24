@@ -958,13 +958,10 @@ async function smokeLearn() {
     check(described('the second prompt', 'replace-btn', 'replace-cancel') !== firstQuestion, 'two prompts share a question id');
     // the interface language is not the lesson's: its three texts stay. This prompt was opened in English, so
     // the Cancel that ask() made was given the same words again: only setText() takes its message away
-    const arCancel = UIText.TEXT.ar['common.cancel'];
-    UIText.TEXT.ar['common.cancel'] = 'إلغاء';
     I18n.set('ar');
     promptSays('en', 'interface switched to Arabic');
     I18n.set('en');
     promptSays('en', 'interface switched back to English');
-    if (arCancel === undefined) delete UIText.TEXT.ar['common.cancel']; else UIText.TEXT.ar['common.cancel'] = arCancel;
     // cleared by something else while it holds the focus: the address box takes it
     const clearedBy = async (what, action) => {
       open('send');
@@ -1803,8 +1800,6 @@ async function smokeLanguage() {
   const put = (el) => { document.body.appendChild(el); made.push(el); return el; };
   let dialog = null, listening = true;
   try {
-    arabic('common.delete', 'حذف');
-    arabic('common.confirm', 'اضغط مرة أخرى للتأكيد');
     const b = put(h('button', { text: T('common.delete'), title: T('common.close') }));
     b.focus();
     I18n.set('ar');
@@ -1885,12 +1880,9 @@ async function smokeLanguage() {
     const fb = document.getElementById('feedback'), method = document.getElementById('method-select'), url = document.getElementById('url-input');
     const words = () => [fb.textContent, fb.title, method.getAttribute('aria-label'), url.placeholder].join('|');
     const was = words();
-    arabic('topbar.feedback', 'ملاحظاتك');
-    arabic('topbar.feedbackTitle', 'عنوان');
-    arabic('request.method', 'طريقة');
-    arabic('request.urlPlaceholder', 'عنوان {{variables}}');
+    const arabicWords = ['topbar.feedback', 'topbar.feedbackTitle', 'request.method', 'request.urlPlaceholder'].map((key) => UIText.TEXT.ar[key]).join('|');
     I18n.set('ar');
-    check(words() === 'ملاحظاتك|عنوان|طريقة|عنوان {{variables}}', 'index.html words did not change: ' + words());
+    check(arabicWords.startsWith('ملاحظاتك|') && words() === arabicWords, 'index.html words did not change: ' + words());
     I18n.set('en');
     check(words() === was, 'index.html words came back different: ' + words());
     notes.push('index.html words round trip');
@@ -1945,14 +1937,12 @@ async function smokeLanguage() {
 }
 
 // Runs inside the renderer: the request and response panels keep their English words across a change to Arabic and back,
-// with a response on screen, with a send running and with an error shown. TEXT.ar is left as found.
+// with a response on screen, with a send running and with an error shown.
 async function smokePanelsLanguage(port) {
   const problems = [], notes = [];
   const check = (ok, what) => { if (!ok) problems.push(what); };
   const $ = (id) => document.getElementById(id);
   const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
-  const added = [];
-  const arabic = (key, text) => { added.push([key, UIText.TEXT.ar[key]]); UIText.TEXT.ar[key] = text; };
   const words = () => {
     const out = [];
     for (const root of ['reqline', 'req-pane', 'resp-pane', 'update-bar'].map($)) {
@@ -1975,9 +1965,6 @@ async function smokePanelsLanguage(port) {
   };
   const send = (url) => { $('url-input').value = url; $('url-input').dispatchEvent(new Event('input', { bubbles: true })); $('send-btn').click(); };
   try {
-    arabic('request.send', 'إرسال');
-    arabic('common.cancel', 'إلغاء');
-    arabic('tab.body', 'المحتوى');
     Learn.leave();
     App.globals = [];
     Editor.load(normalizeRequest({
@@ -1987,7 +1974,7 @@ async function smokePanelsLanguage(port) {
     const base = 'http://127.0.0.1:' + port;
     send(base + '/echo?x=1');
     await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'the response');
-    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => { ReqUI.selectTab(tab); roundTrip('the ' + tab + ' tab with a response', ['إرسال', 'المحتوى']); });
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => { ReqUI.selectTab(tab); roundTrip('the ' + tab + ' tab with a response', ['إرسال', 'الإعدادات', 'منسّق']); });
     ReqUI.selectTab('Params');
     send(base + '/never');
     check($('send-btn').textContent === 'Cancel', 'a send running: the button says ' + $('send-btn').textContent);
@@ -1999,14 +1986,13 @@ async function smokePanelsLanguage(port) {
     I18n.set('en');
     check($('send-btn').textContent === 'Send', 'the button after the cancel: ' + $('send-btn').textContent);
     check($('resp-status').textContent === 'Cancelled' && !!document.querySelector('#resp-content .error-box'), 'no error box after a cancel: ' + $('resp-status').textContent);
-    roundTrip('an error shown', ['إرسال']);
+    roundTrip('an error shown', ['إرسال', 'أُلغي الطلب.']);
     send(base + '/echo');
     await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'a send after the switches');
     notes.push('request and response panels round trip, the Send button follows a running send');
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
   } finally {
-    added.reverse().forEach(([key, text]) => { if (text === undefined) delete UIText.TEXT.ar[key]; else UIText.TEXT.ar[key] = text; });
     if (window.I18n) I18n.set('en');
     Editor.load(normalizeRequest({}), null);
     await Data.flush(); // nothing left to be written after the next check empties the data folder

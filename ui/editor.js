@@ -32,7 +32,7 @@ var Editor = (function () {
     var vars = markedVars(), nodeMcp = !!(l && l.node.modifiedBy === 'mcp');
     banner.hidden = !(nodeMcp || App.mcpFromHistory || vars.length);
     var notice = '';
-    if (!banner.hidden && vars.length) notice = T('editor.mcpEditedVars', { names: vars.map(function (v) { return v.name; }) });
+    if (!banner.hidden && vars.length) notice = T('editor.mcpEditedVars', { n: vars.length, names: vars.map(function (v) { return v.name; }) });
     else if (!banner.hidden) notice = nodeMcp ? T('editor.mcpEdited') : T('editor.mcpEditedClient');
     setText(banner, notice);
   }
