@@ -1,14 +1,30 @@
 'use strict';
-/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI, I18n, T, setText, setProp, asDetail, h, toast, openModal, Store, Resp -- window globals used by the smoke-test functions below, which run in the renderer */
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, requestFingerprint, HistoryUI, I18n, T, setText, setProp, asDetail, h, toast, openModal, Store, Resp -- window globals used by the smoke-test functions below, which run in the renderer */
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, powerMonitor } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createStore } = require('./lib/store');
-const { createHost, FEEDBACK_URL } = require('./lib/host');
-const { createUpdates, fileSettings } = require('./lib/updates');
-const UIText = require('./ui/text.js');
-
 const SMOKE = process.argv.includes('--smoke');
+let smokeDir = null; // a smoke run's throwaway userData
+
+// A smoke run must end and say what went wrong, never wait on Electron's error window: for an error nothing caught, and
+// (below, in load) for a file that cannot be loaded. A normal start is left as it is.
+function smokeCrash(what, e) {
+  console.log('SMOKE FAIL\n  ' + what + ' in the main process: ' + ((e && e.stack) || e));
+  cleanSmokeDir();
+  process.exit(3);
+}
+if (SMOKE) for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (e) => smokeCrash(event, e));
+function load(id) {
+  try { return require(id); } catch (e) {
+    if (SMOKE) smokeCrash('cannot load ' + id, e);
+    throw e;
+  }
+}
+const { createStore } = load('./lib/store');
+const { createHost, FEEDBACK_URL } = load('./lib/host');
+const { createUpdates, fileSettings } = load('./lib/updates');
+const UIText = load('./ui/text.js');
+
 const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
 
 let mainWindow = null;
@@ -24,7 +40,6 @@ const words = (key) => UIText.plain(lang, UIText.message(key));
 app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
 
 // Smoke runs must never touch the user's real data: point userData at a throwaway dir before app is ready.
-let smokeDir = null;
 if (SMOKE) { smokeDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'apitester-smoke-')); app.setPath('userData', smokeDir); }
 
 /** Best effort: remove the throwaway userData of a smoke run. Chromium may still hold some files while the process is alive, so a detached helper retries after we are gone. */
@@ -203,6 +218,8 @@ function runSmoke(win) {
       req.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
         if (req.url === '/never') return; // no answer: the request stays out until it is cancelled
+        if (req.url === '/lines') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(Array.from({ length: 300 }, (_, i) => i))); return; }
+        if (req.url.split('?')[0] === '/later') { setTimeout(() => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ url: req.url })); }, 600); return; }
         if (req.url.split('?')[0] === '/graphql') { // tiny fake GraphQL endpoint: introspection fixture, otherwise echo the posted body
           res.setHeader('content-type', 'application/json');
           let j;
@@ -277,6 +294,20 @@ function runSmoke(win) {
       const direction = await smokeDirection(wc, port);
       if (direction.problems.length) direction.problems.forEach((p) => errors.push('direction: ' + p));
       else console.log('  Direction checks: ' + direction.notes.join('; '));
+      const gone = http.createServer(); // a port nothing listens on, for a refused connection
+      await new Promise((r) => gone.listen(0, '127.0.0.1', r));
+      const closed = gone.address().port;
+      await new Promise((r) => gone.close(r));
+      const inArabic = await wc.executeJavaScript(`(${smokeArabic.toString()})(${port}, ${closed})`);
+      if (inArabic.problems.length) inArabic.problems.forEach((p) => errors.push('arabic: ' + p));
+      else console.log('  Arabic checks: ' + inArabic.notes.join('; '));
+      const same = await smokeSameInBoth(wc, port);
+      if (same.problems.length) same.problems.forEach((p) => errors.push('both languages: ' + p));
+      else console.log('  Both languages: ' + same.notes.join('; '));
+      // the exceptions are test data: read here, never by the page
+      const left = await wc.executeJavaScript(`(${smokeLeftover.toString()})(${port}, ${closed}, ${JSON.stringify(require('./test/latin.js'))})`);
+      if (left.problems.length) left.problems.forEach((p) => errors.push('leftover: ' + p));
+      else console.log('  Leftover checks: ' + left.notes.join('; '));
       // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
       try {
         const dataDir = path.join(app.getPath('userData'), 'data');
@@ -1803,6 +1834,31 @@ async function smokeUpdates(wc) {
   return { problems, notes };
 }
 
+/**
+ * Gives the smoke window this content width and waits until the page is exactly that wide. A window that somebody minimized or
+ * maximized takes no size, and one moved off every screen takes it 16 px too wide, so it is brought back and set again. Now and
+ * then the window takes a size and the page keeps its old one; why is not known, so the message records the window's state.
+ */
+async function smokeResize(win, width, height) {
+  let ask = width, got = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (win.isMinimized()) win.restore();
+    if (win.isMaximized()) win.unmaximize();
+    if (attempt) { win.setPosition(0, 0); await win.webContents.capturePage(); } // a fresh frame, in case the page waits for one
+    win.setContentSize(ask, height);
+    for (const end = Date.now() + 2000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) {
+      got = await win.webContents.executeJavaScript('window.innerWidth');
+      if (got === width) return [];
+    }
+    const over = win.getContentSize()[0] - ask; // a frame that was not taken off: ask for that much less
+    if (attempt && Math.abs(over) <= 32) ask = width - over;
+  }
+  return ['the window did not get ' + width + ' px wide: innerWidth ' + got + ', content ' + win.getContentSize() + ', size ' + win.getSize() +
+    ', bounds ' + JSON.stringify(win.getBounds()) + ', page ' + await win.webContents.executeJavaScript('document.visibilityState') +
+    ', the computer ' + powerMonitor.getSystemIdleState(60) + (win.isMinimized() ? ', minimized' : '') + (win.isMaximized() ? ', maximized' : '') +
+    (win.isFocused() ? ', focused' : ', not focused')];
+}
+
 // Runs in the main process, before every other check: the first language of a new profile, the choice made with the top
 // bar's menu, what is saved, the desktop menu and the top bar's fit. Ends with English chosen.
 async function smokeLanguageChoice(wc) {
@@ -1872,7 +1928,7 @@ async function smokeLanguageChoice(wc) {
     const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
     // with no environments the bar stays on one row just above the smallest window too, and is as before from 961 px
     const bar = () => js(`({ height: document.getElementById('topbar').offsetHeight, select: document.getElementById('env-select').offsetWidth, width: window.innerWidth })`);
-    const wide = async (width) => { win.setContentSize(width, 600); check(await waitFor(`Math.abs(window.innerWidth - ${width}) < 2`), 'the window did not get ' + width + ' px wide'); };
+    const wide = async (width, height) => problems.push(...await smokeResize(win, width, height || 600));
     win.setMinimumSize(400, 400);
     await wide(1200);
     const oneRow = (await bar()).height;
@@ -1890,8 +1946,7 @@ async function smokeLanguageChoice(wc) {
     await js(`App.envs.push({ id: 'env_long', name: 'Staging ' + 'x'.repeat(200), vars: [] }); App.activeEnv = 'env_long'; Envs.reload();`);
     win.setMinimumSize(400, 400);
     for (const [width, height] of [[900, 600], [552, 636]]) {
-      win.setContentSize(width, height);
-      check(await waitFor(`Math.abs(window.innerWidth - ${width}) < 20`), 'the window did not get ' + width + ' px wide');
+      await wide(width, height);
       for (const lang of ['en', 'ar']) {
         await choose(lang);
         const out = await js(`(() => { const bar = document.getElementById('topbar'); return [...bar.children].filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -0.5 || r.right > window.innerWidth + 0.5); }).map((el) => el.id || el.className).concat(bar.scrollWidth > bar.clientWidth ? ['the bar scrolls'] : []); })()`);
@@ -2155,11 +2210,7 @@ async function smokePanelsLanguage(port) {
 // Sets the smallest window, runs the page's checks of the layout from right to left, and gives the window its size back.
 async function smokeDirection(wc, port) {
   const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
-  const resize = async (width, height) => {
-    win.setContentSize(width, height);
-    for (const end = Date.now() + 8000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) if (await wc.executeJavaScript(`Math.abs(window.innerWidth - ${width}) < 2`)) return [];
-    return ['the window did not get ' + width + ' px wide'];
-  };
+  const resize = (width, height) => smokeResize(win, width, height);
   try {
     win.setMinimumSize(400, 400);
     const asked = async (width) => (await wc.executeJavaScript(`(${smokeQuestions.toString()})(${port})`)).map((p) => 'questions at ' + width + ' px: ' + p);
@@ -2435,6 +2486,467 @@ async function smokeRightToLeft(port, narrow) {
     Collections.render(); Resp.showEmpty();
     await Data.flush(); // nothing left to be written after the next check empties the data folder
   }
+  return { problems, notes };
+}
+
+// Runs inside the renderer, after smokeDirection: what the person has on screen survives a change of language, the main paths
+// work in Arabic, and other people's words are shown as they are. Puts the data it changes back and ends in English.
+async function smokeArabic(port, closed) {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id), one = (sel) => document.querySelector(sel), all = (sel) => [...document.querySelectorAll(sel)];
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const base = 'http://127.0.0.1:' + port;
+  const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, globals: App.globals, expanded: App.expanded, history: App.history, target: Store.get('lastSaveTarget', null) };
+  const ar = (key, values) => UIText.plain('ar', UIText.message(key, values));
+  const bare = (s) => s.replace(/[\u2066-\u2069]/g, '');
+  const type = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const load = (model, id) => { Learn.leave(); Editor.clearPrompt(); Editor.load(normalizeRequest(model), id || null); };
+  const saved = (id, name, request, more) => Object.assign({ type: 'request', id, name, request: normalizeRequest(request) }, more);
+  const collect = (items) => { App.collections = [{ id: 'c_ar', name: 'Shop', items }]; App.expanded = { c_ar: true }; Collections.render(); };
+  const sending = () => $('send-btn').classList.contains('danger');
+  const answered = async (what) => until(() => /^200/.test($('resp-status').textContent) && !sending(), 'the answer: ' + what);
+  const send = async (what) => { $('send-btn').click(); await answered(what); };
+  const closeDialog = () => all('.modal-head .icon-btn').forEach((b) => b.click());
+  try {
+    Learn.leave(); Sidebar.selectTab('Collections'); Sidebar.setWidth(280); App.setLang('en');
+    App.globals = []; App.envs = []; App.activeEnv = ''; Envs.reload();
+
+    // 1) a response on screen, a half written request and a delete button waiting for its second click
+    collect([saved('r_ar', 'List', { url: base + '/lines' })]);
+    load({ url: base + '/lines', headers: Array.from({ length: 30 }, (_, i) => ({ key: 'X-' + i, value: 'v', enabled: true })) });
+    await send('a long response');
+    ReqUI.selectTab('Headers');
+    const scrolling = (root) => [$(root), ...$(root).querySelectorAll('*')].find((el) => el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY));
+    const panes = ['req-pane', 'resp-pane'].map(scrolling);
+    check(panes.every(Boolean), 'nothing to scroll in the request or the response');
+    panes.filter(Boolean).forEach((el) => { el.scrollTop = 30; });
+    const url = $('url-input');
+    type(url, base + '/later?half=writ');
+    url.focus(); url.setSelectionRange(3, 9);
+    one('.tree-row[data-id="r_ar"] .tree-menu').click();
+    const del = one('.ctx-menu .danger');
+    del.click();
+    check(del.textContent === UIText.TEXT.en['common.confirm'], 'the delete button does not ask: ' + del.textContent);
+    const state = () => JSON.stringify({ request: requestFingerprint(App.req), response: one('#resp-body-view').textContent, focus: document.activeElement.id, selection: [url.selectionStart, url.selectionEnd], typed: url.value, scroll: panes.map((el) => el && el.scrollTop) });
+    const before = state();
+    App.setLang('ar');
+    check(state() === before, 'the switch changed what was on screen: ' + before.slice(-200) + ' -> ' + state().slice(-200));
+    check(del.isConnected && del.textContent === UIText.TEXT.ar['common.confirm'], 'the delete button in Arabic: ' + del.textContent);
+
+    // the same with a send running
+    App.setLang('en');
+    $('send-btn').click();
+    url.focus(); url.setSelectionRange(2, 5);
+    const running = () => JSON.stringify({ request: requestFingerprint(App.req), focus: document.activeElement.id, selection: [url.selectionStart, url.selectionEnd], sending: sending() });
+    const was = running();
+    App.setLang('ar');
+    check(running() === was && sending(), 'the switch disturbed a running send: ' + was + ' -> ' + running());
+    check($('send-btn').textContent === UIText.TEXT.ar['common.cancel'] && $('resp-status').textContent === UIText.TEXT.ar['response.sending'], 'a running send in Arabic: ' + $('send-btn').textContent + ', ' + $('resp-status').textContent);
+    await answered('the send that was running during the switch');
+    check(one('#resp-body-view').textContent.includes('half=writ'), 'the answer of the running send did not appear');
+
+    // the same with the save dialog open and a name half typed
+    App.setLang('en');
+    Editor.saveAs();
+    const name = $('save-name');
+    type(name, 'نصف اسم half'); name.focus(); name.setSelectionRange(2, 6);
+    App.setLang('ar');
+    check(name.isConnected && name.value === 'نصف اسم half' && document.activeElement === name && name.selectionStart === 2 && name.selectionEnd === 6, 'the name being typed did not survive: ' + name.value);
+    closeDialog();
+    await until(() => del.textContent === UIText.TEXT.ar['common.delete'], 'the delete button going back to Delete, in Arabic');
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    notes.push('switching keeps the request, response, focus, scroll, a running send, a typed name; delete returns to Arabic');
+
+    // 2) in Arabic: save to a new collection, the two questions, a refused connection
+    App.collections = []; Store.set('lastSaveTarget', null); Collections.render();
+    load({ url: '' });
+    Editor.saveAs();
+    check($('save-name').value === 'GET ' + UIText.TEXT.ar['name.newRequest'] && $('save-newcol').value === UIText.TEXT.ar['name.myCollection'], 'the suggested names: ' + $('save-name').value + ', ' + $('save-newcol').value);
+    one('.modal-foot .btn.primary').click();
+    type(url, base + '/echo');
+    await send('in Arabic');
+    Editor.save();
+    App.setLang('en'); App.setLang('ar');
+    check(App.collections.length === 1 && App.collections[0].name === UIText.TEXT.ar['name.myCollection'] && App.collections[0].items[0].name === 'GET ' + UIText.TEXT.ar['name.newRequest'], 'the saved names changed with the language: ' + JSON.stringify(App.collections.map((c) => [c.name, c.items.map((i) => i.name)])));
+    type(url, base + '/echo?edited=1');
+    one('#collections-tree .tree-row.request').click();
+    check(!!$('discard-btn') && $('discard-btn').textContent === UIText.TEXT.ar['editor.discard'] && url.value.endsWith('edited=1'), 'the question about unsaved changes in Arabic');
+    $('discard-btn').click();
+    check(url.value === base + '/echo', 'discarding did not load the saved request: ' + url.value);
+
+    const node = App.collections[0].items[0];
+    node.modifiedBy = 'mcp'; node.modifiedAt = 1; node.previousHost = 'http://old.test:80';
+    Editor.load(node.request, node.id);
+    const asked = (lang) => { App.setLang(lang); $('send-btn').click(); const p = $('editor-prompt'); return { text: p.textContent, values: [...p.querySelectorAll('bdi')].map((b) => b.textContent) }; };
+    const english = asked('en'); $('mcp-confirm-cancel').click();
+    const arabic = asked('ar');
+    const addresses = [base, 'http://old.test:80'];
+    check(english.values.length === 0 && addresses.every((a) => english.text.includes(a)), 'the English question: ' + english.text);
+    check(addresses.every((a) => arabic.values.includes(a)) && arabic.values.every((v) => addresses.includes(v)), 'the addresses of the Arabic question are not the English ones: ' + JSON.stringify(arabic.values));
+    $('mcp-confirm').click();
+    await answered('after confirming the change an AI tool made');
+    load({ url: 'http://127.0.0.1:' + closed + '/x' });
+    $('send-btn').click();
+    await until(() => !!one('#resp-content .error-box') && !sending(), 'a refused connection');
+    const title = one('.error-title'), detail = title && title.querySelector('bdi[lang="en"][dir="ltr"]');
+    check(!!detail && detail.textContent.includes('ECONNREFUSED') && title.textContent.startsWith(bare(ar('error.refused', { detail: asDetail('') })).trim()), 'a refused connection in Arabic: ' + (title && title.textContent));
+    notes.push('in Arabic: send, save with Arabic names, both questions, the same addresses as English, a refused connection');
+
+    // hostile names and addresses in the question about a change an AI tool made
+    const bad = 'a\u202E\u2066\u2069<b>عربي</b>', old = 'o\u2067ld\u2068 <b>قديم</b>\u202E', prev = 'http://\u202Eo\u2066ld.test:80 <b>';
+    const strip = (s) => s.replace(/[\u2066-\u2069]/g, '');
+    App.globals = [{ key: bad, value: 'echo', enabled: true, modifiedBy: 'mcp', modifiedAt: 2, previousValue: old }];
+    collect([saved('r_bad', 'Bad', { url: base + '/{{' + bad + '}}' }, { modifiedBy: 'mcp', modifiedAt: 3, previousHost: prev })]);
+    Editor.load(App.collections[0].items[0].request, 'r_bad');
+    const hostile = asked('ar');
+    const want = [base, strip(prev), strip(bad), strip(old)];
+    check(want.every((v) => hostile.values.includes(v)), 'a hostile value is not in a <bdi> of its own: ' + JSON.stringify(hostile.values));
+    check(hostile.values.every((v) => !/[\u2066-\u2069]/.test(v)) && !one('#editor-prompt b') && !one('#mcp-banner b'), 'an isolate control or markup got through: ' + JSON.stringify(hostile.values));
+    check([...$('mcp-banner').querySelectorAll('bdi')].some((b) => b.textContent === strip(bad)), 'the notice does not isolate the variable name: ' + $('mcp-banner').textContent);
+    $('mcp-confirm-cancel').click();
+    const asWritten = asked('en');
+    check(asWritten.values.length === 0 && [prev, bad, old].every((v) => asWritten.text.includes(v)), 'in English the question changed: ' + JSON.stringify(asWritten.text));
+    $('mcp-confirm-cancel').click();
+    App.globals = [];
+    notes.push('hostile names and addresses are isolated, without their isolate controls');
+
+    // 3) a saved request with a token's description has no unsaved change in either language
+    App.setLang('en');
+    collect([saved('r_oauth', 'Token', { url: base + '/echo', auth: { type: 'oauth2', tokenInfo: 'Token received (HTTP 200)' } })]);
+    load(App.collections[0].items[0].request, 'r_oauth');
+    ReqUI.selectTab('Auth');
+    ['en', 'ar', 'en', 'ar'].forEach((lang) => { App.setLang(lang); check($('dirty-dot').hidden && $('oauth-status').textContent.includes('Token received (HTTP 200)'), lang + ': a loaded request with a token shows a change'); });
+
+    // 5) names other people choose, in a toast and in the summary of an import
+    for (const given of ['API (v2) - تجربة', '<b>x</b>']) {
+      const isolated = (root) => [...root.querySelectorAll('bdi')].some((b) => b.textContent === given) && !root.querySelector('b');
+      collect([saved('r_name', given, { url: base })]);
+      load(App.collections[0].items[0].request, 'r_name');
+      Editor.save();
+      check(isolated($('toast')), 'the toast does not isolate ' + given + ': ' + $('toast').innerHTML);
+      Collections.importFile({ name: 's.json', text: JSON.stringify({ info: { name: given }, variable: [{ key: 't', value: 'x' }], item: [{ name: 'One', request: { method: 'GET', url: base } }] }) });
+      const box = one('#modal-root .modal');
+      check(!!box && isolated(box.querySelector('.modal-head')) && isolated(box.querySelector('.modal-body')), 'the import summary does not isolate ' + given + ': ' + (box && box.innerHTML));
+      closeDialog();
+    }
+    notes.push('names are isolated in the toast and the import summary');
+
+    // counts as the import summary shows them: requests and folders in 0, 1, 2, 3, 11 and 100
+    App.envs = [{ id: 'e_n', name: 'E', vars: [] }]; App.activeEnv = 'e_n'; Envs.reload();
+    const request = (i) => ({ name: 'r' + i, request: { method: 'GET', url: base } });
+    const counts = {
+      0: 'لا توجد طلبات (بدون مجلدات)', 1: 'طلب واحد في مجلد واحد', 2: 'طلبان في مجلدين', 3: '3 طلبات في 3 مجلدات',
+      11: '11 طلبًا في 11 مجلدًا', 100: '100 طلب في 100 مجلد',
+    };
+    for (const [n, expected] of Object.entries(counts)) {
+      App.collections = [];
+      Collections.importFile({ name: 'n.json', text: JSON.stringify({ info: { name: 'N' }, item: Array.from({ length: Number(n) }, (_, i) => ({ name: 'f' + i, item: [request(i)] })) }) });
+      const line = one('#modal-root .modal-body div div');
+      check(!!line && bare(line.textContent) === expected, 'the count of ' + n + ': ' + (line && line.textContent));
+      closeDialog();
+    }
+    notes.push('counts of 0, 1, 2, 3, 11 and 100 read correctly');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    closeDialog();
+    Editor.clearPrompt();
+    App.setLang('en');
+    App.collections = kept.collections; App.envs = kept.envs; App.activeEnv = kept.activeEnv; App.globals = kept.globals; App.expanded = kept.expanded; App.history = kept.history;
+    Store.set('lastSaveTarget', kept.target);
+    Editor.load(normalizeRequest({}), null);
+    Envs.reload(); Collections.render(); HistoryUI.render(); Resp.showEmpty();
+    App.saveEnvs(); App.saveCollections(); App.saveHistory(); App.saveWorkspace();
+    await Data.flush();
+  }
+  return { problems, notes };
+}
+
+// The same request sent, exported and copied as cURL gives the same strings in both languages. In the main process, because
+// the text of an exported file only passes through the bridge.
+async function smokeSameInBoth(wc, port) {
+  const problems = [], notes = [];
+  const js = (code) => wc.executeJavaScript(code);
+  const got = {};
+  let written;
+  ipcMain.removeHandler('save-file');
+  ipcMain.handle('save-file', (e, opts) => { trustedSender(e); written = opts.data; return { saved: false }; });
+  try {
+    for (const lang of ['en', 'ar']) {
+      written = null;
+      const made = await js(`(async () => {
+        App.setLang('${lang}'); Learn.leave(); Sidebar.selectTab('Collections');
+        const request = normalizeRequest({ method: 'POST', url: 'http://127.0.0.1:${port}/echo?q=1', headers: [{ key: 'X-A', value: 'a; b', enabled: true }],
+          body: { mode: 'raw', rawType: 'json', raw: '{"name":"تجربة"}' }, auth: { type: 'bearer', token: 't' } });
+        window.smokeKept = window.smokeKept || { collections: App.collections, history: App.history, copy: window.copyText };
+        App.collections = [{ id: 'c_same', name: 'Shop', items: [{ type: 'request', id: 'r_same', name: 'One', request }] }]; App.expanded.c_same = true;
+        Collections.render(); Editor.load(request, 'r_same');
+        let copied = null;
+        window.copyText = (text) => { copied = text; return Promise.resolve(true); };
+        document.getElementById('send-btn').click();
+        for (let i = 0; i < 400 && !(/^200/.test(document.getElementById('resp-status').textContent) && !document.getElementById('send-btn').classList.contains('danger')); i++) await new Promise((r) => setTimeout(r, 20));
+        const sent = document.getElementById('resp-body-view').textContent;
+        document.getElementById('copy-curl').click();
+        document.querySelector('.tree-row[data-id="c_same"] .tree-menu').click();
+        [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent === UIText.plain('${lang}', UIText.message('collections.export'))).click();
+        return { sent, copied };
+      })()`);
+      for (let i = 0; i < 100 && written === null; i++) await new Promise((r) => setTimeout(r, 20));
+      got[lang] = { sent: made.sent, curl: made.copied, exported: written };
+    }
+    for (const what of ['sent', 'curl', 'exported']) {
+      if (!got.en[what] || got.en[what] !== got.ar[what]) problems.push('the request ' + what + ' differs between the languages: ' + JSON.stringify([got.en[what], got.ar[what]]).slice(0, 400));
+    }
+    if (!problems.length) notes.push('the request is sent, exported and copied as cURL the same in both languages');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    ipcMain.removeHandler('save-file');
+    ipcMain.handle('save-file', (e, payload) => { trustedSender(e); return host.call('saveFile', payload); });
+    await js(`(async () => { App.setLang('en'); if (window.smokeKept) { App.collections = smokeKept.collections; App.history = smokeKept.history; window.copyText = smokeKept.copy; delete window.smokeKept; }
+      delete App.expanded.c_same; Editor.load(normalizeRequest({}), null); Collections.render(); HistoryUI.render(); Resp.showEmpty(); App.saveCollections(); App.saveHistory(); App.saveWorkspace(); await Data.flush(); })()`);
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer, last: every screen in Arabic with each Arabic text of ui/text.js inside ⟦ ⟧. What shows on screen
+// must carry the mark (else it was written outside that file), and may hold Latin words only as API terms or the exceptions
+// of test/latin.js for that text. Left out: what is marked English, values inside <bdi>, code, what is typed in boxes, the
+// lesson's words, and what a server, a schema or a person wrote.
+async function smokeLeftover(port, closed, latin) {
+  const problems = [], notes = [], found = new Map(), keys = new Set();
+  let screens = 0;
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id), one = (sel) => document.querySelector(sel), all = (sel) => [...document.querySelectorAll(sel)];
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const base = 'http://127.0.0.1:' + port;
+  const arabic = UIText.TEXT.ar;
+  const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, globals: App.globals, expanded: App.expanded, history: App.history, target: Store.get('lastSaveTarget', null) };
+
+  const DATA = [
+    '#method-select', '.tree-method', '.tree-name', '.tree-count', '.hist-url', '#app-version', '.brand', '#lang-select option',
+    '#resp-status[dir="ltr"]', '#resp-time', '#resp-size', '#resp-content td[dir="ltr"]', '#env-select option:not([data-t])', '.var-item:not(.err)', '.mcp-tag', '.hist-meta .muted',
+    '.gql-sig', '.gql-crumb:not([data-t])', '.gql-crumb-cur', '.gql-desc', '#gql-suggest',
+  ].join(', ');
+  const SKIP = '[lang="en"], bdi, pre, textarea, #learn-card, #sb-learn .learn, ' + DATA;
+  const terms = [...UIText.API_TERMS, 'Jawab', 'English'].sort((a, b) => b.length - a.length)
+    .map((t) => new RegExp('(?<![A-Za-z])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g'));
+  const keysOf = (value, out) => {
+    if (UIText.isMessage(value)) { out.push(value.key); keysOf(Object.values(value.values || {}), out); } else if (Array.isArray(value)) value.forEach((v) => keysOf(v, out)); else if (value && value.items) keysOf(value.items, out);
+    return out;
+  };
+  /** One piece of text the person can see or hear. used: the keys of the message it came from. */
+  const judge = (where, what, text, used, marked) => {
+    used.forEach((k) => keys.add(k));
+    let rest = text.replace(/[⟦⟧]/g, '');
+    for (let was = ''; was !== rest;) { was = rest; rest = rest.replace(/\u2068[^\u2066-\u2069]*\u2069/g, ' '); } // the values of an attribute
+    if (/\p{L}/u.test(rest) && !marked) found.set('not from ui/text.js: ' + what + ' "' + text + '"', where);
+    used.forEach((k) => (latin[k] || []).forEach((allowed) => { rest = rest.split(allowed).join(' '); }));
+    rest = rest.replace(/\{\{[^{}]*\}\}/g, ' ');
+    terms.forEach((term) => { rest = rest.replace(term, ' '); });
+    if (/[A-Za-z]{2,}/.test(rest)) found.set('English: ' + what + ' "' + text + '"', where);
+  };
+  const look = (where) => {
+    screens++;
+    const shows = (el) => { const at = el.tagName === 'OPTION' ? el.parentElement : el; return at.getClientRects().length > 0 && getComputedStyle(at).visibility !== 'hidden'; };
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const el = node.parentElement;
+      if (!node.data.trim() || el.closest(SKIP) || el.closest('script') || !shows(el)) continue;
+      let from = el;
+      while (from && !(from.i18n && from.i18n.text)) from = from.parentElement;
+      judge(where, 'text of ' + (el.id || el.className || el.tagName), node.data, from ? keysOf(from.i18n.text.msg, []) : [], /[⟦⟧]/.test(node.data) || (!!from && from.textContent.includes('⟦')));
+    }
+    // visibility does not matter for these: a row's own buttons are hidden until the pointer is on the row
+    all('[title], [placeholder], [aria-label], [alt]').filter((el) => !el.closest('#learn-card, #sb-learn .learn') && el.getClientRects().length > 0).forEach((el) => {
+      ['title', 'placeholder', 'aria-label', 'alt'].forEach((name) => {
+        const value = el.getAttribute(name);
+        // the title of the GraphQL badge is the server's own error messages
+        if (!value || (el.matches(DATA) || el.id === 'resp-gql-errors') && !(el.i18n && el.i18n.props[name])) return;
+        const bound = el.i18n && el.i18n.props[name];
+        judge(where, name + ' of ' + (el.id || el.className || el.tagName), value, bound ? keysOf(bound.msg, []) : [], value.includes('⟦'));
+      });
+    });
+  };
+  const load = (model, id) => { Learn.leave(); Editor.clearPrompt(); Editor.load(normalizeRequest(model), id || null); };
+  const saved = (id, name, request, more) => Object.assign({ type: 'request', id, name, request: normalizeRequest(request) }, more);
+  const closeDialog = () => all('.modal-head .icon-btn').forEach((b) => b.click());
+  const closeMenu = () => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  const response = (more) => Object.assign({ ok: true, status: 200, statusText: 'OK', timeMs: 5, sizeBytes: 20, contentType: 'application/json', isBinary: false, body: '{"a":1}', headers: [['Set-Cookie', 'a=1; Max-Age=60'], ['Set-Cookie', 'b=2; Secure']], redirected: true, finalUrl: base + '/b' }, more);
+  const respTab = (n) => $('resp-tabs').children[n].click();
+  try {
+    UIText.TEXT.ar = Object.fromEntries(Object.entries(arabic).map(([k, v]) => [k, typeof v === 'string' ? '⟦' + v + '⟧' : Object.fromEntries(Object.entries(v).map(([f, t]) => [f, '⟦' + t + '⟧']))]));
+    App.globals = []; App.envs = []; App.activeEnv = ''; App.collections = []; App.history = []; App.expanded = {};
+    Learn.leave(); Sidebar.selectTab('Collections'); Sidebar.setWidth(280); App.setLang('ar'); Envs.reload(); Collections.render(); HistoryUI.render();
+
+    // request tabs, body modes, auth types, settings
+    load({ extract: [{ variable: 'v', source: 'status', scope: 'globals', enabled: true }] }); Resp.showEmpty();
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => { ReqUI.selectTab(tab); look('the ' + tab + ' tab'); });
+    ['raw', 'formdata', 'urlencoded', 'graphql'].forEach((mode) => { load({ method: 'GET', body: { mode } }); ReqUI.selectTab('Body'); look('body ' + mode); });
+    ['bearer', 'basic', 'apikey', 'oauth2'].forEach((kind) => { load({ auth: { type: kind } }); ReqUI.selectTab('Auth'); look('auth ' + kind); });
+    $('oauth-get').click();
+    await until(() => !$('oauth-get').disabled, 'a token without a URL'); look('a token without a URL');
+    load({ method: 'GET', auth: { type: 'bearer', token: 't' }, body: { mode: 'raw', rawType: 'json', raw: '{' } }); ReqUI.selectTab('Headers'); look('the headers sent with every request');
+    ReqUI.selectTab('Body'); all('#body-tab .body-bar .btn')[0].click(); look('a body that is not JSON');
+    load({ body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', path: '', value: '', enabled: true }] } }); ReqUI.selectTab('Body'); look('a file row');
+    load({ extract: [{ variable: 'v', source: 'header', enabled: true }, { variable: 'w', source: 'cookie', enabled: true }] }); ReqUI.selectTab('Vars'); look('extraction from a header and a cookie');
+    for (const [clientId, tokenUrl] of [['', base + '/echo'], ['id', base + '/echo'], ['id', 'http://127.0.0.1:' + closed + '/t']]) {
+      load({ auth: { type: 'oauth2', tokenUrl, clientId } }); ReqUI.selectTab('Auth');
+      $('oauth-get').click(); look('a token being asked for');
+      await until(() => !$('oauth-get').disabled, 'a token refused'); look('a token refused');
+    }
+    load({ method: 'POST', url: 'http://127.0.0.1:' + closed + '/graphql', body: { mode: 'graphql' } }); ReqUI.selectTab('Body');
+    $('gql-fetch').click(); await until(() => !$('gql-fetch').disabled, 'a schema refused'); look('a schema that cannot be fetched');
+    ReqUI.selectTab('Settings');
+    ['-5', '99999999999'].forEach((value) => { $('timeout-ms').value = value; $('timeout-ms').dispatchEvent(new Event('input', { bubbles: true })); look('timeout ' + value); });
+
+    // the response pane
+    Resp.showLoading(); look('waiting');
+    ['ECONNREFUSED', 'CANCELLED', 'TIMEOUT', 'ENOTFOUND', 'CERT_HAS_EXPIRED', 'EOTHER'].forEach((code) => { Resp.showError({ ok: false, code, error: 'some words', timeMs: 1 }); look('error ' + code); });
+    Resp.showError({ ok: false, timeMs: 1 }); look('an error with no words');
+    Resp.setWarnings(['a', 'b']);
+    Resp.showResult(response({ body: '{"errors":[{"message":"m"}]}' })); look('a JSON response');
+    Resp.setExtractions([{ ok: true, variable: 'v', scope: 'globals', value: '1' }, { ok: false, variable: '', scope: 'environment', value: '', error: 'nothing there' }]); look('variables set');
+    all('#resp-content .seg')[1].click(); look('raw view');
+    all('#resp-content .body-bar > .btn')[0].click(); await until(() => $('toast').textContent !== '', 'the toast after copying the body'); look('the body copied');
+    respTab(1); look('response headers');
+    respTab(2); look('cookies');
+    respTab(0);
+    Resp.setWarnings([]);
+    Resp.showResult(response({ contentType: 'text/html', body: '<p>x</p>', headers: [], redirected: false })); all('#resp-content .seg')[2].click(); look('an HTML preview');
+    respTab(1); look('no headers'); respTab(2); look('no cookies'); respTab(0); all('#resp-content .seg')[0].click();
+    Resp.showResult(response({ contentType: 'application/octet-stream', body: 'AAEC', isBinary: true })); look('a binary response');
+    Resp.showResult(response({ contentType: '', body: 'AAEC', isBinary: true })); look('a binary response of no type');
+    Resp.showResult(response({ contentType: 'image/png', body: 'AAEC', isBinary: true })); look('an image');
+    Resp.showResult(response({ body: '' })); look('an empty body');
+    Resp.showResult(response({ body: '{}', sizeBytes: 3 * 1048576 })); look('a large body');
+    Resp.showResult(response({ body: '['.repeat(5000) + ']'.repeat(5000) })); look('a deep body');
+    Resp.showEmpty();
+
+    // the sidebar: empty, then with a tree, a search, a history, the menus
+    look('no collections');
+    Sidebar.selectTab('History'); look('no history');
+    App.history = [
+      { id: 'h1', ts: Date.now(), status: 200, timeMs: 1, sizeBytes: 1, request: normalizeRequest({ url: base + '/a' }), source: 'mcp' },
+      { id: 'h2', ts: Date.now() - 86400000, status: null, timeMs: 1, sizeBytes: 0, error: 'some words', request: normalizeRequest({}) },
+    ];
+    HistoryUI.render(); look('the history');
+    $('clear-history').click(); look('clearing the history');
+    Sidebar.selectTab('Learn');
+    const lesson = $('learn-content');
+    check(!!lesson && lesson.hasAttribute('lang') && lesson.hasAttribute('dir'), 'the Learn pane does not carry its language and direction');
+    $('learn-step-send').click();
+    await until(() => !!$('replace-btn') || !$('learn-card').hidden, 'the lesson or its question'); // the practice server is started first
+    if ($('replace-btn')) { check($('editor-prompt').hasAttribute('lang') && $('editor-prompt').hasAttribute('dir'), 'the lesson\'s question does not carry its language and direction'); $('replace-btn').click(); }
+    await until(() => !$('learn-card').hidden, 'the lesson card');
+    check($('learn-card').hasAttribute('lang') && $('learn-card').hasAttribute('dir'), 'the lesson card does not carry its language and direction');
+    look('the lesson');
+    Learn.leave(); Sidebar.selectTab('Collections');
+    App.collections = [{ id: 'c_look', name: 'متجر', items: [{ type: 'folder', id: 'f_look', name: 'كتب', items: [] }, saved('r_look', 'قائمة', { url: base + '/a' })] }];
+    App.expanded = { c_look: true }; Collections.render(); look('a tree');
+    ['c_look', 'f_look', 'r_look'].forEach((id) => { one('.tree-row[data-id="' + id + '"] .tree-menu').click(); one('.ctx-menu .danger').click(); look('the menu of ' + id); closeMenu(); });
+    one('.tree-row[data-id="f_look"] .tree-menu').click(); one('.ctx-menu .ctx-item').click(); look('a new folder');
+    one('.tree-rename').blur();
+    one('.tree-row[data-id="f_look"] .tree-menu').click(); one('.ctx-menu .danger').click(); one('.ctx-menu .danger').click(); look('a folder deleted');
+    $('sb-search').value = 'nothing-like-it'; $('sb-search').dispatchEvent(new Event('input', { bubbles: true })); look('a search with no result');
+    $('sb-search').value = ''; $('sb-search').dispatchEvent(new Event('input', { bubbles: true }));
+
+    // the notice and the questions about a change an AI tool made, unsaved changes
+    App.globals = [{ key: 'tok', value: 'x', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: '' }, { key: 'host', value: 'x', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: 'y' }];
+    const asked = saved('r_mcp', 'تعديل', { method: 'POST', url: base + '/{{tok}}/{{host}}', body: { mode: 'graphql' }, auth: { type: 'oauth2', tokenUrl: base + '/token' } }, { modifiedBy: 'mcp', modifiedAt: 2, previousHost: 'http://old.test:80' });
+    App.collections[0].items.push(asked); Collections.render(); load(asked.request, 'r_mcp');
+    App.mcpFromHistory = 'h1'; App.touch();
+    $('send-btn').click(); look('the question before a send');
+    ReqUI.selectTab('Body'); $('gql-fetch').click(); look('the question before a schema');
+    ReqUI.selectTab('Auth'); $('oauth-get').click(); look('the question before a token');
+    Editor.clearPrompt(); App.touch();
+    asked.modifiedBy = undefined; App.globals.forEach((g) => { g.modifiedBy = undefined; }); App.touch(); look('the notice about a request from the history');
+    App.globals[0].modifiedBy = 'mcp'; App.globals[1].modifiedBy = 'mcp'; asked.modifiedBy = 'mcp';
+    App.mcpFromHistory = null; asked.modifiedBy = undefined; App.globals[0].modifiedBy = undefined; App.touch(); look('the notice about one variable');
+    App.globals[1].modifiedBy = undefined; asked.modifiedBy = 'mcp'; App.touch(); look('the notice about the request');
+    App.req.url += '?x=1'; ReqUI.refreshAll(); App.touch(); Editor.guarded(() => {}); look('the question about unsaved changes');
+    Editor.clearPrompt();
+    delete asked.modifiedBy; App.globals = [];
+
+    // the GraphQL schema and explorer
+    load({ method: 'POST', url: base + '/graphql', body: { mode: 'graphql' } }); ReqUI.selectTab('Body'); look('no schema yet');
+    $('gql-fetch').click(); await until(() => !!one('.gql-tlink'), 'the schema'); look('the explorer');
+    one('.gql-tlink').click(); look('a type');
+    $('gql-search').value = 'zzz'; $('gql-search').dispatchEvent(new Event('input', { bubbles: true })); one('.gql-crumb').click(); look('the explorer at its root');
+    $('gql-search').value = 'zzz'; $('gql-search').dispatchEvent(new Event('input', { bubbles: true })); look('no field found');
+    $('gql-vars').value = '{'; $('gql-vars').dispatchEvent(new Event('input', { bubbles: true })); look('variables that are not JSON');
+    $('send-btn').click(); look('a toast about the body');
+
+    // dialogs and toasts
+    load({ url: '' });
+    $('send-btn').click(); look('a toast about the address');
+    Editor.saveAs(); look('the save dialog');
+    $('save-name').value = ''; one('.modal-foot .btn.primary').click(); look('a save with no name');
+    $('save-newcol').value = ''; $('save-newcol-btn').click(); look('a collection with no name');
+    closeDialog();
+    App.collections = []; Store.set('lastSaveTarget', null); Editor.saveAs(); look('the save dialog with no collection');
+    one('.modal-foot .btn.primary').click(); look('the toast after saving');
+    $('import-curl').click(); look('the cURL dialog');
+    $('curl-input').value = 'nonsense'; one('.modal-foot .btn.primary').click(); look('a cURL that cannot be read');
+    closeDialog();
+    App.globals = [{ key: 'e', value: 'v', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: '' }];
+    Envs.openManager(); look('the globals');
+    one('.add-env').click(); look('a new environment');
+    App.envs[0].vars.push({ key: 'k', value: 'v', enabled: true, secret: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: 'w' }, { key: 'l', value: 'v', enabled: true, modifiedBy: 'mcp', modifiedAt: 1 });
+    all('.env-item')[1].click(); look('an environment with rows');
+    one('.env-toolbar .btn.danger').click(); look('deleting an environment');
+    closeDialog();
+    App.envs.push({ id: 'e_blank', name: '', vars: [] }); Envs.reload(); Envs.openManager(); look('an environment with no name'); closeDialog();
+    const many = Array.from({ length: 12 }, (_, i) => ({ key: 'n' + i, value: 'v', enabled: true }));
+    const imports = [
+      { name: 'x', values: [{ key: 'a', value: '' }], _postman_variable_scope: 'environment' },
+      { name: 'x', values: [{ key: 'a', value: '1' }, { key: 'b', value: '1' }], _postman_variable_scope: 'globals' },
+      { name: 'x', values: [{ key: 'a', value: '1' }], _postman_variable_scope: 'globals' },
+      { info: { name: 'x' }, variable: [{ key: 'a', value: '2' }], item: [{ name: 'p', request: { method: 'PURGE', url: base } }] },
+      { info: { name: 'x' }, item: [] },
+      { info: { name: 'y' }, variable: [{ key: 'n0', value: '2' }], item: [] },
+      { requests: [], order: [] },
+      [],
+    ];
+    App.globals = [{ key: 'a', value: 'g', enabled: true }]; App.activeEnv = '';
+    imports.forEach((doc, i) => { Collections.importFile({ name: 'x.json', text: JSON.stringify(doc) }); look('import ' + i); closeDialog(); });
+    Collections.importFile({ name: 'x.json', text: '{' }); look('a file that is not JSON');
+    App.activeEnv = ''; App.globals = many; Collections.importFile({ name: 'x.json', text: JSON.stringify({ name: 'z', values: many, _postman_variable_scope: 'environment' }) }); look('many names overridden'); closeDialog();
+    Collections.importFile({ name: 'x.json', text: JSON.stringify({ info: { name: 'w' }, variable: [{ key: 'q', value: '2' }], item: [] }) }); look('variables beside an active environment'); closeDialog();
+    Collections.importFile({ name: 'x.json', text: JSON.stringify(exportDoc(App.collections[0] || { type: 'collection', id: 'c', name: 'x', items: [] })) }); look('an import of an export');
+    $('import-curl').click(); $('curl-input').value = 'curl ' + base + ' --cert client.pem --proxy http://p.test:1'; one('.modal-foot .btn.primary').click(); look('a cURL with notes'); closeDialog();
+    load({ url: base }); window.smokeCopy = window.copyText;
+    for (const ok of [true, false]) {
+      window.copyText = () => Promise.resolve(ok);
+      $('copy-curl').click();
+      await until(() => $('toast').textContent.includes(ok ? 'cURL' : arabic['common.copyFailed']), 'the toast after copying');
+      look('copied: ' + ok);
+    }
+
+    // the update bar
+    await window.api.updateCheck();
+    await until(() => !$('update-bar').hidden, 'the update bar'); look('an update offered');
+    one('#update-bar .btn.primary').click(); look('an update being downloaded');
+    await until(() => !!one('#update-bar .btn.primary'), 'the update downloaded'); look('an update ready');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    UIText.TEXT.ar = arabic;
+    if (window.smokeCopy) { window.copyText = window.smokeCopy; delete window.smokeCopy; }
+    closeDialog(); closeMenu(); Editor.clearPrompt(); Learn.leave();
+    App.setLang('en');
+    App.mcpFromHistory = null;
+    App.collections = kept.collections; App.envs = kept.envs; App.activeEnv = kept.activeEnv; App.globals = kept.globals; App.expanded = kept.expanded; App.history = kept.history;
+    Store.set('lastSaveTarget', kept.target);
+    Sidebar.selectTab('Collections');
+    Editor.load(normalizeRequest({}), null);
+    Envs.reload(); Collections.render(); HistoryUI.render(); Resp.showEmpty(); Resp.setWarnings([]);
+    App.saveEnvs(); App.saveCollections(); App.saveHistory(); App.saveWorkspace();
+    await Data.flush();
+  }
+  found.forEach((where, what) => problems.push(where + ': ' + what));
+  notes.push(screens + ' screens in Arabic hold no text from outside ui/text.js and no English but API terms (' + keys.size + ' of ' + Object.keys(arabic).length + ' texts seen)');
   return { problems, notes };
 }
 

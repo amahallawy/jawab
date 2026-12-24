@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey, pickLang } = require('../ui/text.js');
+const LATIN = require('./latin.js');
 
 /** Adds entries under test keys and takes them out again when the test ends. */
 function add(t, lang, entries) {
@@ -232,35 +233,6 @@ test('counted Arabic texts have every form', () => {
     if (typeof entry === 'object') assert.deepEqual(Object.keys(entry).filter((f) => f !== 'zero'), need, key);
   }
 });
-
-/** Latin words that are not API terms, each allowed in these texts only. */
-const LATIN = {
-  'auth.keyExample': ['X-API-Key'],
-  'auth.noneNote': ['Authorization'], // the header
-  'curl.example': [TEXT.en['curl.example']],
-  'curl.paste': ['bash', 'Windows cmd', 'PowerShell'],
-  'editor.linkedTitle': ['Ctrl+S'],
-  'extract.help': ['$.a.b', '$.items[0]', '$.items[-1]', "$['key with spaces']", '$.items.length'],
-  'extract.jsonPlaceholder': ['$.data.token', '$.items[0].id'],
-  'graphql.noSchemaYet': ['introspection'],
-  'graphql.queryExample': [TEXT.en['graphql.queryExample']],
-  'graphql.variablesExample': [TEXT.en['graphql.variablesExample']],
-  'headers.sentTitle': ['Host', 'Connection', 'Range'], // header names
-  'history.mcpTitle': ['Claude', 'Cursor'],
-  'import.notRecognised': ['Jawab'],
-  'import.postmanV1': ['Collection v2.1'], // the name of the choice in Postman
-  'oauth.tokenUrlExample': [TEXT.en['oauth.tokenUrlExample']],
-  'request.saveAsTitle': ['Ctrl+Shift+S'],
-  'request.saveTitle': ['Ctrl+S'],
-  'request.urlPlaceholder': ['https://api.example.com/path?query=1'],
-  'response.start': ['Ctrl+Enter'],
-  'topbar.language': ['Language'], // said in both languages, so that someone in the wrong one finds it
-  'topbar.feedbackTitle': ['Jawab', 'GitHub'],
-  'topbar.toggleSidebar': ['Ctrl+B'],
-  'topbar.versionTitle': ['Jawab'],
-  'update.ready': ['Jawab'],
-  'update.upToDate': ['Jawab'],
-};
 
 test('Latin words in Arabic are API terms', () => {
   assert.ok(Object.keys(TEXT.ar).length > 1 && API_TERMS.length > 1);

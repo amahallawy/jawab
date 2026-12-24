@@ -33,6 +33,7 @@
       "mcp/**",
       "assets/icons/**",
       "test/fixtures/introspection.json",
+      "test/latin.js",
       "package.json",
       "LICENSE"
     ],
