@@ -7,13 +7,32 @@ Jawab (جواب, Arabic for "answer") sends HTTP and GraphQL requests from insid
 Click the **Jawab icon in the activity bar** to see your collections, and click a request to open it. Or run
 **Jawab: Open** from the Command Palette (`Ctrl+Shift+P`). Jawab opens in an editor tab and follows your VS Code theme.
 
+## New to APIs?
+
+Run **Jawab: Open**, open the **Learn** tab in Jawab's sidebar and choose **Start lesson**. "Your first API" has five
+steps: send a request, filter with a parameter, read an error, send data and use a token. You work in the real request
+editor.
+
+The lesson is in English or Arabic; the rest of Jawab is in English. It needs no internet, because its requests go to a
+practice server that Jawab runs on your own computer.
+
+## What it does
+
 - Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining
 - Response extraction into variables, history, cookies
 - cURL and Postman import, cURL export, GraphQL with schema fetch
 
-Your data is stored in `%APPDATA%\api-tester\data`, the same folder the Jawab desktop app uses, so both show the
-same collections, environments and history. Nothing is sent anywhere except the requests you send.
+Your data is stored in one folder on your computer:
+
+| System | Data folder |
+|--------|-------------|
+| Windows | `%APPDATA%\api-tester\data` |
+| macOS | `~/Library/Application Support/api-tester/data` |
+| Linux | `~/.config/api-tester/data` |
+
+On Windows the Jawab desktop app uses the same folder, so both show the same collections, environments and history.
+Nothing is sent anywhere except the requests you send.
 
 ## MCP server for chat agents (off by default)
 

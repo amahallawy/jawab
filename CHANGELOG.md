@@ -6,12 +6,49 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-24
+
+### Added
+
+- **A Learn tab with a first lesson, for people new to APIs.** "Your first
+  API" has five steps in the real request editor: send a request, filter with
+  a parameter, read an error, send data and use a token. The lesson is in
+  English or Arabic; the rest of Jawab's interface stays in English. The Arabic
+  text gives the English word beside the terms request, parameter and token. It
+  works with no internet, because its requests go to a practice server
+  on your own computer. Only this computer can reach that server. It starts only
+  when the lesson, or a request to `http://127.0.0.1:47615` sent from Jawab,
+  needs it. Jawab asks before the lesson replaces a request you have not saved.
+  (#115, #116)
+
+### Fixed
+
+- **Jawab is usable in a narrow VS Code tab.** With VS Code's side bar and Chat
+  panel both open, the method and address boxes shrank to almost nothing, and
+  some tabs and buttons ran off the edge. The address now keeps a line of its
+  own, and the rest wraps. The sidebar gives way while the tab is narrow, then
+  goes back to the width you chose. During a lesson, the boxes you type in, such
+  as the token, stay in view too. (#116)
+- **Enter in the address box sends the request.** Before, only Send and
+  Ctrl+Enter did. (#116)
+- **At its narrowest, the sidebar no longer cuts off the Import button.** The
+  buttons above your collections now wrap to a second line. (#116)
+- **Warnings and questions are readable in light VS Code themes.** The question
+  Jawab asks before replacing a request, and the lesson's hints, are now in a
+  darker colour there. (#116)
+
 ### Changed
 
 - **Updates are tested on a `dev` branch before they reach `main`.** Pull
   requests now go to `dev`, where the same tests, lint and dependency audit
   run, and only `dev` can be merged into `main`. Nothing changes in the app or
   the extension. (#117, #119)
+
+### Security
+
+- Updated the `hono` library, which comes with the MCP server, to clear a
+  low-severity security notice. The notice is about AWS Lambda, which Jawab
+  does not use. (#130)
 
 ## [0.7.2] — 2026-12-17
 

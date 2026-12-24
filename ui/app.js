@@ -20,7 +20,10 @@
     var spec = buildSpec(resolved);
     if (Editor.mcpGate(spec.url, 'url', 'Send', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
     var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
+    var fromMcp = Editor.isMcpSourced(); // of the request sent, not of the one in the editor when the answer comes
     var id = crypto.randomUUID();
+    var lesson = Learn.current(), lessonLoad = Learn.loadNumber(); // the step this send belongs to, whatever is open when the answer comes
+    var screen = Resp.resets(); // the pane this answer is for
     inflight = id;
     setSending(true);
     Resp.setWarnings(unresolved);
@@ -30,20 +33,24 @@
     }).then(function (res) {
       if (inflight === id) inflight = null;
       setSending(false);
-      if (res.code !== 'CANCELLED' && res.code !== 'INVALID') HistoryUI.add(snapshot, res);
-      if (res.ok) { Resp.showResult(res); applyChaining(res, snapshot); } else Resp.showError(res);
+      if (res.code !== 'CANCELLED' && res.code !== 'INVALID') {
+        HistoryUI.add(snapshot, res);
+        if (lesson) Learn.onResult(lesson, spec, res, lessonLoad);
+      }
+      var here = Resp.resets() === screen; // false once a lesson step has emptied the pane
+      if (res.ok) { if (here) Resp.showResult(res); applyChaining(res, snapshot, here, fromMcp); } else if (here) Resp.showError(res);
     });
   }
 
   /** Vars tab: copy values from this response into the active environment / globals, then show what happened. */
-  function applyChaining(res, snapshot) {
+  function applyChaining(res, snapshot, show, fromMcp) {
     var results = applyExtractions(res, snapshot.extract);
     if (!results.length) return;
     var env = App.env();
     results = writeExtractions(results, env ? env.vars : null, App.globals);
-    if (Editor.isMcpSourced()) markWritten(results, env); // a request an MCP client planted must not move variables unnoticed
+    if (fromMcp) markWritten(results, env); // a request an MCP client planted must not move variables unnoticed
     if (results.some(function (r) { return r.ok; })) { App.saveEnvs(); ReqUI.refreshUrlTooltip(); App.touch(); }
-    Resp.setExtractions(results);
+    if (show) Resp.setExtractions(results);
   }
 
   /** Rows an MCP-sourced request just wrote get the same "changed by MCP" mark the MCP server sets (no previous value kept). */
@@ -68,6 +75,8 @@
             var model = normalizeRequest(parsed);
             model.params = parseQuery(model.url);
             App.req = model;
+            Learn.leave();
+            Editor.clearPrompt(); // a pending Replace must not overwrite what was just imported
             Editor.clearHistoryMark(); // pasted by the user: no longer the MCP-sent request
             ReqUI.refreshAll();
             App.touch();
@@ -127,6 +136,12 @@
     document.getElementById('copy-curl').addEventListener('click', onCopyCurl);
     document.getElementById('feedback').addEventListener('click', function () {
       window.api.openFeedback().then(function (r) { if (!r || !r.opened) toast('Could not open the browser'); }, function () { toast('Could not open the browser'); });
+    });
+    // Enter in the address sends, as in a browser. It never cancels: Send is Cancel while a request is out.
+    document.getElementById('url-input').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat && !inflight) onSend();
     });
     document.addEventListener('keydown', function (e) {
       var mod = e.ctrlKey || e.metaKey, modalOpen = !!document.querySelector('.overlay');

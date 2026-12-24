@@ -19,6 +19,7 @@
   --mono: var(--vscode-editor-font-family, Consolas, monospace);
   --sans: var(--vscode-font-family);
 }
+body { padding: 0; } /* VS Code gives a panel 20 px on each side, which a narrow tab cannot spare */
 
 .btn:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground); }
 .btn.primary, .btn.seg.on { color: var(--vscode-button-foreground); }
@@ -30,6 +31,7 @@
 .warn { border-color: var(--vscode-inputValidation-warningBorder); background: var(--vscode-inputValidation-warningBackground); color: var(--vscode-foreground); }
 .error-box { border-color: var(--vscode-inputValidation-errorBorder); background: var(--vscode-inputValidation-errorBackground); }
 .error-title, .ctx-item.danger { color: var(--vscode-errorForeground); }
+.link-btn { color: var(--vscode-textLink-foreground); }
 
 /* Light themes: styles.css picks its syntax, method and badge colours for a dark background. These are the same hues, dark enough to read on a light one. */
 body.vscode-light .method.m-GET, body.vscode-light option.m-GET, body.vscode-light .tree-method.m-GET { color: #116329; }
@@ -46,4 +48,6 @@ body.vscode-light .tok-bool { color: #0000ff; }
 body.vscode-light .tok-null { color: #af00db; }
 body.vscode-light .gql-tlink, body.vscode-light .gql-type { color: #267f99; }
 body.vscode-light .var-item { color: #116329; }
+body.vscode-light #learn-card .success-text, body.vscode-high-contrast-light #learn-card .success-text { color: #116329; }
+body.vscode-light #learn-card .warn-text, body.vscode-light #editor-prompt, body.vscode-high-contrast-light #learn-card .warn-text, body.vscode-high-contrast-light #editor-prompt { color: #a04b00; }
 body.vscode-light .gql-badge { background: #fff8c5; color: #7d4e00; }

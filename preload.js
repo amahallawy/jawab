@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   updateCheck: () => ipcRenderer.invoke('update-check'),
   updateDownload: () => ipcRenderer.invoke('update-download'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
+  practiceStart: () => ipcRenderer.invoke('practice-start'),
   onUpdateState: (cb) => { ipcRenderer.on('update-state', (_e, state) => { if (state && typeof state === 'object') cb(state); }); },
   onStoreChanged: (cb) => { ipcRenderer.on('store-changed', (_e, name) => { if (typeof name === 'string') cb(name); }); },
 });

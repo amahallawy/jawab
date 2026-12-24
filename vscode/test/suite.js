@@ -49,7 +49,7 @@ async function run() {
     const api = await ext.activate();
     const report = new Promise((resolve, reject) => {
       api.__test.onProbe(resolve);
-      setTimeout(() => reject(new Error('no report from the panel within 60 s')), 60000);
+      setTimeout(() => reject(new Error('no report from the panel within 100 s')), 100000); // longer than the probe's own waits; the runner stops at 150 s
     });
     // The MCP server: the definition handed to VS Code, then the server it describes, started and spoken to for real.
     const spec = api.__test.mcpSpec();

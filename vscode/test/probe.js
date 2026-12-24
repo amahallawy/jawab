@@ -1,7 +1,8 @@
-/* global window, document, App, Data, setTimeout */
+/* global window, document, App, Data, Event, setTimeout */
 /*
  * Test only (never packaged): loaded into the webview by scripts/vscode-test.js. Drives the real interface once,
- * (a saved request opened from the Collections view, then sent) through the real bridge, and reports what happened to the test in the extension host.
+ * (a saved request opened from the Collections view, then sent) and then step 1 of the lesson, through the real bridge, and reports what happened to the test
+ * in the extension host.
  */
 (function () {
   'use strict';
@@ -49,6 +50,36 @@
       await waitFor(function () { return /\d{3}/.test(text('resp-status') || ''); }, 15000);
       out.status = text('resp-status');
       out.history = App.history.length;
+      // The lesson. The saved request gets an unsaved edit first, so the Replace prompt is met before step 1 takes the editor.
+      var byId = function (id) { return document.getElementById(id); };
+      var url = byId('url-input');
+      url.value += '&draft=1';
+      url.dispatchEvent(new Event('input', { bubbles: true }));
+      byId('sb-tab-learn').click();
+      byId('learn-step-send').click();
+      if (!(await waitFor(function () { return byId('replace-btn'); }, 15000))) throw new Error('the lesson did not ask before replacing the edited request');
+      out.contrast['#editor-prompt span'] = contrastOf('#editor-prompt span');
+      out.contrast['#replace-cancel'] = contrastOf('#replace-cancel');
+      out.learn = { kept: false, card: false, ticked: false, history: null };
+      byId('replace-cancel').click(); // Cancel first: the address stays
+      out.learn.kept = !byId('replace-btn') && /&draft=1$/.test(url.value);
+      byId('learn-step-send').click();
+      if (!(await waitFor(function () { return byId('replace-btn'); }, 10000))) throw new Error('the lesson did not ask again after Cancel');
+      byId('replace-btn').click();
+      out.learn.card = await waitFor(function () { return byId('learn-card').offsetParent !== null && /\/books$/.test(url.value); }, 10000);
+      out.contrast['#learn-card-text'] = contrastOf('#learn-card-text'); // before Send: the finished step no longer shows the task
+      out.contrast['.learn-step'] = contrastOf('.learn-step');
+      var type = function (value) { url.value = value; url.dispatchEvent(new Event('input', { bubbles: true })); };
+      var right = url.value;
+      type(right + '/nothing'); // a wrong request on the practice server, to see the hint
+      byId('send-btn').click();
+      await waitFor(function () { return byId('learn-card-result').textContent && byId('send-btn').textContent === 'Send'; }, 15000);
+      out.contrast['#learn-card-result.warn-text'] = contrastOf('#learn-card-result.warn-text');
+      type(right);
+      byId('send-btn').click();
+      out.learn.ticked = await waitFor(function () { return byId('learn-step-send').classList.contains('done'); }, 15000);
+      out.contrast['#learn-card-result'] = contrastOf('#learn-card-result'); // the success colour
+      out.learn.history = App.history.length;
       await Data.flush();
       out.flushed = true;
     } catch (e) {
