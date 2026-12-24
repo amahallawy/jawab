@@ -4,7 +4,7 @@
   var sendBtn = document.getElementById('send-btn');
 
   function setSending(on) {
-    sendBtn.textContent = on ? 'Cancel' : 'Send';
+    setText(sendBtn, on ? T('common.cancel') : T('request.send'));
     sendBtn.classList.toggle('danger', on);
     sendBtn.classList.toggle('primary', !on);
   }
@@ -14,9 +14,9 @@
     var vars = App.vars();
     var unresolved = collectUnresolved(App.req, vars);
     var resolved = liftUrlCredentials(resolveModel(App.req, vars)); // user:password@ in the URL goes out as Basic auth
-    if (!resolved.url) { toast('Enter a URL first', 'error'); document.getElementById('url-input').focus(); return; }
+    if (!resolved.url) { toast(T('request.enterUrlFirst'), 'error'); document.getElementById('url-input').focus(); return; }
     var problem = bodyError(resolved); // e.g. GraphQL variables that are not valid JSON
-    if (problem) { ReqUI.selectTab('Body'); GqlUI.refreshError(); toast(problem, 'error'); return; }
+    if (problem) { ReqUI.selectTab('Body'); GqlUI.refreshError(); toast(T('request.bodyProblem', { detail: asDetail(problem) }), 'error'); return; }
     var spec = buildSpec(resolved);
     if (Editor.mcpGate(spec.url, 'url', 'mcp.sendAnyway', onSend)) return; // something MCP changed decides the target: ask first (the click re-runs this whole function, so what is sent is what was confirmed)
     var snapshot = JSON.parse(JSON.stringify(App.req)); // as stored in the draft (variables unresolved)
@@ -63,13 +63,13 @@
   }
 
   function onImportCurl() {
-    var ta = h('textarea', { id: 'curl-input', class: 'editor', rows: 12, spellcheck: false, placeholder: "curl -X POST 'https://api.example.com/items' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"name\":\"x\"}'" });
+    var ta = h('textarea', { id: 'curl-input', class: 'editor', rows: 12, spellcheck: false, placeholder: T('curl.example') });
     var err = h('div', { class: 'form-error', id: 'curl-error' });
     var dlg = openModal({
-      title: 'Import cURL', wide: true,
-      content: h('div', {}, h('div', { class: 'muted', text: 'Paste a cURL command (bash, Windows cmd or PowerShell). It replaces the current request.' }), ta, err),
-      actions: [{ label: 'Cancel' }, {
-        label: 'Import', primary: true, onClick: function () {
+      title: T('topbar.importCurl'), wide: true,
+      content: h('div', {}, h('div', { class: 'muted', text: T('curl.paste') }), ta, err),
+      actions: [{ label: T('common.cancel') }, {
+        label: T('common.import'), primary: true, onClick: function () {
           try {
             var parsed = parseCurl(ta.value);
             var model = normalizeRequest(parsed);
@@ -80,9 +80,10 @@
             Editor.clearHistoryMark(); // pasted by the user: no longer the MCP-sent request
             ReqUI.refreshAll();
             App.touch();
-            toast(parsed.warnings.length ? 'Imported with notes: ' + parsed.warnings.join(' | ') : 'cURL imported', parsed.warnings.length ? 'error' : '');
+            var notes = { items: parsed.warnings.map(asDetail), separator: 'curl.noteSeparator' };
+            toast(parsed.warnings.length ? T('curl.importedNotes', { notes: notes }) : T('curl.imported'), parsed.warnings.length ? 'error' : '');
           } catch (e) {
-            err.textContent = e.message;
+            setText(err, T('common.detail', { detail: asDetail(e.message) }));
             return false;
           }
         }
@@ -94,10 +95,10 @@
 
   function onCopyCurl() {
     var resolved = liftUrlCredentials(resolveModel(App.req, App.vars()));
-    if (!resolved.url) { toast('Enter a URL first', 'error'); return; }
+    if (!resolved.url) { toast(T('request.enterUrlFirst'), 'error'); return; }
     var problem = bodyError(resolved);
-    if (problem) { toast(problem, 'error'); return; }
-    copyText(toCurl(resolved)).then(function (ok) { toast(ok ? 'cURL command copied' : 'Copy failed', ok ? '' : 'error'); });
+    if (problem) { toast(T('request.bodyProblem', { detail: asDetail(problem) }), 'error'); return; }
+    copyText(toCurl(resolved)).then(function (ok) { toast(ok ? T('curl.copied') : T('common.copyFailed'), ok ? '' : 'error'); });
   }
 
   function initSplitter() {
@@ -135,7 +136,7 @@
     document.getElementById('import-curl').addEventListener('click', onImportCurl);
     document.getElementById('copy-curl').addEventListener('click', onCopyCurl);
     document.getElementById('feedback').addEventListener('click', function () {
-      window.api.openFeedback().then(function (r) { if (!r || !r.opened) toast('Could not open the browser'); }, function () { toast('Could not open the browser'); });
+      window.api.openFeedback().then(function (r) { if (!r || !r.opened) toast(T('app.browserFailed')); }, function () { toast(T('app.browserFailed')); });
     });
     // Enter in the address sends, as in a browser. It never cancels: Send is Cancel while a request is out.
     document.getElementById('url-input').addEventListener('keydown', function (e) {
@@ -153,9 +154,9 @@
     var reloads = Promise.resolve(); // one reload at a time, in arrival order
     window.api.onStoreChanged(function (name) { reloads = reloads.then(function () { return App.applyExternal(name, false); }); });
     // A host that has its own list of requests (the VS Code extension's Collections view) can ask to open one. The desktop app has none.
-    if (window.api.onOpenRequest) window.api.onOpenRequest(function (id) { if (!Collections.open(id)) toast('That request is no longer in your collections'); });
+    if (window.api.onOpenRequest) window.api.onOpenRequest(function (id) { if (!Collections.open(id)) toast(T('app.requestGone')); });
     App.ready = true;
   }
 
-  Data.load().then(start, function (e) { toast('Startup failed: ' + ((e && e.message) || e), 'error'); });
+  Data.load().then(start, function (e) { toast(T('app.startFailed', { why: asDetail((e && e.message) || e) }), 'error'); });
 })();

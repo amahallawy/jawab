@@ -11,19 +11,20 @@ var GqlUI = (function () {
   function schema() { var e = entry(); return e ? e.schema : null; }
 
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
-  function setStatus(text, err) { if (els.status) { els.status.textContent = text; els.status.className = 'gql-status ' + (err ? 'err' : 'muted'); } }
+  function setStatus(text, err) { if (els.status) { setText(els.status, text); els.status.className = 'gql-status ' + (err ? 'err' : 'muted'); } }
   function refreshStatus() {
     if (fetching) return;
     var e = entry();
-    if (!e) { setStatus('No schema for this URL'); return; }
+    if (!e) { setStatus(T('graphql.noSchema')); return; }
     var d = new Date(e.fetchedAt);
-    setStatus('Schema: ' + e.schema.typeCount + ' types, fetched ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
+    setStatus(T('graphql.status', { n: e.schema.typeCount, time: pad2(d.getHours()) + ':' + pad2(d.getMinutes()) }));
   }
 
   /** Live validation of the (resolved) variables JSON. (The note that GET and HEAD send no body is shown by the Body tab for every body mode.) */
   function refreshError() {
     if (!els.error || !els.error.isConnected) return;
-    els.error.textContent = bodyError(resolveModel(App.req, App.vars()));
+    var problem = bodyError(resolveModel(App.req, App.vars()));
+    setText(els.error, problem ? T('request.bodyProblem', { detail: asDetail(problem) }) : '');
     els.hint.textContent = '';
   }
 
@@ -54,7 +55,7 @@ var GqlUI = (function () {
     if (fetching) return;
     var resolved = liftUrlCredentials(resolveModel(App.req, App.vars()));
     var key = schemaKey(resolved.url);
-    if (!resolved.url || !key) { toast('Enter a URL first', 'error'); return; }
+    if (!resolved.url || !key) { toast(T('request.enterUrlFirst'), 'error'); return; }
     var m = JSON.parse(JSON.stringify(resolved));
     m.method = 'POST'; // introspection is always a POST, whatever the method select says
     m.body = {
@@ -65,18 +66,19 @@ var GqlUI = (function () {
     if (Editor.mcpGate(spec.url, 'url', 'mcp.schemaAnyway', fetchSchema)) return; // same confirm as Send: this sends the request's headers and auth too
     fetching = true;
     els.fetchBtn.disabled = true;
-    setStatus('Fetching schema…');
+    setStatus(T('graphql.fetching'));
     window.api.sendRequest(crypto.randomUUID(), spec).then(function (res) {
-      if (!res.ok) return { ok: false, error: res.error };
+      if (!res.ok) return { ok: false, error: asDetail(res.error) };
       var json = null;
       if (!res.isBinary) { try { json = JSON.parse(res.body); } catch (e) { json = null; } }
-      if (json === null) return { ok: false, error: 'HTTP ' + res.status + ' - the response is not JSON' };
+      if (json === null) return { ok: false, error: T('graphql.notJson', { status: res.status }) };
       var p = parseIntrospection(json);
-      return p.ok ? p : { ok: false, error: (res.status >= 400 ? 'HTTP ' + res.status + ' - ' : '') + p.error };
-    }, function (e) { return { ok: false, error: String((e && e.message) || e) }; }).then(function (r) {
+      if (p.ok) return p;
+      return { ok: false, error: res.status >= 400 ? T('graphql.httpError', { status: res.status, why: asDetail(p.error) }) : asDetail(p.error) };
+    }, function (e) { return { ok: false, error: asDetail((e && e.message) || e) }; }).then(function (r) {
       fetching = false;
       if (els.fetchBtn) els.fetchBtn.disabled = false;
-      if (!r.ok) { setStatus('Schema fetch failed: ' + r.error, true); return; }
+      if (!r.ok) { setStatus(T('graphql.fetchFailed', { why: r.error }), true); return; }
       App.schemas[key] = { fetchedAt: Date.now(), size: JSON.stringify(r.schema).length, schema: r.schema };
       App.saveWorkspace();
       ui.path = []; ui.search = '';
@@ -91,13 +93,13 @@ var GqlUI = (function () {
     var t = schemaType(s, named), i = str.indexOf(named);
     if (!t || t.kind === 'SCALAR' || i < 0) return h('span', { class: 'gql-type', text: str });
     return h('span', { class: 'gql-type' }, str.slice(0, i),
-      h('button', { class: 'gql-tlink', text: named, title: 'Open ' + named, onclick: function () { drill(named); } }), str.slice(i + named.length));
+      h('button', { class: 'gql-tlink', text: named, title: T('graphql.open', { name: named }), onclick: function () { drill(named); } }), str.slice(i + named.length));
   }
 
   function fieldRow(s, owner, f, isRoot) {
     var row = h('div', { class: 'gql-field' + (f.deprecated ? ' deprecated' : ''), attrs: { 'data-field': f.name } },
       h('button', {
-        class: 'gql-fname', text: f.name, title: isRoot ? 'Insert a skeleton for ' + f.name : 'Insert "' + f.name + '"',
+        class: 'gql-fname', text: f.name, title: isRoot ? T('graphql.insertSkeleton', { name: f.name }) : T('graphql.insert', { name: f.name }),
         onclick: function () { if (isRoot) insertSkeleton(owner, f.name); else insertText(f.name); }
       }),
       f.args && f.args.length ? h('span', { class: 'gql-args', text: '(' + f.args.map(function (a) { return a.name + ': ' + a.type; }).join(', ') + ')' }) : null,
@@ -109,7 +111,7 @@ var GqlUI = (function () {
   function renderCrumbs() {
     if (!els.crumbs) return;
     clear(els.crumbs);
-    els.crumbs.appendChild(h('button', { class: 'gql-crumb', text: 'Root', onclick: function () { ui.path = []; ui.search = ''; if (els.search) els.search.value = ''; renderCrumbs(); renderList(); } }));
+    els.crumbs.appendChild(h('button', { class: 'gql-crumb', text: T('graphql.root'), onclick: function () { ui.path = []; ui.search = ''; if (els.search) els.search.value = ''; renderCrumbs(); renderList(); } }));
     ui.path.forEach(function (name, i) {
       els.crumbs.appendChild(h('span', { class: 'muted', text: ' › ' }));
       if (i === ui.path.length - 1) els.crumbs.appendChild(h('span', { class: 'gql-crumb-cur', text: name }));
@@ -129,29 +131,31 @@ var GqlUI = (function () {
         var fs = r.type.fields.filter(function (f) { return match(f.name); });
         if (!fs.length) return;
         shown += fs.length;
-        els.list.appendChild(h('div', { class: 'gql-head', text: r.label + ' (' + fs.length + ')' }));
+        els.list.appendChild(h('div', { class: 'gql-head', text: T('graphql.rootHead', { type: asDetail(r.label), n: fs.length }) }));
         fs.forEach(function (f) { els.list.appendChild(fieldRow(s, r.name, f, true)); });
       });
-      if (!shown) els.list.appendChild(h('div', { class: 'empty-note', text: q ? 'No matching root fields.' : 'This schema has no root fields.' }));
+      if (!shown) els.list.appendChild(h('div', { class: 'empty-note', text: q ? T('graphql.noMatchingRoot') : T('graphql.noRoot') }));
       return;
     }
     var name = ui.path[ui.path.length - 1], t = schemaType(s, name);
-    if (!t) { els.list.appendChild(h('div', { class: 'empty-note', text: 'Type ' + name + ' is not in this schema.' })); return; }
-    els.list.appendChild(h('div', { class: 'gql-head', text: t.name + ' · ' + t.kind.toLowerCase().replace('_', ' ') }));
+    if (!t) { els.list.appendChild(h('div', { class: 'empty-note', text: T('graphql.typeMissing', { name: name }) })); return; }
+    var kind = t.kind.toLowerCase().replace('_', ' '); // the schema's own word
+    els.list.appendChild(h('div', { class: 'gql-head', text: T('graphql.kindHead', { name: t.name, kind: asDetail(kind) }) }));
     if (t.description) els.list.appendChild(h('div', { class: 'gql-desc muted', text: t.description }));
     t.fields.filter(function (f) { return match(f.name); }).forEach(function (f) { els.list.appendChild(fieldRow(s, t.name, f, false)); });
     t.inputFields.filter(function (f) { return match(f.name); }).forEach(function (f) {
       els.list.appendChild(h('div', { class: 'gql-field' },
-        h('button', { class: 'gql-fname', text: f.name, title: 'Insert "' + f.name + '"', onclick: function () { insertText(f.name); } }),
+        h('button', { class: 'gql-fname', text: f.name, title: T('graphql.insert', { name: f.name }), onclick: function () { insertText(f.name); } }),
         ': ', typeNode(s, f.type, f.named), f.description ? h('div', { class: 'gql-desc muted', text: f.description }) : null));
     });
     t.enumValues.filter(function (v) { return match(v.name); }).forEach(function (v) {
       els.list.appendChild(h('div', { class: 'gql-field' },
-        h('button', { class: 'gql-fname', text: v.name, title: 'Insert "' + v.name + '"', onclick: function () { insertText(v.name); } }),
+        h('button', { class: 'gql-fname', text: v.name, title: T('graphql.insert', { name: v.name }), onclick: function () { insertText(v.name); } }),
         v.description ? h('div', { class: 'gql-desc muted', text: v.description }) : null));
     });
     if (t.possibleTypes.length) {
-      els.list.appendChild(h('div', { class: 'gql-head', text: t.kind === 'UNION' ? 'Union members' : 'Implemented by' }));
+      var isUnion = t.kind === 'UNION';
+      els.list.appendChild(h('div', { class: 'gql-head', text: isUnion ? T('graphql.unionMembers') : T('graphql.implementedBy') }));
       t.possibleTypes.filter(match).forEach(function (n) { els.list.appendChild(h('div', { class: 'gql-field' }, typeNode(s, n, n))); });
     }
   }
@@ -161,11 +165,11 @@ var GqlUI = (function () {
     clear(els.explorer);
     els.search = els.crumbs = els.list = null;
     if (!schema()) {
-      els.explorer.appendChild(h('div', { class: 'empty-note', text: 'No schema for this URL yet. "Fetch schema" sends an introspection query with the current headers and auth.' }));
+      els.explorer.appendChild(h('div', { class: 'empty-note', text: T('graphql.noSchemaYet') }));
       return;
     }
     els.search = h('input', {
-      type: 'text', id: 'gql-search', class: 'gql-search', placeholder: 'Search fields', value: ui.search, spellcheck: false, autocomplete: 'off',
+      type: 'text', id: 'gql-search', class: 'gql-search', placeholder: T('graphql.searchFields'), value: ui.search, spellcheck: false, autocomplete: 'off',
       oninput: function (e) { ui.search = e.target.value; renderList(); }
     });
     els.crumbs = h('div', { id: 'gql-crumbs', class: 'gql-crumbs' });
@@ -226,27 +230,27 @@ var GqlUI = (function () {
     var g = App.req.body.graphql;
     els = {};
     els.status = h('span', { id: 'gql-status', class: 'gql-status muted' });
-    els.fetchBtn = h('button', { class: 'btn', id: 'gql-fetch', text: 'Fetch schema', onclick: fetchSchema });
+    els.fetchBtn = h('button', { class: 'btn', id: 'gql-fetch', text: T('graphql.fetch'), onclick: fetchSchema });
     els.toggle = h('button', {
-      class: 'btn' + (ui.explorer ? ' on-toggle' : ''), id: 'gql-toggle', text: 'Schema explorer',
+      class: 'btn' + (ui.explorer ? ' on-toggle' : ''), id: 'gql-toggle', text: T('graphql.explorer'),
       onclick: function () {
         ui.explorer = !ui.explorer; Store.set('gqlExplorer', ui.explorer);
         els.explorer.hidden = !ui.explorer; els.toggle.classList.toggle('on-toggle', ui.explorer);
       }
     });
     els.op = h('input', {
-      type: 'text', id: 'gql-opname', value: g.operationName, placeholder: 'Operation name (optional)', spellcheck: false, autocomplete: 'off',
+      type: 'text', id: 'gql-opname', value: g.operationName, placeholder: T('graphql.operationName'), spellcheck: false, autocomplete: 'off',
       oninput: function (e) { g.operationName = e.target.value; App.touch(); }
     });
     els.query = h('textarea', {
-      id: 'gql-query', class: 'editor gql-query', spellcheck: false, value: g.query, placeholder: 'query {\n  ...\n}',
+      id: 'gql-query', class: 'editor gql-query', spellcheck: false, value: g.query, placeholder: T('graphql.queryExample'),
       oninput: function (e) { g.query = e.target.value; App.touch(); suggest(false); },
       onblur: closeSuggest, onclick: closeSuggest
     });
     els.query.addEventListener('keydown', onQueryKey); // registered before enableTabIndent so Tab can accept a suggestion
     enableTabIndent(els.query);
     els.vars = h('textarea', {
-      id: 'gql-vars', class: 'editor gql-vars', spellcheck: false, value: g.variables, placeholder: '{ "id": 1 }',
+      id: 'gql-vars', class: 'editor gql-vars', spellcheck: false, value: g.variables, placeholder: T('graphql.variablesExample'),
       oninput: function (e) { g.variables = e.target.value; App.touch(); }
     });
     enableTabIndent(els.vars);
@@ -259,7 +263,7 @@ var GqlUI = (function () {
       h('div', { class: 'gql-left' },
         els.op,
         h('div', { class: 'gql-qwrap' }, els.query, els.pop),
-        h('div', { class: 'gql-label muted', text: 'Variables (JSON)' }),
+        h('div', { class: 'gql-label muted', text: T('graphql.variables') }),
         els.vars, els.error, els.hint),
       els.explorer));
     lastKey = currentKey();

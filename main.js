@@ -196,6 +196,7 @@ function runSmoke(win) {
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
+        if (req.url === '/never') return; // no answer: the request stays out until it is cancelled
         if (req.url.split('?')[0] === '/graphql') { // tiny fake GraphQL endpoint: introspection fixture, otherwise echo the posted body
           res.setHeader('content-type', 'application/json');
           let j;
@@ -260,6 +261,9 @@ function runSmoke(win) {
       const language = await wc.executeJavaScript(`(${smokeLanguage.toString()})()`);
       if (language.problems.length) language.problems.forEach((p) => errors.push('language: ' + p));
       else console.log('  Language checks: ' + language.notes.join('; '));
+      const panels = await wc.executeJavaScript(`(${smokePanelsLanguage.toString()})(${port})`);
+      if (panels.problems.length) panels.problems.forEach((p) => errors.push('panels language: ' + p));
+      else console.log('  Panel language checks: ' + panels.notes.join('; '));
       // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
       try {
         const dataDir = path.join(app.getPath('userData'), 'data');
@@ -1919,6 +1923,76 @@ async function smokeLanguage() {
     if (dialog) dialog.close();
     made.forEach((el) => el.remove());
     document.getElementById('toast').className = '';
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer: the request and response panels keep their English words across a change to Arabic and back,
+// with a response on screen, with a send running and with an error shown. TEXT.ar is left as found.
+async function smokePanelsLanguage(port) {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id);
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const added = [];
+  const arabic = (key, text) => { added.push([key, UIText.TEXT.ar[key]]); UIText.TEXT.ar[key] = text; };
+  const words = () => {
+    const out = [];
+    for (const root of ['reqline', 'req-pane', 'resp-pane', 'update-bar'].map($)) {
+      out.push(root.textContent);
+      for (const el of [root, ...root.querySelectorAll('*')]) {
+        for (const name of ['title', 'placeholder', 'alt', 'aria-label']) if (el.hasAttribute(name)) out.push(name + '=' + el.getAttribute(name));
+      }
+    }
+    return out;
+  };
+  const roundTrip = (what, arabicWords) => {
+    const before = words();
+    I18n.set('ar');
+    const there = words().join('\n');
+    check(arabicWords.every((w) => there.includes(w)), what + ': the Arabic words are not shown');
+    I18n.set('en');
+    const after = words();
+    const differs = before.findIndex((w, i) => w !== after[i]);
+    check(before.length === after.length && differs < 0, what + ': English came back different: "' + before[differs] + '" -> "' + after[differs] + '"');
+  };
+  const send = (url) => { $('url-input').value = url; $('url-input').dispatchEvent(new Event('input', { bubbles: true })); $('send-btn').click(); };
+  try {
+    arabic('request.send', 'إرسال');
+    arabic('common.cancel', 'إلغاء');
+    arabic('tab.body', 'المحتوى');
+    Learn.leave();
+    App.globals = [];
+    Editor.load(normalizeRequest({
+      method: 'POST', body: { mode: 'raw', rawType: 'json', raw: '{}' },
+      auth: { type: 'oauth2', tokenInfo: 'Token received (HTTP 200)' }
+    }), null);
+    const base = 'http://127.0.0.1:' + port;
+    send(base + '/echo?x=1');
+    await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'the response');
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => { ReqUI.selectTab(tab); roundTrip('the ' + tab + ' tab with a response', ['إرسال', 'المحتوى']); });
+    ReqUI.selectTab('Params');
+    send(base + '/never');
+    check($('send-btn').textContent === 'Cancel', 'a send running: the button says ' + $('send-btn').textContent);
+    roundTrip('a send running', ['إلغاء']);
+    I18n.set('ar');
+    check($('send-btn').textContent === 'إلغاء', 'a send running, in Arabic: the button says ' + $('send-btn').textContent);
+    $('send-btn').click(); // cancels
+    await until(() => $('send-btn').textContent === 'إرسال', 'the button back to Send, in Arabic');
+    I18n.set('en');
+    check($('send-btn').textContent === 'Send', 'the button after the cancel: ' + $('send-btn').textContent);
+    check($('resp-status').textContent === 'Cancelled' && !!document.querySelector('#resp-content .error-box'), 'no error box after a cancel: ' + $('resp-status').textContent);
+    roundTrip('an error shown', ['إرسال']);
+    send(base + '/echo');
+    await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'a send after the switches');
+    notes.push('request and response panels round trip, the Send button follows a running send');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    added.reverse().forEach(([key, text]) => { if (text === undefined) delete UIText.TEXT.ar[key]; else UIText.TEXT.ar[key] = text; });
+    if (window.I18n) I18n.set('en');
+    Editor.load(normalizeRequest({}), null);
+    await Data.flush(); // nothing left to be written after the next check empties the data folder
   }
   return { problems, notes };
 }

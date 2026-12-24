@@ -7,22 +7,35 @@ const path = require('node:path');
 const { TEXT } = require('../ui/text.js');
 
 /** The files whose words are all in ui/text.js. */
-const MOVED = ['collections', 'sidebar', 'history-panel', 'env-manager', 'state', 'editor'].map((n) => 'ui/' + n + '.js');
+const MOVED = fs.readdirSync(path.join(__dirname, '..', 'ui'))
+  .filter((f) => f.endsWith('.js') && f !== 'text.js' && f !== 'learn.js') // the texts themselves; the lesson keeps its own
+  .map((f) => 'ui/' + f);
 
 /** Keys the code puts together or keeps in a table, so no search finds them as written. */
 const COMPUTED_KEYS = [
   'data.workspace', 'data.environments', 'data.history', 'data.collections', // ui/state.js: T('data.' + name)
   'sidebar.collections', 'sidebar.history', 'sidebar.learn', // ui/sidebar.js: T('sidebar.' + tab)
   'history.today', 'history.yesterday', // ui/history-panel.js: DAY_KEYS
+  'error.cancelled', 'error.timeout', 'error.notFound', 'error.refused', 'error.certificate', 'error.other', // errorKey() in ui/text.js
 ];
 
+const OAUTH_WIRE = 'field and header names of the OAuth token request, as sent';
+const TOKEN_INFO = 'auth.tokenInfo is stored in the request, so it is written in English and shown as a detail';
+const UNIT = 'ms is a unit, the same in every language';
 const METHOD_NAMES = 'the short method names DEL and OPT are HTTP method names, the same in every language';
 /** Exact lines that may hold a quoted word, each with the reason. */
 const ALLOWED = [
   { file: 'ui/collections.js', line: "return h('span', { class: 'tree-method m-' + m, text: m === 'DELETE' ? 'DEL' : m === 'OPTIONS' ? 'OPT' : m });", why: METHOD_NAMES },
   { file: 'ui/history-panel.js', line: "h('span', { class: 'tree-method m-' + r.method, text: r.method === 'DELETE' ? 'DEL' : r.method === 'OPTIONS' ? 'OPT' : r.method }),", why: METHOD_NAMES },
   { file: 'ui/history-panel.js', line: "e.source === 'mcp' ? h('span', { class: 'mcp-tag', text: 'MCP', title: T('history.mcpTitle') }) : null,", why: 'MCP is a protocol name' },
-  { file: 'ui/history-panel.js', line: "h('span', { class: 'muted', text: e.timeMs + ' ms' })),", why: 'ms is a unit, the same in every language' },
+  { file: 'ui/history-panel.js', line: "h('span', { class: 'muted', text: e.timeMs + ' ms' })),", why: UNIT },
+  { file: 'ui/request-panel.js', line: "if (a.scope) fields.push({ key: 'scope', value: a.scope });", why: OAUTH_WIRE },
+  { file: 'ui/request-panel.js', line: "if (a.clientAuth === 'basic') headers.push(['Authorization', 'Basic ' + b64(a.clientId + ':' + a.clientSecret)]);", why: OAUTH_WIRE },
+  { file: 'ui/request-panel.js', line: "else { fields.push({ key: 'client_id', value: a.clientId }); fields.push({ key: 'client_secret', value: a.clientSecret }); }", why: OAUTH_WIRE },
+  { file: 'ui/request-panel.js', line: "if (json.expires_in) bits.push('expires in ' + json.expires_in + ' s');", why: TOKEN_INFO },
+  { file: 'ui/request-panel.js', line: "if (json.scope) bits.push('scope: ' + json.scope);", why: TOKEN_INFO },
+  { file: 'ui/response-panel.js', line: "els.time.textContent = Math.round(res.timeMs || 0) + ' ms'; els.size.textContent = ''; setText(els.note, '');", why: UNIT },
+  { file: 'ui/response-panel.js', line: "els.time.textContent = Math.round(res.timeMs) + ' ms';", why: UNIT },
 ];
 
 /** Stands for a quoted string that holds a word, in a line made ready by outline(). */
@@ -30,12 +43,16 @@ const WORD = '§';
 
 /** Where a word must not be written: each place where this interface puts text in front of a person. */
 const TEXT_IN_CODE = [
-  /\b(?:text|title|placeholder|label|alt|cancel|verb|question|aria-label)\s*:\s*[^,}]*§/, // h() and openModal() properties
+  /\b(?:text|title|placeholder|label|alt|cancel|verb|question|aria-label|message|error)\s*:\s*[^,}]*§/, // properties shown now or later
   /\.(?:textContent|innerText|placeholder|title)\s*=\s*[^;]*§/,
   /\bsetText\([^;]*§/,
   /\bsetProp\([^,]*,[^,]*,[^;]*§/, // the second argument is the attribute's name
   /\btoast\([^;]*§/,
-  /\b(?:failed|line|setStatus|field|textField)\(\s*§/, // first argument only: the others are states and property names
+  /\b(?:failed|line|field|textField)\(\s*§/, // first argument only: the others are states and property names
+  /\bsetStatus\([^,;]*§/, // anywhere in the first argument; the second is a class
+  /\bshow\([^,;]*,[^,;]*§/, // ui/updates.js: the words are the second argument
+  /(?<!function )\b(?:btn|rows)\([^,;]*§/, // local helpers whose first argument is the words
+  /\bcreateTextNode\([^;]*§/,
   /\bask\([^,;]*§/, // the question
   /\bask\([^,;]*,[^,;]*,[^,;]*§/, // the button; the argument between them is an id
   /\.push\([^;]*§/, // menu entries and lists of reasons
@@ -48,6 +65,7 @@ const TEXT_IN_CODE = [
 function outline(line) {
   return line
     .replace(/,\s*(['"])(?:error|subtle)\1\s*\)/g, ')')
+    .replace(/,\s*[\w.]+\s*\?\s*(['"])(?:error)?\1\s*:\s*(['"])(?:error)?\2\s*\)/g, ')') // a toast's kind, chosen: ok ? '' : 'error'
     .replace(/([{,]\s*)(['"])([\w-]+)\2(?=\s*:)/g, '$1$3')
     .replace(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g, (all, quote, body) => {
       const words = quote === '`' ? body.replace(/\$\{[^}]*\}/g, '') : body;
@@ -105,6 +123,13 @@ test('a line with words of its own is found', () => {
     "line('Imported it')",
     "T('x', { name: 'some words' })",
     "toast(T('x', { name: T('y'), other: 'some words' }))",
+    "show(false, 'Version ' + v)",
+    "btn('Later it', false, go)",
+    "rows('Sent with it', list, tip)",
+    "p.appendChild(document.createTextNode(names + ' sent as written'))",
+    "return { ok: false, message: 'Enter it' };",
+    "return { ok: false, error: 'HTTP ' + res.status };",
+    "setStatus(cancelled ? 'Close it' : T('a'), 'serr')",
   ];
   const templates = lines.map((line) => line.replace(/'(Enter a name|Linked to it|Saved it|Discard it\?|Rename|Close it|some words)'/g, '`$1`'));
   assert.deepEqual([...lines, ...templates, 'toast(`${n} saved`)'].filter((line) => !holdsText(line)), []);
@@ -126,11 +151,17 @@ test('ordinary code is not taken for words', () => {
     "failed(kind === 'postman-v1' ? T('import.postmanV1') : T('import.notRecognised'))",
     "sig.push('n' + (l.node.modifiedAt || 0) + ':' + (prev || ''))",
     "h('button', { attrs: { 'aria-describedby': 'mcp-confirm-text' }, text: T(verbKey) })",
+    "toast(ok ? T('a') : T('b'), ok ? '' : 'error')",
+    "toast(T('a'), parsed.warnings.length ? 'error' : '')",
+    "setStatus(T('a'), 'sidle')",
+    "rows(T('a'), auto, function (a) { return a.sent ? '' : T('b'); });",
+    "return { ok: false, error: asDetail(res.error) };",
   ];
   assert.deepEqual(lines.filter(holdsText), []);
 });
 
 test('the moved files hold no words of their own', () => {
+  assert.ok(MOVED.length >= 14, 'only ' + MOVED.length + ' files checked');
   const found = [], used = new Set();
   for (const file of MOVED) {
     code(file).forEach((line, i) => {

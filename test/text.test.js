@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { TEXT, message, isMessage, detail, parts, plain } = require('../ui/text.js');
+const { TEXT, message, isMessage, detail, parts, plain, errorKey } = require('../ui/text.js');
 
 /** Adds entries under test keys and takes them out again when the test ends. */
 function add(t, lang, entries) {
@@ -118,6 +118,19 @@ test('message() is frozen and isMessage() knows only its results', () => {
   assert.deepEqual(detail('x'), { detail: 'x' });
 });
 
+test('errorKey() names the text for a send that failed', () => {
+  const rows = {
+    CANCELLED: 'error.cancelled', TIMEOUT: 'error.timeout', UND_ERR_CONNECT_TIMEOUT: 'error.timeout',
+    UND_ERR_HEADERS_TIMEOUT: 'error.timeout', ETIMEDOUT: 'error.timeout', ENOTFOUND: 'error.notFound', EAI_AGAIN: 'error.notFound',
+    ECONNREFUSED: 'error.refused', DEPTH_ZERO_SELF_SIGNED_CERT: 'error.certificate', SELF_SIGNED_CERT_IN_CHAIN: 'error.certificate',
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'error.certificate', UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'error.certificate',
+    CERT_HAS_EXPIRED: 'error.certificate', ERR_TLS_CERT_ALTNAME_INVALID: 'error.certificate'
+  };
+  for (const [code, key] of Object.entries(rows)) assert.equal(errorKey(code), key, code);
+  for (const code of ['EPIPE', undefined, null, '', 'constructor', '__proto__', 'toString']) assert.equal(errorKey(code), 'error.other', String(code));
+  for (const key of [...Object.values(rows), 'error.other']) assert.equal(TEXT.en[key], '{detail}', key);
+});
+
 test('English and Arabic have a list separator', () => {
   assert.equal(TEXT.en['list.separator'], ', ');
   assert.equal(TEXT.ar['list.separator'], '، ');
@@ -130,7 +143,7 @@ test('in the page it adds the one global UIText', () => {
   const before = Object.keys(window);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui', 'text.js'), 'utf8'), window);
   assert.deepEqual(Object.keys(window).filter((k) => !before.includes(k)), ['UIText']);
-  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain']);
+  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey']);
 });
 
 test('every word of index.html has a key, with the same English', () => {
