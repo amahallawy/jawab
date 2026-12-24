@@ -137,6 +137,12 @@
     document.getElementById('feedback').addEventListener('click', function () {
       window.api.openFeedback().then(function (r) { if (!r || !r.opened) toast('Could not open the browser'); }, function () { toast('Could not open the browser'); });
     });
+    // Enter in the address sends, as in a browser. It never cancels: Send is Cancel while a request is out.
+    document.getElementById('url-input').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat && !inflight) onSend();
+    });
     document.addEventListener('keydown', function (e) {
       var mod = e.ctrlKey || e.metaKey, modalOpen = !!document.querySelector('.overlay');
       if (e.key === 'Enter' && mod && !modalOpen) { e.preventDefault(); onSend(); }

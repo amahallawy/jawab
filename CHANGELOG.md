@@ -21,6 +21,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Jawab is usable in a narrow VS Code tab.** With VS Code's side bar and Chat
+  panel both open, the method and address boxes shrank to almost nothing, and
+  some tabs and buttons ran off the edge. The address now keeps a line of its
+  own, and the rest wraps. The sidebar gives way while the tab is narrow, then
+  goes back to the width you chose. During a lesson, the boxes you type in, such
+  as the token, stay in view too. (#116)
+- **Enter in the address box sends the request.** Before, only Send and
+  Ctrl+Enter did. (#116)
 - **At its narrowest, the sidebar no longer cuts off the Import button.** The
   buttons above your collections now wrap to a second line. (#116)
 - **Warnings and questions are readable in light VS Code themes.** The question

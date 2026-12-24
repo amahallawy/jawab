@@ -3,8 +3,12 @@ var Sidebar = (function () {
   var MIN = 200, tabs = ['Collections', 'History', 'Learn'];
   var side, resizer, search, panes = {}, tabBtns = {}, queries = { Collections: '', History: '' }, current = 'Collections';
 
-  function maxWidth() { return Math.floor(window.innerWidth * 0.5); }
+  var wanted = 280; // the width asked for: a narrow window shows less of it, and a wider one gives it back
+
+  /** Half the window at most, and never so much that the editor's address box no longer fits (350 px). */
+  function maxWidth() { return Math.floor(Math.min(window.innerWidth * 0.5, window.innerWidth - 350)); }
   function setWidth(px) {
+    wanted = px;
     var w = Math.max(MIN, Math.min(maxWidth(), px));
     side.style.flexBasis = w + 'px';
     return w;
@@ -56,17 +60,20 @@ var Sidebar = (function () {
       (current === 'Collections' ? Collections : HistoryUI).setQuery(search.value);
     });
     document.getElementById('sb-toggle').addEventListener('click', toggle);
-    window.addEventListener('resize', function () { if (!side.hidden) setWidth(side.getBoundingClientRect().width); });
+    window.addEventListener('resize', function () { setWidth(wanted); });
 
     resizer.addEventListener('mousedown', function (e) {
       e.preventDefault();
       var left = side.getBoundingClientRect().left;
       document.body.classList.add('dragging-x');
-      function move(ev) { setWidth(ev.clientX - left); }
+      var moved = false; // a click alone must not save the width a narrow window forced
+      function move(ev) { moved = true; setWidth(ev.clientX - left); }
       function up() {
         document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
         document.body.classList.remove('dragging-x');
-        Store.set('sidebarPx', Math.round(side.getBoundingClientRect().width));
+        if (!moved) return;
+        wanted = Math.round(side.getBoundingClientRect().width);
+        Store.set('sidebarPx', wanted);
       }
       document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     });

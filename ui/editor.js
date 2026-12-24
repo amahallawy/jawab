@@ -125,12 +125,21 @@ var Editor = (function () {
     document.getElementById('replace-cancel').focus(); // so that the question is noticed, and read out
   }
 
+  /** As the editor holds it once loaded: the rows that are switched on come from the address. */
+  function loadable(model) {
+    var m = normalizeRequest(JSON.parse(JSON.stringify(model)));
+    m.params = parseQuery(m.url).concat(m.params.filter(function (r) { return r.enabled === false; }));
+    return m;
+  }
+
+  /** Is this very request in the editor, not linked to a saved one? */
+  function holds(model) { return !linked() && requestFingerprint(App.req) === requestFingerprint(loadable(model)); }
+
   /** Put a request model into the editor. linkedId = saved item to link to, or null for an unsaved request. opts.lesson keeps the lesson card open. */
   function load(model, linkedId, opts) {
     if (!(opts && opts.lesson)) Learn.leave();
-    var m = normalizeRequest(JSON.parse(JSON.stringify(model)));
+    var m = loadable(model);
     App.mcpFromHistory = opts && typeof opts.fromMcpHistory === 'string' ? opts.fromMcpHistory : null; // a history entry the MCP server sent: banner + confirm until it is saved in the app
-    m.params = parseQuery(m.url).concat(m.params.filter(function (r) { return r.enabled === false; }));
     App.req = m;
     App.linkedItemId = linkedId || null;
     ReqUI.refreshAll();
@@ -161,5 +170,5 @@ var Editor = (function () {
     refresh();
   }
 
-  return { init: init, refresh: refresh, isDirty: isDirty, guarded: guarded, replaceable: replaceable, mcpGate: mcpGate, clearPrompt: clearPrompt, clearLessonPrompt: clearLessonPrompt, relabelLessonPrompt: relabelLessonPrompt, clearHistoryMark: clearHistoryMark, isMcpSourced: isMcpSourced, load: load, save: save, saveAs: function () { Collections.openSaveDialog(); } };
+  return { init: init, refresh: refresh, isDirty: isDirty, guarded: guarded, replaceable: replaceable, mcpGate: mcpGate, clearPrompt: clearPrompt, clearLessonPrompt: clearLessonPrompt, relabelLessonPrompt: relabelLessonPrompt, clearHistoryMark: clearHistoryMark, isMcpSourced: isMcpSourced, holds: holds, load: load, save: save, saveAs: function () { Collections.openSaveDialog(); } };
 })();

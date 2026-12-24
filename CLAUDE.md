@@ -123,7 +123,7 @@ source, and `CHANGELOG.md` (Keep a Changelog) is the changelog. Company's
   (`data/` and `mcp-config.json` are gitignored).
 - **MCP security model** (host allow-list, secret masking, file-upload
   directories) is documented in `mcp/README.md`. Any change to `mcp/guard.js`,
-  `lib/mask.js`, `lib/allowlist.js`, `lib/host.js`, `lib/updates.js` or
+  `lib/mask.js`, `lib/allowlist.js`, `lib/host.js`, `lib/updates.js`, `lib/practice.js` or
   `vscode/mcp-definition.js` triggers the security-auditor persona. The
   VS Code extension offers the MCP server only behind `jawab.mcp.enabled`
   (default off, application scope): do not change that default or scope
