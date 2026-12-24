@@ -190,6 +190,7 @@ from VSIX...").
 ```bash
 npm run vsix          # writes dist\jawab-<version>.vsix
 npm run test:vscode   # runs it in the VS Code on this PC (throwaway profile and data): tree, theme, open and send a request, first lesson step, MCP handshake
+npm run test:vscode -- --arabic   # the same in Arabic; combines with --light and --staged
 ```
 
 The design is in [`AgDR-0004`](docs/agdr/AgDR-0004-vscode-extension.md),

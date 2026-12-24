@@ -24,9 +24,9 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
   `I18n.set` rewrites the ones in the document (`ui/i18n.js`). No registry, so
   nothing to clean up.
 - **One text file**, `ui/text.js`, holds the interface's words, used by the
-  page and by the tests. The English ones are there; the Arabic ones arrive
-  with #127. The lessons keep their own text (`lib/lessons.js`,
-  `ui/learn.js`).
+  page and by the tests. The English and the Arabic words are there, under the
+  same keys. The desktop menu and its file dialog (`main.js`) use it too. The
+  lessons keep their own text (`lib/lessons.js`, `ui/learn.js`).
 - **The first language follows the system, and is not saved** until someone
   uses the menu, so the first host opened does not decide for the other. The
   choice is `lang` in `workspace.json`. A copy in `localStorage`, which follows
@@ -44,6 +44,10 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
 
 ## Consequences
 
+- `workspace.json` is written whole, and the last window to save wins. A window
+  where nobody chose a language, or a host still on 0.8.0, writes it without
+  `lang`, so a choice made elsewhere is lost and has to be made again. Nothing
+  else is affected.
 - Code that writes `textContent`, `title` or `placeholder` directly must move
   to `setText` or `setProp`. The safety net cannot see the same words written
   again (Chromium keeps the text node): the message would be written over them

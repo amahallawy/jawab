@@ -9,10 +9,13 @@ All notable changes to Jawab are recorded here. The format follows
 ### Added
 
 - **Jawab in Arabic, with a language menu in the top bar.** Choose English or
-  العربية; the choice is saved. Until you choose, Jawab starts in Arabic on an
-  Arabic system and in English otherwise. In Arabic the interface and the
-  desktop app's menu use Arabic words; API terms such as Headers, Body and
-  JSON stay in English. (#127)
+  العربية; the words change at once and your request and response stay as they
+  are. In Arabic the layout runs right to left. The choice is saved, and on
+  Windows the desktop app and the VS Code extension share it: the other one
+  uses it the next time it starts. Until you choose, Jawab starts in Arabic
+  when your system, or VS Code for the extension, is in Arabic, and in English
+  otherwise. In Arabic the interface and the desktop app's menu use Arabic
+  words; API terms such as Headers, Body and JSON stay in English. (#127)
 
 ### Fixed
 
@@ -25,6 +28,9 @@ All notable changes to Jawab are recorded here. The format follows
 - **The environments window fits a narrow window or VS Code panel.** Its
   boxes and buttons ran past the edge, and you had to scroll sideways to reach
   them. (#127)
+- **Names typed in Arabic read correctly in the English interface too.** Names
+  of collections, folders, requests and environments, and the search box, now
+  follow the direction of their own text. (#127)
 
 ## [0.8.0] — 2026-12-24
 
