@@ -34,6 +34,12 @@ All notable changes to Jawab are recorded here. The format follows
   run, and only `dev` can be merged into `main`. Nothing changes in the app or
   the extension. (#117, #119)
 
+### Security
+
+- Updated the `hono` library, which comes with the MCP server, to clear a
+  low-severity security notice. The notice is about AWS Lambda, which Jawab
+  does not use. (#130)
+
 ## [0.7.2] — 2026-12-17
 
 ### Changed
