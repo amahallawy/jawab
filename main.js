@@ -211,12 +211,14 @@ function runSmoke(win) {
     // a covered window is slowed by Chromium, which can push this run past its limit
     if (wc.getBackgroundThrottling() !== false) errors.push('the smoke window is throttled when covered');
     const http = require('node:http');
-    const seen = { introspection: null }; // what the fake /graphql endpoint saw for the introspection query
+    const seen = { introspection: null, hits: 0 }; // what the fake /graphql endpoint saw for the introspection query, and the requests so far
     const server = http.createServer((req, res) => {
       const chunks = [];
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
+        if (req.url === '/hits') { res.end(String(seen.hits)); return; } // how many requests came before this one
+        seen.hits++;
         if (req.url === '/never') return; // no answer: the request stays out until it is cancelled
         if (req.url === '/lines') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(Array.from({ length: 300 }, (_, i) => i))); return; }
         if (req.url.split('?')[0] === '/later') { setTimeout(() => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ url: req.url })); }, 600); return; }
@@ -301,7 +303,7 @@ function runSmoke(win) {
       const inArabic = await wc.executeJavaScript(`(${smokeArabic.toString()})(${port}, ${closed})`);
       if (inArabic.problems.length) inArabic.problems.forEach((p) => errors.push('arabic: ' + p));
       else console.log('  Arabic checks: ' + inArabic.notes.join('; '));
-      const same = await smokeSameInBoth(wc, port);
+      const same = await smokeSameInBoth(wc, port, seen);
       if (same.problems.length) same.problems.forEach((p) => errors.push('both languages: ' + p));
       else console.log('  Both languages: ' + same.notes.join('; '));
       const long = await smokeLongNames(wc, port);
@@ -1843,20 +1845,23 @@ async function smokeUpdates(wc) {
  * then the window takes a size and the page keeps its old one; why is not known, so the message records the window's state.
  */
 async function smokeResize(win, width, height) {
-  let ask = width, got = null;
+  let ask = [width, height], got = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (win.isMinimized()) win.restore();
     if (win.isMaximized()) win.unmaximize();
     if (attempt) { win.setPosition(0, 0); await win.webContents.capturePage(); } // a fresh frame, in case the page waits for one
-    win.setContentSize(ask, height);
+    win.setContentSize(...ask);
     for (const end = Date.now() + 2000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) {
-      got = await win.webContents.executeJavaScript('window.innerWidth');
-      if (got === width) return [];
+      got = await win.webContents.executeJavaScript('[window.innerWidth, window.innerHeight]');
+      if (got[0] === width && got[1] === height) {
+        if (attempt) console.log('  resize: ' + width + 'x' + height + ' needed ' + (attempt + 1) + ' attempts');
+        return [];
+      }
     }
-    const over = win.getContentSize()[0] - ask; // a frame that was not taken off: ask for that much less
-    if (attempt && Math.abs(over) <= 32) ask = width - over;
+    const content = win.getContentSize(); // a frame that was not taken off: ask for that much less
+    ask = [width, height].map((want, i) => (attempt && Math.abs(content[i] - ask[i]) <= 32 ? want - (content[i] - ask[i]) : ask[i]));
   }
-  return ['the window did not get ' + width + ' px wide: innerWidth ' + got + ', content ' + win.getContentSize() + ', size ' + win.getSize() +
+  return ['the window did not get ' + width + 'x' + height + ': inner ' + got + ', content ' + win.getContentSize() + ', size ' + win.getSize() +
     ', bounds ' + JSON.stringify(win.getBounds()) + ', page ' + await win.webContents.executeJavaScript('document.visibilityState') +
     ', the computer ' + powerMonitor.getSystemIdleState(60) + (win.isMinimized() ? ', minimized' : '') + (win.isMaximized() ? ', maximized' : '') +
     (win.isFocused() ? ', focused' : ', not focused')];
@@ -2562,13 +2567,22 @@ async function smokeArabic(port, closed) {
   const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, globals: App.globals, expanded: App.expanded, history: App.history, target: Store.get('lastSaveTarget', null) };
   const ar = (key, values) => UIText.plain('ar', UIText.message(key, values));
   const bare = (s) => s.replace(/[\u2066-\u2069]/g, '');
+  const apart = (a, b) => { let i = 0; while (a[i] === b[i] && i < a.length) i++; return a.slice(Math.max(0, i - 80), i + 80) + ' -> ' + b.slice(Math.max(0, i - 80), i + 80); };
   const type = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
   const load = (model, id) => { Learn.leave(); Editor.clearPrompt(); Editor.load(normalizeRequest(model), id || null); };
   const saved = (id, name, request, more) => Object.assign({ type: 'request', id, name, request: normalizeRequest(request) }, more);
   const collect = (items) => { App.collections = [{ id: 'c_ar', name: 'Shop', items }]; App.expanded = { c_ar: true }; Collections.render(); };
   const sending = () => $('send-btn').classList.contains('danger');
   const answered = async (what) => until(() => /^200/.test($('resp-status').textContent) && !sending(), 'the answer: ' + what);
-  const send = async (what) => { $('send-btn').click(); await answered(what); };
+  const hits = async () => Number((await window.api.sendRequest(crypto.randomUUID(), { method: 'GET', url: base + '/hits', headers: [], body: { mode: 'none' }, timeoutMs: 8000, followRedirects: true })).body);
+  // Sends with the button given. The answer of an earlier send must not count: the pane is emptied first, and the server must have seen one more request.
+  const send = async (what, button = 'send-btn') => {
+    Resp.showEmpty();
+    const before = await hits();
+    $(button).click();
+    await answered(what);
+    check(await hits() > before, 'nothing reached the server: ' + what);
+  };
   const closeDialog = () => all('.modal-head .icon-btn').forEach((b) => b.click());
   try {
     Learn.leave(); Sidebar.selectTab('Collections'); Sidebar.setWidth(280); App.setLang('en');
@@ -2593,11 +2607,13 @@ async function smokeArabic(port, closed) {
     const state = () => JSON.stringify({ request: requestFingerprint(App.req), response: one('#resp-body-view').textContent, focus: document.activeElement.id, selection: [url.selectionStart, url.selectionEnd], typed: url.value, scroll: panes.map((el) => el && el.scrollTop) });
     const before = state();
     App.setLang('ar');
-    check(state() === before, 'the switch changed what was on screen: ' + before.slice(-200) + ' -> ' + state().slice(-200));
+    check(state() === before, 'the switch changed what was on screen: ' + apart(before, state()));
     check(del.isConnected && del.textContent === UIText.TEXT.ar['common.confirm'], 'the delete button in Arabic: ' + del.textContent);
 
     // the same with a send running
     App.setLang('en');
+    Resp.showEmpty();
+    let reached = await hits();
     $('send-btn').click();
     url.focus(); url.setSelectionRange(2, 5);
     const running = () => JSON.stringify({ request: requestFingerprint(App.req), focus: document.activeElement.id, selection: [url.selectionStart, url.selectionEnd], sending: sending() });
@@ -2606,16 +2622,29 @@ async function smokeArabic(port, closed) {
     check(running() === was && sending(), 'the switch disturbed a running send: ' + was + ' -> ' + running());
     check($('send-btn').textContent === UIText.TEXT.ar['common.cancel'] && $('resp-status').textContent === UIText.TEXT.ar['response.sending'], 'a running send in Arabic: ' + $('send-btn').textContent + ', ' + $('resp-status').textContent);
     await answered('the send that was running during the switch');
-    check(one('#resp-body-view').textContent.includes('half=writ'), 'the answer of the running send did not appear');
+    check(one('#resp-body-view').textContent.includes('half=writ') && await hits() > reached, 'the answer of the running send did not appear');
 
-    // the same with the save dialog open and a name half typed
+    // the same with the save dialog open and a name half typed: over a long response, then over a running send
     App.setLang('en');
-    Editor.saveAs();
-    const name = $('save-name');
-    type(name, 'نصف اسم half'); name.focus(); name.setSelectionRange(2, 6);
-    App.setLang('ar');
-    check(name.isConnected && name.value === 'نصف اسم half' && document.activeElement === name && name.selectionStart === 2 && name.selectionEnd === 6, 'the name being typed did not survive: ' + name.value);
-    closeDialog();
+    type(url, base + '/lines');
+    await send('a long response behind the dialog');
+    for (const running of [false, true]) {
+      App.setLang('en');
+      if (running) { type(url, base + '/later?behind=the-dialog'); Resp.showEmpty(); reached = await hits(); $('send-btn').click(); }
+      const shown = ['req-pane', 'resp-pane'].map(scrolling).filter(Boolean);
+      check(shown.length === (running ? 1 : 2), 'nothing to scroll behind the save dialog: ' + shown.length);
+      shown.forEach((el) => { el.scrollTop = 30; });
+      Editor.saveAs();
+      const name = $('save-name');
+      type(name, 'نصف اسم half'); name.focus(); name.setSelectionRange(2, 6);
+      const behind = () => JSON.stringify({ request: requestFingerprint(App.req), response: running ? sending() : one('#resp-body-view').textContent, scroll: shown.map((el) => el.isConnected && el.scrollTop), focus: document.activeElement === name, selection: [name.selectionStart, name.selectionEnd], typed: name.value });
+      const open = behind();
+      App.setLang('ar');
+      check(name.isConnected && behind() === open && (!running || sending()), 'the switch with the save dialog open changed: ' + apart(open, behind()));
+      closeDialog();
+    }
+    await answered('the send that was running behind the save dialog');
+    check(one('#resp-body-view').textContent.includes('behind=the-dialog') && await hits() > reached, 'the answer of the send behind the dialog did not appear');
     await until(() => del.textContent === UIText.TEXT.ar['common.delete'], 'the delete button going back to Delete, in Arabic');
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     notes.push('switching keeps the request, response, focus, scroll, a running send, a typed name; delete returns to Arabic');
@@ -2646,8 +2675,7 @@ async function smokeArabic(port, closed) {
     const addresses = [base, 'http://old.test:80'];
     check(english.values.length === 0 && addresses.every((a) => english.text.includes(a)), 'the English question: ' + english.text);
     check(addresses.every((a) => arabic.values.includes(a)) && arabic.values.every((v) => addresses.includes(v)), 'the addresses of the Arabic question are not the English ones: ' + JSON.stringify(arabic.values));
-    $('mcp-confirm').click();
-    await answered('after confirming the change an AI tool made');
+    await send('after confirming the change an AI tool made', 'mcp-confirm');
     load({ url: 'http://127.0.0.1:' + closed + '/x' });
     $('send-btn').click();
     await until(() => !!one('#resp-content .error-box') && !sending(), 'a refused connection');
@@ -2750,7 +2778,7 @@ async function smokeArabic(port, closed) {
 
 // The same request sent, exported and copied as cURL gives the same strings in both languages. In the main process, because
 // the text of an exported file only passes through the bridge.
-async function smokeSameInBoth(wc, port) {
+async function smokeSameInBoth(wc, port, seen) {
   const problems = [], notes = [];
   const js = (code) => wc.executeJavaScript(code);
   const got = {};
@@ -2760,6 +2788,7 @@ async function smokeSameInBoth(wc, port) {
   try {
     for (const lang of ['en', 'ar']) {
       written = null;
+      const reached = seen.hits;
       const made = await js(`(async () => {
         App.setLang('${lang}'); Learn.leave(); Sidebar.selectTab('Collections');
         const request = normalizeRequest({ method: 'POST', url: 'http://127.0.0.1:${port}/echo?q=1', headers: [{ key: 'X-A', value: 'a; b', enabled: true }],
@@ -2769,6 +2798,7 @@ async function smokeSameInBoth(wc, port) {
         Collections.render(); Editor.load(request, 'r_same');
         let copied = null;
         window.copyText = (text) => { copied = text; return Promise.resolve(true); };
+        Resp.showEmpty(); // the answer of an earlier send must not count
         document.getElementById('send-btn').click();
         for (let i = 0; i < 400 && !(/^200/.test(document.getElementById('resp-status').textContent) && !document.getElementById('send-btn').classList.contains('danger')); i++) await new Promise((r) => setTimeout(r, 20));
         const sent = document.getElementById('resp-body-view').textContent;
@@ -2779,6 +2809,7 @@ async function smokeSameInBoth(wc, port) {
       })()`);
       for (let i = 0; i < 100 && written === null; i++) await new Promise((r) => setTimeout(r, 20));
       got[lang] = { sent: made.sent, curl: made.copied, exported: written };
+      if (seen.hits === reached) problems.push('nothing reached the server in ' + lang);
     }
     for (const what of ['sent', 'curl', 'exported']) {
       if (!got.en[what] || got.en[what] !== got.ar[what]) problems.push('the request ' + what + ' differs between the languages: ' + JSON.stringify([got.en[what], got.ar[what]]).slice(0, 400));
@@ -2810,11 +2841,23 @@ async function smokeLeftover(port, closed, latin) {
   const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, globals: App.globals, expanded: App.expanded, history: App.history, target: Store.get('lastSaveTarget', null) };
 
   const DATA = [
-    '#method-select', '.tree-method', '.tree-name', '.tree-count', '.hist-url', '#app-version', '.brand', '#lang-select option',
-    '#resp-status[dir="ltr"]', '#resp-time', '#resp-size', '#resp-content td[dir="ltr"]', '#env-select option:not([data-t])', '.var-item:not(.err)', '.mcp-tag', '.hist-meta .muted',
+    '#method-select', '.tree-method', '.tree-count', '.hist-url', '#app-version', '.brand', '#lang-select option',
+    '#resp-status[dir="ltr"]', '#resp-time', '#resp-size', '#resp-content td[dir="ltr"]', '#env-select option:not([data-t])',
     '.gql-sig', '.gql-crumb:not([data-t])', '.gql-crumb-cur', '.gql-desc', '#gql-suggest',
   ].join(', ');
   const SKIP = '[lang="en"], bdi, pre, textarea, #learn-card, #sb-learn .learn, ' + DATA;
+  // where only the data itself is left out, so that a word of the interface beside it is still found
+  const known = new Set(); // every name a tree has been given, as a tree on screen may be older than App.collections
+  const names = () => { const walk = (nodes) => nodes.forEach((n) => { known.add(n.name); if (n.items) walk(n.items); }); walk(App.collections); return known; };
+  const isData = (el, text) => (el.matches('.tree-name') && names().has(text)) || (el.matches('.var-item:not(.err)') && text === 'v ← 1') ||
+    (el.matches('.hist-meta .muted') && /^\d+ ms$/.test(text)) || (el.matches('.mcp-tag') && text === 'MCP');
+  // The Arabic texts are each inside ⟦ ⟧ here. Without those, and without the isolated values, no letter may remain.
+  const unmarked = (text) => {
+    let rest = text.replace(/\u2068[^\u2066-\u2069]*\u2069/g, ' ');
+    for (let was = ''; was !== rest;) { was = rest; rest = rest.replace(/⟦[^⟦⟧]*⟧/g, ' '); }
+    return rest;
+  };
+  const written = (el) => { const copy = el.cloneNode(true); copy.querySelectorAll('bdi').forEach((b) => b.replaceWith(' ')); return copy.textContent; };
   const terms = [...UIText.API_TERMS, 'Jawab', 'English'].sort((a, b) => b.length - a.length)
     .map((t) => new RegExp('(?<![A-Za-z])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g'));
   const keysOf = (value, out) => {
@@ -2832,25 +2875,34 @@ async function smokeLeftover(port, closed, latin) {
     terms.forEach((term) => { rest = rest.replace(term, ' '); });
     if (/[A-Za-z]{2,}/.test(rest)) found.set('English: ' + what + ' "' + text + '"', where);
   };
-  const look = (where) => {
+  /* shown: what the screen is named for, which must be there, or the look would count a screen that never appeared */
+  const hush = () => { $('toast').className = ''; };
+  const toasted = () => $('toast').classList.contains('show') && $('toast').textContent !== '';
+  const dialog = () => !!one('#modal-root .modal');
+  const asking = () => !$('editor-prompt').hidden && !!one('#editor-prompt .btn');
+  const noted = () => !$('mcp-banner').hidden;
+  const filled = (sel) => () => !!one(sel) && one(sel).textContent !== '';
+  const both = (a, b) => () => a() && b();
+  const look = (where, shown) => {
+    if (shown) check(shown(), 'the screen did not appear: ' + where);
     screens++;
     const shows = (el) => { const at = el.tagName === 'OPTION' ? el.parentElement : el; return at.getClientRects().length > 0 && getComputedStyle(at).visibility !== 'hidden'; };
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const el = node.parentElement;
-      if (!node.data.trim() || el.closest(SKIP) || el.closest('script') || !shows(el)) continue;
+      if (!node.data.trim() || el.closest(SKIP) || isData(el, node.data) || el.closest('script') || !shows(el)) continue;
       let from = el;
       while (from && !(from.i18n && from.i18n.text)) from = from.parentElement;
-      judge(where, 'text of ' + (el.id || el.className || el.tagName), node.data, from ? keysOf(from.i18n.text.msg, []) : [], /[⟦⟧]/.test(node.data) || (!!from && from.textContent.includes('⟦')));
+      judge(where, 'text of ' + (el.id || el.className || el.tagName), node.data, from ? keysOf(from.i18n.text.msg, []) : [], !/\p{L}/u.test(unmarked(from ? written(from) : node.data)));
     }
     // visibility does not matter for these: a row's own buttons are hidden until the pointer is on the row
     all('[title], [placeholder], [aria-label], [alt]').filter((el) => !el.closest('#learn-card, #sb-learn .learn') && el.getClientRects().length > 0).forEach((el) => {
       ['title', 'placeholder', 'aria-label', 'alt'].forEach((name) => {
         const value = el.getAttribute(name);
         // the title of the GraphQL badge is the server's own error messages
-        if (!value || (el.matches(DATA) || el.id === 'resp-gql-errors') && !(el.i18n && el.i18n.props[name])) return;
+        if (!value || (el.matches(DATA) || isData(el, value) || el.id === 'resp-gql-errors') && !(el.i18n && el.i18n.props[name])) return;
         const bound = el.i18n && el.i18n.props[name];
-        judge(where, name + ' of ' + (el.id || el.className || el.tagName), value, bound ? keysOf(bound.msg, []) : [], value.includes('⟦'));
+        judge(where, name + ' of ' + (el.id || el.className || el.tagName), value, bound ? keysOf(bound.msg, []) : [], !/\p{L}/u.test(unmarked(value)));
       });
     });
   };
@@ -2871,20 +2923,20 @@ async function smokeLeftover(port, closed, latin) {
     ['raw', 'formdata', 'urlencoded', 'graphql'].forEach((mode) => { load({ method: 'GET', body: { mode } }); ReqUI.selectTab('Body'); look('body ' + mode); });
     ['bearer', 'basic', 'apikey', 'oauth2'].forEach((kind) => { load({ auth: { type: kind } }); ReqUI.selectTab('Auth'); look('auth ' + kind); });
     $('oauth-get').click();
-    await until(() => !$('oauth-get').disabled, 'a token without a URL'); look('a token without a URL');
+    await until(() => !$('oauth-get').disabled, 'a token without a URL'); look('a token without a URL', filled('#oauth-status'));
     load({ method: 'GET', auth: { type: 'bearer', token: 't' }, body: { mode: 'raw', rawType: 'json', raw: '{' } }); ReqUI.selectTab('Headers'); look('the headers sent with every request');
-    ReqUI.selectTab('Body'); all('#body-tab .body-bar .btn')[0].click(); look('a body that is not JSON');
+    ReqUI.selectTab('Body'); hush(); all('#body-tab .body-bar .btn')[0].click(); look('a body that is not JSON', toasted);
     load({ body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', path: '', value: '', enabled: true }] } }); ReqUI.selectTab('Body'); look('a file row');
     load({ extract: [{ variable: 'v', source: 'header', enabled: true }, { variable: 'w', source: 'cookie', enabled: true }] }); ReqUI.selectTab('Vars'); look('extraction from a header and a cookie');
     for (const [clientId, tokenUrl] of [['', base + '/echo'], ['id', base + '/echo'], ['id', 'http://127.0.0.1:' + closed + '/t']]) {
       load({ auth: { type: 'oauth2', tokenUrl, clientId } }); ReqUI.selectTab('Auth');
-      $('oauth-get').click(); look('a token being asked for');
-      await until(() => !$('oauth-get').disabled, 'a token refused'); look('a token refused');
+      $('oauth-get').click(); look('a token being asked for', () => $('oauth-get').disabled);
+      await until(() => !$('oauth-get').disabled, 'a token refused'); look('a token refused', filled('#oauth-status'));
     }
     load({ method: 'POST', url: 'http://127.0.0.1:' + closed + '/graphql', body: { mode: 'graphql' } }); ReqUI.selectTab('Body');
-    $('gql-fetch').click(); await until(() => !$('gql-fetch').disabled, 'a schema refused'); look('a schema that cannot be fetched');
+    $('gql-fetch').click(); await until(() => !$('gql-fetch').disabled, 'a schema refused'); look('a schema that cannot be fetched', filled('#gql-status.err'));
     ReqUI.selectTab('Settings');
-    ['-5', '99999999999'].forEach((value) => { $('timeout-ms').value = value; $('timeout-ms').dispatchEvent(new Event('input', { bubbles: true })); look('timeout ' + value); });
+    ['-5', '99999999999'].forEach((value) => { $('timeout-ms').value = value; $('timeout-ms').dispatchEvent(new Event('input', { bubbles: true })); look('timeout ' + value, filled('#timeout-note')); });
 
     // the response pane
     Resp.showLoading(); look('waiting');
@@ -2894,7 +2946,7 @@ async function smokeLeftover(port, closed, latin) {
     Resp.showResult(response({ body: '{"errors":[{"message":"m"}]}' })); look('a JSON response');
     Resp.setExtractions([{ ok: true, variable: 'v', scope: 'globals', value: '1' }, { ok: false, variable: '', scope: 'environment', value: '', error: 'nothing there' }]); look('variables set');
     all('#resp-content .seg')[1].click(); look('raw view');
-    all('#resp-content .body-bar > .btn')[0].click(); await until(() => $('toast').textContent !== '', 'the toast after copying the body'); look('the body copied');
+    hush(); all('#resp-content .body-bar > .btn')[0].click(); await until(toasted, 'the toast after copying the body'); look('the body copied', toasted);
     respTab(1); look('response headers');
     respTab(2); look('cookies');
     respTab(0);
@@ -2917,7 +2969,7 @@ async function smokeLeftover(port, closed, latin) {
       { id: 'h2', ts: Date.now() - 86400000, status: null, timeMs: 1, sizeBytes: 0, error: 'some words', request: normalizeRequest({}) },
     ];
     HistoryUI.render(); look('the history');
-    $('clear-history').click(); look('clearing the history');
+    $('clear-history').click(); look('clearing the history', () => $('clear-history').textContent.includes(arabic['common.confirm']));
     Sidebar.selectTab('Learn');
     const lesson = $('learn-content');
     check(!!lesson && lesson.hasAttribute('lang') && lesson.hasAttribute('dir'), 'the Learn pane does not carry its language and direction');
@@ -2930,8 +2982,8 @@ async function smokeLeftover(port, closed, latin) {
     Learn.leave(); Sidebar.selectTab('Collections');
     App.collections = [{ id: 'c_look', name: 'متجر', items: [{ type: 'folder', id: 'f_look', name: 'كتب', items: [] }, saved('r_look', 'قائمة', { url: base + '/a' })] }];
     App.expanded = { c_look: true }; Collections.render(); look('a tree');
-    ['c_look', 'f_look', 'r_look'].forEach((id) => { one('.tree-row[data-id="' + id + '"] .tree-menu').click(); one('.ctx-menu .danger').click(); look('the menu of ' + id); closeMenu(); });
-    one('.tree-row[data-id="f_look"] .tree-menu').click(); one('.ctx-menu .ctx-item').click(); look('a new folder');
+    ['c_look', 'f_look', 'r_look'].forEach((id) => { one('.tree-row[data-id="' + id + '"] .tree-menu').click(); one('.ctx-menu .danger').click(); look('the menu of ' + id, filled('.ctx-menu')); closeMenu(); });
+    one('.tree-row[data-id="f_look"] .tree-menu').click(); one('.ctx-menu .ctx-item').click(); look('a new folder', () => !!one('.tree-rename'));
     one('.tree-rename').blur();
     one('.tree-row[data-id="f_look"] .tree-menu').click(); one('.ctx-menu .danger').click(); one('.ctx-menu .danger').click(); look('a folder deleted');
     $('sb-search').value = 'nothing-like-it'; $('sb-search').dispatchEvent(new Event('input', { bubbles: true })); look('a search with no result');
@@ -2942,15 +2994,15 @@ async function smokeLeftover(port, closed, latin) {
     const asked = saved('r_mcp', 'تعديل', { method: 'POST', url: base + '/{{tok}}/{{host}}', body: { mode: 'graphql' }, auth: { type: 'oauth2', tokenUrl: base + '/token' } }, { modifiedBy: 'mcp', modifiedAt: 2, previousHost: 'http://old.test:80' });
     App.collections[0].items.push(asked); Collections.render(); load(asked.request, 'r_mcp');
     App.mcpFromHistory = 'h1'; App.touch();
-    $('send-btn').click(); look('the question before a send');
-    ReqUI.selectTab('Body'); $('gql-fetch').click(); look('the question before a schema');
-    ReqUI.selectTab('Auth'); $('oauth-get').click(); look('the question before a token');
+    $('send-btn').click(); look('the question before a send', asking);
+    ReqUI.selectTab('Body'); $('gql-fetch').click(); look('the question before a schema', asking);
+    ReqUI.selectTab('Auth'); $('oauth-get').click(); look('the question before a token', asking);
     Editor.clearPrompt(); App.touch();
-    asked.modifiedBy = undefined; App.globals.forEach((g) => { g.modifiedBy = undefined; }); App.touch(); look('the notice about a request from the history');
+    asked.modifiedBy = undefined; App.globals.forEach((g) => { g.modifiedBy = undefined; }); App.touch(); look('the notice about a request from the history', noted);
     App.globals[0].modifiedBy = 'mcp'; App.globals[1].modifiedBy = 'mcp'; asked.modifiedBy = 'mcp';
-    App.mcpFromHistory = null; asked.modifiedBy = undefined; App.globals[0].modifiedBy = undefined; App.touch(); look('the notice about one variable');
-    App.globals[1].modifiedBy = undefined; asked.modifiedBy = 'mcp'; App.touch(); look('the notice about the request');
-    App.req.url += '?x=1'; ReqUI.refreshAll(); App.touch(); Editor.guarded(() => {}); look('the question about unsaved changes');
+    App.mcpFromHistory = null; asked.modifiedBy = undefined; App.globals[0].modifiedBy = undefined; App.touch(); look('the notice about one variable', noted);
+    App.globals[1].modifiedBy = undefined; asked.modifiedBy = 'mcp'; App.touch(); look('the notice about the request', noted);
+    App.req.url += '?x=1'; ReqUI.refreshAll(); App.touch(); Editor.guarded(() => {}); look('the question about unsaved changes', asking);
     Editor.clearPrompt();
     delete asked.modifiedBy; App.globals = [];
 
@@ -2960,29 +3012,29 @@ async function smokeLeftover(port, closed, latin) {
     one('.gql-tlink').click(); look('a type');
     $('gql-search').value = 'zzz'; $('gql-search').dispatchEvent(new Event('input', { bubbles: true })); one('.gql-crumb').click(); look('the explorer at its root');
     $('gql-search').value = 'zzz'; $('gql-search').dispatchEvent(new Event('input', { bubbles: true })); look('no field found');
-    $('gql-vars').value = '{'; $('gql-vars').dispatchEvent(new Event('input', { bubbles: true })); look('variables that are not JSON');
-    $('send-btn').click(); look('a toast about the body');
+    $('gql-vars').value = '{'; $('gql-vars').dispatchEvent(new Event('input', { bubbles: true })); look('variables that are not JSON', filled('#gql-error'));
+    hush(); $('send-btn').click(); look('a toast about the body', toasted);
 
     // dialogs and toasts
     load({ url: '' });
-    $('send-btn').click(); look('a toast about the address');
-    Editor.saveAs(); look('the save dialog');
-    $('save-name').value = ''; one('.modal-foot .btn.primary').click(); look('a save with no name');
-    $('save-newcol').value = ''; $('save-newcol-btn').click(); look('a collection with no name');
+    hush(); $('send-btn').click(); look('a toast about the address', toasted);
+    Editor.saveAs(); look('the save dialog', dialog);
+    $('save-name').value = ''; hush(); one('.modal-foot .btn.primary').click(); look('a save with no name', both(dialog, filled('#modal-root .form-error')));
+    $('save-newcol').value = ''; hush(); $('save-newcol-btn').click(); look('a collection with no name', both(dialog, filled('#modal-root .form-error')));
     closeDialog();
-    App.collections = []; Store.set('lastSaveTarget', null); Editor.saveAs(); look('the save dialog with no collection');
-    one('.modal-foot .btn.primary').click(); look('the toast after saving');
-    $('import-curl').click(); look('the cURL dialog');
-    $('curl-input').value = 'nonsense'; one('.modal-foot .btn.primary').click(); look('a cURL that cannot be read');
+    App.collections = []; Store.set('lastSaveTarget', null); Editor.saveAs(); look('the save dialog with no collection', dialog);
+    hush(); one('.modal-foot .btn.primary').click(); look('the toast after saving', toasted);
+    $('import-curl').click(); look('the cURL dialog', dialog);
+    $('curl-input').value = 'curl -X GET'; hush(); one('.modal-foot .btn.primary').click(); look('a cURL that cannot be read', both(dialog, filled('#curl-error')));
     closeDialog();
     App.globals = [{ key: 'e', value: 'v', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: '' }];
-    Envs.openManager(); look('the globals');
-    one('.add-env').click(); look('a new environment');
+    Envs.openManager(); look('the globals', dialog);
+    one('.add-env').click(); look('a new environment', dialog);
     App.envs[0].vars.push({ key: 'k', value: 'v', enabled: true, secret: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: 'w' }, { key: 'l', value: 'v', enabled: true, modifiedBy: 'mcp', modifiedAt: 1 });
-    all('.env-item')[1].click(); look('an environment with rows');
-    one('.env-toolbar .btn.danger').click(); look('deleting an environment');
+    all('.env-item')[1].click(); look('an environment with rows', dialog);
+    one('.env-toolbar .btn.danger').click(); look('deleting an environment', dialog);
     closeDialog();
-    App.envs.push({ id: 'e_blank', name: '', vars: [] }); Envs.reload(); Envs.openManager(); look('an environment with no name'); closeDialog();
+    App.envs.push({ id: 'e_blank', name: '', vars: [] }); Envs.reload(); Envs.openManager(); look('an environment with no name', dialog); closeDialog();
     const many = Array.from({ length: 12 }, (_, i) => ({ key: 'n' + i, value: 'v', enabled: true }));
     const imports = [
       { name: 'x', values: [{ key: 'a', value: '' }], _postman_variable_scope: 'environment' },
@@ -2995,25 +3047,26 @@ async function smokeLeftover(port, closed, latin) {
       [],
     ];
     App.globals = [{ key: 'a', value: 'g', enabled: true }]; App.activeEnv = '';
-    imports.forEach((doc, i) => { Collections.importFile({ name: 'x.json', text: JSON.stringify(doc) }); look('import ' + i); closeDialog(); });
-    Collections.importFile({ name: 'x.json', text: '{' }); look('a file that is not JSON');
-    App.activeEnv = ''; App.globals = many; Collections.importFile({ name: 'x.json', text: JSON.stringify({ name: 'z', values: many, _postman_variable_scope: 'environment' }) }); look('many names overridden'); closeDialog();
-    Collections.importFile({ name: 'x.json', text: JSON.stringify({ info: { name: 'w' }, variable: [{ key: 'q', value: '2' }], item: [] }) }); look('variables beside an active environment'); closeDialog();
-    Collections.importFile({ name: 'x.json', text: JSON.stringify(exportDoc(App.collections[0] || { type: 'collection', id: 'c', name: 'x', items: [] })) }); look('an import of an export');
-    $('import-curl').click(); $('curl-input').value = 'curl ' + base + ' --cert client.pem --proxy http://p.test:1'; one('.modal-foot .btn.primary').click(); look('a cURL with notes'); closeDialog();
+    imports.forEach((doc, i) => { hush(); Collections.importFile({ name: 'x.json', text: JSON.stringify(doc) }); look('import ' + i, () => dialog() || toasted()); closeDialog(); });
+    hush(); Collections.importFile({ name: 'x.json', text: '{' }); look('a file that is not JSON', toasted);
+    App.activeEnv = ''; App.globals = many; Collections.importFile({ name: 'x.json', text: JSON.stringify({ name: 'z', values: many, _postman_variable_scope: 'environment' }) }); look('many names overridden', dialog); closeDialog();
+    Collections.importFile({ name: 'x.json', text: JSON.stringify({ info: { name: 'w' }, variable: [{ key: 'q', value: '2' }], item: [] }) }); look('variables beside an active environment', dialog); closeDialog();
+    hush(); Collections.importFile({ name: 'x.json', text: JSON.stringify(exportDoc(App.collections[0] || { type: 'collection', id: 'c', name: 'x', items: [] })) }); look('an import of an export', () => dialog() || toasted());
+    closeDialog();
+    $('import-curl').click(); $('curl-input').value = 'curl ' + base + ' --cert client.pem --proxy http://p.test:1'; hush(); one('.modal-foot .btn.primary').click(); look('a cURL with notes', toasted); closeDialog();
     load({ url: base }); window.smokeCopy = window.copyText;
     for (const ok of [true, false]) {
       window.copyText = () => Promise.resolve(ok);
-      $('copy-curl').click();
+      hush(); $('copy-curl').click();
       await until(() => $('toast').textContent.includes(ok ? 'cURL' : arabic['common.copyFailed']), 'the toast after copying');
-      look('copied: ' + ok);
+      look('copied: ' + ok, toasted);
     }
 
     // the update bar
     await window.api.updateCheck();
-    await until(() => !$('update-bar').hidden, 'the update bar'); look('an update offered');
-    one('#update-bar .btn.primary').click(); look('an update being downloaded');
-    await until(() => !!one('#update-bar .btn.primary'), 'the update downloaded'); look('an update ready');
+    await until(() => !$('update-bar').hidden, 'the update bar'); look('an update offered', () => !$('update-bar').hidden);
+    one('#update-bar .btn.primary').click(); look('an update being downloaded', () => !$('update-bar').hidden);
+    await until(() => !!one('#update-bar .btn.primary'), 'the update downloaded'); look('an update ready', () => !$('update-bar').hidden);
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
   } finally {
@@ -3031,6 +3084,7 @@ async function smokeLeftover(port, closed, latin) {
     await Data.flush();
   }
   found.forEach((where, what) => problems.push(where + ': ' + what));
+  check(screens >= 108 && keys.size >= 270, 'fewer screens or texts were looked at than there were: ' + screens + ' screens, ' + keys.size + ' texts');
   notes.push(screens + ' screens in Arabic hold no text from outside ui/text.js and no English but API terms (' + keys.size + ' of ' + Object.keys(arabic).length + ' texts seen)');
   return { problems, notes };
 }
