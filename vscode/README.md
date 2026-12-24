@@ -13,8 +13,18 @@ Run **Jawab: Open**, open the **Learn** tab in Jawab's sidebar and choose **Star
 steps: send a request, filter with a parameter, read an error, send data and use a token. You work in the real request
 editor.
 
-The lesson is in English or Arabic; the rest of Jawab is in English. It needs no internet, because its requests go to a
-practice server that Jawab runs on your own computer.
+It needs no internet, because its requests go to a practice server that Jawab runs on your own computer.
+
+## English or Arabic
+
+Choose **English** or **العربية** in the language menu at the top of Jawab's tab. Everything in the tab changes at once, the
+lesson included, and what you are working on stays open. In Arabic the layout runs right to left.
+
+API terms such as Headers, Body and JSON stay in English, and so do some detailed messages, such as the notes after an
+import. So does what Jawab adds to VS Code itself: its commands, settings and the collections list in the activity bar. A
+server's own messages are shown as they arrive, and the language never changes the requests you send.
+
+Until you choose, Jawab starts in Arabic when VS Code is in Arabic, and in English otherwise.
 
 ## What it does
 

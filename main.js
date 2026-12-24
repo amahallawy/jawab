@@ -1,13 +1,30 @@
 'use strict';
-/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI -- window globals used by the smoke-test functions below, which run in the renderer */
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, requestFingerprint, HistoryUI, I18n, T, setText, setProp, asDetail, h, toast, openModal, Store, Resp -- window globals used by the smoke-test functions below, which run in the renderer */
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, powerMonitor } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createStore } = require('./lib/store');
-const { createHost, FEEDBACK_URL } = require('./lib/host');
-const { createUpdates, fileSettings } = require('./lib/updates');
-
 const SMOKE = process.argv.includes('--smoke');
+let smokeDir = null; // a smoke run's throwaway userData
+
+// A smoke run must end and say what went wrong, never wait on Electron's error window: for an error nothing caught, and
+// (below, in load) for a file that cannot be loaded. A normal start is left as it is.
+function smokeCrash(what, e) {
+  console.log('SMOKE FAIL\n  ' + what + ' in the main process: ' + ((e && e.stack) || e));
+  cleanSmokeDir();
+  process.exit(3);
+}
+if (SMOKE) for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (e) => smokeCrash(event, e));
+function load(id) {
+  try { return require(id); } catch (e) {
+    if (SMOKE) smokeCrash('cannot load ' + id, e);
+    throw e;
+  }
+}
+const { createStore } = load('./lib/store');
+const { createHost, FEEDBACK_URL } = load('./lib/host');
+const { createUpdates, fileSettings } = load('./lib/updates');
+const UIText = load('./ui/text.js');
+
 const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
 
 let mainWindow = null;
@@ -15,12 +32,14 @@ let host = null; // the bridge the interface talks to (lib/host.js): requests, d
 let dataDir = null;
 let updates = null; // the version and the in-app update (lib/updates.js)
 let smokeInstalled = false; // a smoke run's stand-in for "the installer was started"
+let smokeSaveName = null; // the file name a smoke run's last save dialog would have suggested
+let lang = 'en'; // the interface's language, as the page last said (lib/host.js setLanguage): the menu and the dialogs follow it
+const words = (key) => UIText.plain(lang, UIText.message(key));
 
 // Saved data stays in %APPDATA%\api-tester whatever the product name is (the installed app is called Jawab); the MCP server computes the same path (mcp/config.js).
 app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
 
 // Smoke runs must never touch the user's real data: point userData at a throwaway dir before app is ready.
-let smokeDir = null;
 if (SMOKE) { smokeDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'apitester-smoke-')); app.setPath('userData', smokeDir); }
 
 /** Best effort: remove the throwaway userData of a smoke run. Chromium may still hold some files while the process is alive, so a detached helper retries after we are gone. */
@@ -97,7 +116,7 @@ const CHANNELS = {
   'send-request': 'sendRequest', 'cancel-request': 'cancelRequest', 'pick-file': 'pickFile', 'save-file': 'saveFile',
   'open-text-file': 'openTextFile', 'store-read': 'storeRead', 'store-write': 'storeWrite', 'open-feedback': 'openFeedback',
   'app-info': 'appInfo', 'update-check': 'updateCheck', 'update-download': 'updateDownload', 'update-install': 'updateInstall',
-  'practice-start': 'practiceStart',
+  'practice-start': 'practiceStart', 'set-language': 'setLanguage',
 };
 
 function registerIpc() {
@@ -106,14 +125,18 @@ function registerIpc() {
     dataDir,
     dialogs: {
       pickFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] })),
-      openTextFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] })),
-      saveFile: async (name) => { const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath; },
+      openTextFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: words('menu.json'), extensions: ['json'] }, { name: words('menu.allFiles'), extensions: ['*'] }] })),
+      saveFile: async (name) => {
+        if (SMOKE) { smokeSaveName = name; return null; } // no dialog in a smoke run: note the suggested name, as if cancelled
+        const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath;
+      },
     },
     onStoreChanged: (name) => {
       if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
     },
     openExternal: (url) => (SMOKE ? Promise.resolve() : shell.openExternal(url)), // a smoke run must not open the browser
     updates,
+    onLanguage: (next) => { if (next !== lang) { lang = next; buildMenu(); } },
   });
   for (const [channel, method] of Object.entries(CHANNELS)) {
     ipcMain.handle(channel, (e, payload) => { trustedSender(e); return host.call(method, payload); });
@@ -127,15 +150,17 @@ function buildMenu() {
   const help = [{ label: 'Jawab ' + info.version, enabled: false }];
   if (info.canUpdate) {
     help.push(
-      { label: 'Check for Updates', click: () => { updates.check(true); } }, // the answer shows in the window
-      { label: 'Check for Updates Automatically', type: 'checkbox', checked: info.auto, click: (item) => { updates.setAuto(item.checked); } },
+      { label: words('menu.checkUpdates'), click: () => { updates.check(true); } }, // the answer shows in the window
+      { label: words('menu.checkAutomatically'), type: 'checkbox', checked: info.auto, click: (item) => { updates.setAuto(item.checked); } },
     );
   }
-  help.push({ type: 'separator' }, { label: 'Send Feedback', click: () => { shell.openExternal(FEEDBACK_URL); } });
+  help.push({ type: 'separator' }, { label: words('menu.feedback'), click: () => { shell.openExternal(FEEDBACK_URL); } });
+  // A role keeps what the item does and its shortcut; only the words are ours.
+  const item = (role, key, more) => Object.assign({ role, label: words('menu.' + key) }, more);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools', accelerator: 'F12' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },
-    { label: 'Help', submenu: help },
+    { label: words('menu.edit'), submenu: [item('undo', 'undo'), item('redo', 'redo'), { type: 'separator' }, item('cut', 'cut'), item('copy', 'copy'), item('paste', 'paste'), item('selectAll', 'selectAll')] },
+    { label: words('menu.view'), submenu: [item('reload', 'reload'), item('toggleDevTools', 'devTools', { accelerator: 'F12' }), { type: 'separator' }, item('zoomIn', 'zoomIn'), item('zoomOut', 'zoomOut'), item('resetZoom', 'actualSize')] },
+    { label: words('menu.help'), submenu: help },
   ]));
 }
 
@@ -186,12 +211,17 @@ function runSmoke(win) {
     // a covered window is slowed by Chromium, which can push this run past its limit
     if (wc.getBackgroundThrottling() !== false) errors.push('the smoke window is throttled when covered');
     const http = require('node:http');
-    const seen = { introspection: null }; // what the fake /graphql endpoint saw for the introspection query
+    const seen = { introspection: null, hits: 0 }; // what the fake /graphql endpoint saw for the introspection query, and the requests so far
     const server = http.createServer((req, res) => {
       const chunks = [];
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
+        if (req.url === '/hits') { res.end(String(seen.hits)); return; } // how many requests came before this one
+        seen.hits++;
+        if (req.url === '/never') return; // no answer: the request stays out until it is cancelled
+        if (req.url === '/lines') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(Array.from({ length: 300 }, (_, i) => i))); return; }
+        if (req.url.split('?')[0] === '/later') { setTimeout(() => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ url: req.url })); }, 600); return; }
         if (req.url.split('?')[0] === '/graphql') { // tiny fake GraphQL endpoint: introspection fixture, otherwise echo the posted body
           res.setHeader('content-type', 'application/json');
           let j;
@@ -219,6 +249,10 @@ function runSmoke(win) {
     const port = server.address().port;
     try {
       await new Promise((r) => setTimeout(r, 2000)); // let startup errors surface
+      // first: it needs the profile as new, and leaves the interface in English, which the checks after it expect
+      const chosen = await smokeLanguageChoice(wc);
+      if (chosen.problems.length) chosen.problems.forEach((p) => errors.push('language choice: ' + p));
+      else console.log('  Language choice checks: ' + chosen.notes.join('; '));
       const report = await wc.executeJavaScript(`(${smokeInPage.toString()})(${port})`);
       if (report.problems.length) report.problems.forEach((p) => errors.push('ui: ' + p));
       else console.log('  UI checks: ' + report.notes.join('; '));
@@ -231,6 +265,9 @@ function runSmoke(win) {
       } else gql.notes.push('introspection sent as POST with the Bearer token and a JSON Content-Type');
       if (gql.problems.length) gql.problems.forEach((p) => errors.push('graphql: ' + p));
       else console.log('  GraphQL checks: ' + gql.notes.join('; '));
+      const exported = await smokeExportName(wc);
+      if (exported.problems.length) exported.problems.forEach((p) => errors.push('export: ' + p));
+      else console.log('  Export checks: ' + exported.notes.join('; '));
       const imp = await wc.executeJavaScript(`(${smokeImport.toString()})()`);
       if (imp.problems.length) imp.problems.forEach((p) => errors.push('import: ' + p));
       else console.log('  Import checks: ' + imp.notes.join('; '));
@@ -250,6 +287,32 @@ function runSmoke(win) {
       const upd = await smokeUpdates(wc);
       if (upd.problems.length) upd.problems.forEach((p) => errors.push('updates: ' + p));
       else console.log('  Update checks: ' + upd.notes.join('; '));
+      const language = await wc.executeJavaScript(`(${smokeLanguage.toString()})()`);
+      if (language.problems.length) language.problems.forEach((p) => errors.push('language: ' + p));
+      else console.log('  Language checks: ' + language.notes.join('; '));
+      const panels = await wc.executeJavaScript(`(${smokePanelsLanguage.toString()})(${port})`);
+      if (panels.problems.length) panels.problems.forEach((p) => errors.push('panels language: ' + p));
+      else console.log('  Panel language checks: ' + panels.notes.join('; '));
+      const direction = await smokeDirection(wc, port);
+      if (direction.problems.length) direction.problems.forEach((p) => errors.push('direction: ' + p));
+      else console.log('  Direction checks: ' + direction.notes.join('; '));
+      const gone = http.createServer(); // a port nothing listens on, for a refused connection
+      await new Promise((r) => gone.listen(0, '127.0.0.1', r));
+      const closed = gone.address().port;
+      await new Promise((r) => gone.close(r));
+      const inArabic = await wc.executeJavaScript(`(${smokeArabic.toString()})(${port}, ${closed})`);
+      if (inArabic.problems.length) inArabic.problems.forEach((p) => errors.push('arabic: ' + p));
+      else console.log('  Arabic checks: ' + inArabic.notes.join('; '));
+      const same = await smokeSameInBoth(wc, port, seen);
+      if (same.problems.length) same.problems.forEach((p) => errors.push('both languages: ' + p));
+      else console.log('  Both languages: ' + same.notes.join('; '));
+      const long = await smokeLongNames(wc, port);
+      if (long.problems.length) long.problems.forEach((p) => errors.push('long names: ' + p));
+      else console.log('  Long name checks: ' + long.notes.join('; '));
+      // the exceptions are test data: read here, never by the page
+      const left = await wc.executeJavaScript(`(${smokeLeftover.toString()})(${port}, ${closed}, ${JSON.stringify(require('./test/latin.js'))})`);
+      if (left.problems.length) left.problems.forEach((p) => errors.push('leftover: ' + p));
+      else console.log('  Leftover checks: ' + left.notes.join('; '));
       // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
       try {
         const dataDir = path.join(app.getPath('userData'), 'data');
@@ -291,7 +354,7 @@ async function smokeInPage(port) {
   try {
     for (let i = 0; i < 50 && !(window.App && App.ready); i++) await sleep(100);
     if (!(window.App && App.ready)) return { problems: ['app did not finish starting'], notes };
-    if (!window.api || ['sendRequest', 'cancelRequest', 'pickFile', 'saveFile', 'openTextFile', 'storeRead', 'storeWrite', 'onStoreChanged'].some((k) => typeof window.api[k] !== 'function')) problems.push('window.api incomplete');
+    if (!window.api || ['sendRequest', 'cancelRequest', 'pickFile', 'saveFile', 'openTextFile', 'storeRead', 'storeWrite', 'onStoreChanged', 'setLanguage'].some((k) => typeof window.api[k] !== 'function')) problems.push('window.api incomplete');
     ['resolveVars', 'parseQuery', 'parseCurl', 'formatJson', 'findNode', 'addEntry'].forEach((f) => { if (typeof window[f] !== 'function') problems.push('missing global ' + f); });
     for (const id of ['url-input', 'send-btn', 'method-select', 'resp-status', 'env-select', 'sidebar', 'dirty-dot', 'save-btn']) if (!$(id)) problems.push('missing #' + id);
     if (problems.length) return { problems, notes };
@@ -617,6 +680,34 @@ async function smokeGraphql(port) {
   return { problems, notes };
 }
 
+/** Smoke: exporting a collection with an Arabic name suggests that name. Leaves the collections as it found them. */
+async function smokeExportName(wc) {
+  const problems = [], notes = [];
+  const cases = [ // [collection name, suggested file name without .json]
+    ['مجموعة 1', 'مجموعة 1'],
+    ['می\u200Cخواهم', 'می\u200Cخواهم'], // a non-joiner between letters is part of the word
+    ['क्\u200Dष', 'क्\u200Dष'], // a joiner after a mark, before a letter
+    ['\u200Ca\u200C b\u200D', '_a_ b_'], // anywhere else a joiner is not
+    ['My API (v2)', 'My API _v2_'],
+    ['\u3164', 'collection'], // a letter that shows nothing
+    ['\u0301\u0302', 'collection'], // marks alone
+  ];
+  for (const [name, expected] of cases) {
+    smokeSaveName = null;
+    await wc.executeJavaScript(`(() => {
+      App.collections.push({ id: 'smoke_export', name: ${JSON.stringify(name)}, items: [] });
+      Collections.render();
+      document.querySelector('#collections-tree .tree-row[data-id="smoke_export"] .tree-menu').click();
+      [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent === 'Export').click();
+    })()`);
+    for (let i = 0; i < 40 && smokeSaveName === null; i++) await new Promise((r) => setTimeout(r, 50));
+    if (smokeSaveName !== expected + '.json') problems.push('suggested export name for ' + JSON.stringify(name) + ': ' + JSON.stringify(smokeSaveName));
+    await wc.executeJavaScript(`(() => { App.collections = App.collections.filter((c) => c.id !== 'smoke_export'); Collections.render(); })()`);
+  }
+  if (!problems.length) notes.push('a suggested file name keeps any script and is never invisible');
+  return { problems, notes };
+}
+
 // Runs inside the renderer, after smokeGraphql: Collections.importFile with small inline Postman documents (never files).
 // Puts App.envs, App.globals, App.activeEnv and App.collections back as it found them, so the steps after it see what they expect.
 async function smokeImport() {
@@ -750,7 +841,7 @@ async function smokeLearn() {
   const searchFor = (q) => { $('sb-search').value = q; $('sb-search').dispatchEvent(new Event('input', { bubbles: true })); };
   try {
     for (const id of ['sb-tab-learn', 'sb-learn', 'learn-card']) if (!$(id)) return { problems: ['missing #' + id], notes };
-    const before = { lang: App.learn.lang, done: App.learn.done['first-api'], collections: App.collections, width: $('sidebar').getBoundingClientRect().width, request: JSON.stringify(App.req) };
+    const before = { lang: I18n.lang(), done: App.learn.done['first-api'], collections: App.collections, width: $('sidebar').getBoundingClientRect().width, request: JSON.stringify(App.req) };
 
     click('sb-tab-learn');
     if (!shown('sb-learn') || shown('sb-collections') || shown('sb-search')) problems.push('Learn tab: pane not shown, or the search box not hidden');
@@ -758,25 +849,25 @@ async function smokeLearn() {
     if (!shown('sb-collections') || !shown('sb-search')) problems.push('back on Collections the search box is missing');
 
     click('sb-tab-learn');
-    click('learn-lang-en');
+    App.setLang('en');
     const steps = document.querySelectorAll('#sb-learn [id^="learn-step-"]');
     if (steps.length !== 5) problems.push('expected 5 steps, got ' + steps.length);
     const progress = () => $('learn-progress').textContent;
     if (progress() !== '0 of 5 done') problems.push('progress: "' + progress() + '"');
     if (!shown('learn-start') || shown('learn-again')) problems.push('with nothing done: Start lesson must show and Start again must not');
+    if ($('learn-lang-en') || $('learn-lang-ar')) problems.push('the lesson still has its own language buttons');
 
-    $('learn-lang-ar').focus();
-    click('learn-lang-ar');
+    // the lesson follows the interface's language
+    App.setLang('ar');
     const content = $('learn-content');
-    if (content.dir !== 'rtl' || content.lang !== 'ar') problems.push('Arabic: dir/lang are ' + content.dir + '/' + content.lang);
-    if ($('learn-lang-ar').getAttribute('aria-pressed') !== 'true' || $('learn-lang-en').getAttribute('aria-pressed') !== 'false') problems.push('Arabic: aria-pressed is wrong');
-    if (document.activeElement !== $('learn-lang-ar')) problems.push('focus left the language button');
-    if ($('sb-tab-learn').textContent !== 'Learn') problems.push('tab label changed with the language');
+    if (content.hasAttribute('lang') || content.hasAttribute('dir') || getComputedStyle(content).direction !== 'rtl') problems.push('Arabic: the pane does not follow the page');
+    if (content.querySelector('h2').textContent !== LESSON.title.ar || $('learn-step-send').textContent.indexOf(LESSON.steps[0].text.ar.title) < 0 || progress() !== 'اكتمل 0 من 5') problems.push('Arabic pane: ' + content.textContent);
     await Data.flush();
     const ws = await window.api.storeRead('workspace');
-    if (!ws.learn || ws.learn.lang !== 'ar') problems.push('workspace.json learn: ' + JSON.stringify(ws.learn));
-    else notes.push('Arabic is right to left and saved');
-    click('learn-lang-en');
+    if (ws.lang !== 'ar' || !ws.learn || 'lang' in ws.learn) problems.push('workspace.json: lang ' + ws.lang + ', learn ' + JSON.stringify(ws.learn));
+    else notes.push('the lesson follows the interface into Arabic, and keeps no language of its own');
+    App.setLang('en');
+    if (progress() !== '0 of 5 done' || content.querySelector('h2').textContent !== LESSON.title.en) problems.push('back to English: ' + content.textContent);
 
     App.learn.done['first-api'] = ['filter'];
     Learn.render();
@@ -789,13 +880,14 @@ async function smokeLearn() {
     if (document.activeElement !== $('learn-start')) problems.push('focus was lost after Start again');
 
     for (const lang of ['en', 'ar']) {
-      click('learn-lang-' + lang);
+      App.setLang(lang);
       Sidebar.setWidth(200);
       const side = $('sidebar').getBoundingClientRect();
       const bad = [...document.querySelectorAll('#sb-tabs .tab')].filter((t) => { const r = t.getBoundingClientRect(); return t.scrollWidth > t.clientWidth || r.left < side.left || r.right > side.right; });
       if (Math.round(side.width) !== 200 || bad.length) problems.push('at ' + side.width + ' px these tab labels overflow: ' + bad.map((t) => t.textContent));
       if ($('sb-learn').scrollWidth > $('sb-learn').clientWidth) problems.push('the Learn pane overflows at 200 px (' + lang + ')');
     }
+    App.setLang('en');
     click('sb-tab-collections');
     if ($('sb-collections').scrollWidth > $('sb-collections').clientWidth) problems.push('the Collections pane overflows at 200 px');
     Sidebar.setWidth(before.width);
@@ -819,7 +911,14 @@ async function smokeLearn() {
     const origin = practice.origin;
     const kept = { history: App.history, linked: App.linkedItemId, fromMcp: App.mcpFromHistory, expanded: Object.assign({}, App.expanded) };
     const words = LEARN_TEXT.en;
-    const stepText = (id, lang) => LESSON.steps.find((s) => s.id === id).text[lang || 'en'];
+    // the lesson's texts as they are shown: with the buttons and tabs they name
+    const stepText = (id, lang = 'en') => Object.fromEntries(Object.entries(LESSON.steps.find((s) => s.id === id).text[lang]).map(([k, v]) => [k, UIText.fillNames(lang, v)]));
+    const learnText = (lang, key) => UIText.fillNames(lang, LEARN_TEXT[lang][key]);
+    // the sentence names the Send button by the very words the button shows
+    const namesSend = (what) => {
+      const words = $('send-btn').textContent, quoted = I18n.lang() === 'ar' ? '«' + words + '»' : words;
+      check(shown('send-btn') && words === UIText.TEXT[I18n.lang()]['request.send'] && $('learn-card-text').textContent.includes(quoted), what + ': the lesson does not name the Send button "' + words + '": ' + $('learn-card-text').textContent);
+    };
     const check = (ok, what) => { if (!ok) problems.push('learn-card: ' + what); return ok; };
     const waitFor = async (fn, what) => {
       for (const end = Date.now() + 4000; Date.now() < end;) { if (fn()) return true; await new Promise((r) => setTimeout(r, 20)); }
@@ -837,13 +936,13 @@ async function smokeLearn() {
     const send = async () => {
       const n = App.history.length;
       click('send-btn');
-      await waitFor(() => App.history.length > n && $('send-btn').textContent === 'Send', 'a send to finish');
+      await waitFor(() => App.history.length > n && $('send-btn').textContent === UIText.TEXT[I18n.lang()]['request.send'], 'a send to finish');
     };
     const sent = (path, status) => [{ method: 'GET', url: origin + path }, { ok: true, status }];
     const focused = () => document.activeElement.id || document.activeElement.tagName;
     // both buttons of a prompt are described by its question, so that it is read out with them
     const described = (what, ...buttons) => {
-      const question = $('editor-prompt').querySelector('span');
+      const question = $('editor-prompt').querySelector('span[id]');
       check(!!question.id && document.querySelectorAll('#' + question.id).length === 1 && buttons.every((b) => !!$(b) && $(b).getAttribute('aria-describedby') === question.id), what + ': buttons not described by the question');
       return question.id;
     };
@@ -857,7 +956,7 @@ async function smokeLearn() {
     const promptSays = (lang, what) => {
       const p = $('editor-prompt'), w = LEARN_TEXT[lang];
       described(what, 'replace-btn', 'replace-cancel');
-      check(p.lang === lang && p.dir === (lang === 'ar' ? 'rtl' : 'ltr'), what + ': prompt lang/dir ' + p.lang + '/' + p.dir);
+      check(!p.hasAttribute('lang') && !p.hasAttribute('dir') && getComputedStyle(p).direction === (lang === 'ar' ? 'rtl' : 'ltr'), what + ': the prompt does not follow the page');
       check(!!$('replace-btn') && p.querySelector('span').textContent === w.replaceAsk && $('replace-btn').textContent === w.replace && $('replace-cancel').textContent === w.cancel, what + ': prompt words: ' + p.textContent);
     };
     // success looks different from an instruction: its own colour and a check mark that is not read out
@@ -881,7 +980,7 @@ async function smokeLearn() {
     };
 
     App.history = [];
-    App.learn.lang = 'en';
+    App.setLang('en');
     App.learn.done['first-api'] = [];
     App.collections = [];
     Learn.render();
@@ -902,18 +1001,23 @@ async function smokeLearn() {
     check(document.activeElement === $('learn-step-send'), 'Cancel did not give the focus back');
     check(url() === 'https://example.com/mine' && !shown('learn-card'), 'Cancel did not keep the request: ' + url());
 
-    // the prompt speaks the lesson's language, also when that changes while it is open
-    click('learn-lang-ar');
+    // the prompt speaks the interface's language, also when that changes while it is open
+    App.setLang('ar');
     open('send');
     await waitFor(() => $('replace-btn'), 'the Arabic Replace prompt');
     promptSays('ar', 'Arabic');
-    click('learn-lang-en');
+    App.setLang('en');
     promptSays('en', 'switched to English');
     const firstQuestion = described('the first prompt', 'replace-btn', 'replace-cancel');
     click('replace-cancel');
     open('send');
     await waitFor(() => $('replace-btn'), 'another prompt');
     check(described('the second prompt', 'replace-btn', 'replace-cancel') !== firstQuestion, 'two prompts share a question id');
+    // the Cancel that ask() made is bound to a message of its own: the lesson's words still win
+    App.setLang('ar');
+    promptSays('ar', 'switched to Arabic while open');
+    App.setLang('en');
+    promptSays('en', 'switched back to English');
     // cleared by something else while it holds the focus: the address box takes it
     const clearedBy = async (what, action) => {
       open('send');
@@ -927,18 +1031,25 @@ async function smokeLearn() {
     await clearedBy('an outside reload', async () => { await Data.flush(); await App.applyExternal('environments'); });
     await clearedBy('the MCP gate', () => {
       App.mcpFromHistory = 'smoke';
-      check(Editor.mcpGate('http://smoke.invalid/', 'url', 'Send', () => {}), 'the MCP gate did not ask');
+      check(Editor.mcpGate('http://smoke.invalid/', 'url', 'mcp.sendAnyway', () => {}), 'the MCP gate did not ask');
       described('the MCP prompt', 'mcp-confirm', 'mcp-confirm-cancel');
     });
-    check($('editor-prompt').lang === '' && $('editor-prompt').dir === '', 'the MCP prompt kept the lesson language');
+    App.setLang('ar'); // the question of the MCP gate is not the lesson's to word
+    check(!!$('mcp-confirm-cancel') && $('mcp-confirm-cancel').textContent === UIText.TEXT.ar['common.cancel'] && !$('editor-prompt').textContent.includes(LEARN_TEXT.ar.replaceAsk), 'the MCP prompt after a change of language: ' + $('editor-prompt').textContent);
+    App.setLang('en');
     Editor.clearPrompt();
     App.mcpFromHistory = null;
     open('send');
     await waitFor(() => $('replace-btn'), 'the Replace prompt again');
+    App.setLang('ar'); // its buttons still work after their words change
+    promptSays('ar', 'Arabic, before Replace');
     $('replace-btn').focus(); // as a keyboard user: the button goes away with the prompt
     click('replace-btn');
     check(url() === origin + '/books' && shown('learn-card'), 'Replace did not load step 1: ' + url());
     check(document.activeElement === $('learn-card'), 'focus was lost after Replace');
+    namesSend('step 1 in Arabic');
+    App.setLang('en');
+    namesSend('step 1 in English');
     check($('learn-card').getAttribute('aria-describedby') === 'learn-card-text learn-card-result', 'the card is not described by its words');
     check(currentRows() === 'learn-step-send=step', 'the open step is not marked: ' + currentRows());
     check(cardText().includes('Step 1 of 5: ' + stepText('send').title) && cardText().includes(stepText('send').task), 'step 1 text: ' + cardText());
@@ -982,6 +1093,10 @@ async function smokeLearn() {
     check(currentRows() === 'learn-step-filter=step', 'the open step after Next: ' + currentRows());
     await send();
     check(result() === stepText('filter').hint && ticked() === 'send' && cardText().includes(stepText('filter').task), 'unchanged step 2 should give the hint and no tick: ' + cardText());
+    App.setLang('ar'); // in the middle of a step: the step, its result and the ticks stay
+    check(Learn.current() === 'filter' && result() === stepText('filter', 'ar').hint && ticked() === 'send' && cardText().includes(stepText('filter', 'ar').task) && progress() === 'اكتمل 1 من 5', 'mid-step in Arabic: ' + cardText());
+    App.setLang('en');
+    check(Learn.current() === 'filter' && result() === stepText('filter').hint && ticked() === 'send', 'mid-step back in English: ' + cardText());
     looksDone(false, 'a hint');
 
     type('ftp://example.com/x'); // refused as INVALID before it goes anywhere
@@ -1000,12 +1115,12 @@ async function smokeLearn() {
     ring('learn-do');
     click('learn-do');
     check(url() === origin + '/books?author=Taha' && App.history.length === entries + 1 && Learn.current() === 'filter', 'Do it for me: ' + url());
-    const filled = (lang) => result() === LEARN_TEXT[lang].filled && !$('learn-card-result').classList.contains('warn-text') && !$('learn-card-result').classList.contains('success-text');
+    const filled = (lang) => result() === learnText(lang, 'filled') && !$('learn-card-result').classList.contains('warn-text') && !$('learn-card-result').classList.contains('success-text');
     check(filled('en'), 'Do it for me says: ' + result());
     check(focused() === 'learn-do' && /^200/.test(status()), 'Do it for me moved the focus or cleared the response: ' + focused() + ', ' + status());
-    click('learn-lang-ar');
+    App.setLang('ar');
     check(filled('ar'), 'Do it for me in Arabic: ' + result());
-    click('learn-lang-en');
+    App.setLang('en');
     await send();
     check(ticked() === 'send,filter' && result().includes(stepText('filter').explain) && !shown('learn-do'), 'step 2 not done: ' + cardText());
 
@@ -1021,14 +1136,14 @@ async function smokeLearn() {
     check(cardText() === second && ticked() === 'send,filter', 'a later wrong result changed a done card');
 
     // Arabic in place, keeping the result
-    click('learn-lang-ar');
+    App.setLang('ar');
     const card = $('learn-card');
-    check(card.dir === 'rtl' && card.lang === 'ar' && result().includes(stepText('filter', 'ar').explain), 'Arabic card: ' + cardText());
+    check(!card.hasAttribute('lang') && !card.hasAttribute('dir') && getComputedStyle(card).direction === 'rtl' && result().includes(stepText('filter', 'ar').explain), 'Arabic card: ' + cardText());
     const isolated = [...card.querySelectorAll('bdi[dir="ltr"]')].map((e) => e.textContent);
     check(isolated.includes('?') && isolated.includes('[]'), 'code not isolated in Arabic: ' + isolated.join('|'));
     check($('learn-close').getAttribute('aria-label') === LEARN_TEXT.ar.close, 'close label in Arabic');
-    click('learn-lang-en');
-    check(card.dir === 'ltr' && result().includes(stepText('filter').explain), 'back to English: ' + cardText());
+    App.setLang('en');
+    check(getComputedStyle(card).direction === 'ltr' && result().includes(stepText('filter').explain), 'back to English: ' + cardText());
 
     for (const [id, path] of [['error', '/books/99'], ['create', '/books'], ['token', '/me']]) {
       await openAndWait(id);
@@ -1043,6 +1158,23 @@ async function smokeLearn() {
     }
     check(progress() === '5 of 5 done' && result().includes(words.finished) && !shown('learn-next'), 'finished lesson: ' + progress() + ' / ' + cardText());
     looksDone(true, 'the finished lesson');
+
+    // the whole lesson again, in Arabic from start to finish
+    App.setLang('ar');
+    click('learn-again');
+    for (const { id, solution } of LESSON.steps) {
+      await openAndWait(id);
+      if (id === 'token') {
+        await send();
+        check(result() === stepText(id, 'ar').hint, 'Arabic: no hint after the first 401: ' + result());
+      }
+      if (solution) click('learn-do');
+      await send();
+      check(result().includes(stepText(id, 'ar').explain), 'Arabic: step ' + id + ' not done: ' + result());
+    }
+    check(progress() === 'اكتمل 5 من 5' && result().includes(LEARN_TEXT.ar.finished) && !shown('learn-next'), 'the lesson finished in Arabic: ' + progress() + ' / ' + cardText());
+    App.setLang('en');
+    check(progress() === '5 of 5 done' && result().includes(words.finished), 'the finished lesson back in English: ' + cardText());
 
     const finishedShown = () => result().includes(words.finished) && !shown('learn-next');
     // replaying a finished lesson: a step before the last still offers Next
@@ -1074,10 +1206,13 @@ async function smokeLearn() {
     open('filter');
     await waitFor(() => $('replace-btn'), 'the prompt for an edited saved practice request');
     promptSays('en', 'the edited saved request');
-    // the app's own prompts stay English, and are not the lesson's to clear
+    // the app's own prompts are not the lesson's to word or to clear
     if ($('replace-cancel')) $('replace-cancel').focus();
     Editor.guarded(() => {});
-    check(!!$('discard-btn') && $('editor-prompt').lang === '' && $('editor-prompt').dir === '' && /Discard unsaved changes/.test($('editor-prompt').textContent), 'the Discard prompt: ' + $('editor-prompt').textContent);
+    check(!!$('discard-btn') && /Discard unsaved changes/.test($('editor-prompt').textContent), 'the Discard prompt: ' + $('editor-prompt').textContent);
+    App.setLang('ar');
+    check(!!$('discard-cancel') && $('discard-cancel').textContent === UIText.TEXT.ar['common.cancel'] && $('editor-prompt').textContent.includes(UIText.TEXT.ar['editor.discardQuestion']), 'the Discard prompt in Arabic: ' + $('editor-prompt').textContent);
+    App.setLang('en');
     check(focused() === 'url-input', 'another prompt took the focused one away: focus on ' + focused());
     Editor.clearPrompt();
     open('filter');
@@ -1107,7 +1242,7 @@ async function smokeLearn() {
     await waitFor(() => $('replace-btn'), 'the prompt before Replace for Do it for me');
     $('replace-btn').focus();
     click('replace-btn');
-    check(focused() === 'learn-do' && result() === words.filled, 'Do it for me through Replace: focus on ' + focused() + ', ' + result());
+    check(focused() === 'learn-do' && result() === learnText('en', 'filled'), 'Do it for me through Replace: focus on ' + focused() + ', ' + result());
     await asks('a look-alike host', origin + '@example.com/books', () => open('error')); // parses to example.com
     await asks('an address with a variable', origin + '/books?a={{b}}', () => open('filter'));
     Learn.onResult('filter', ...sent('/books?author=Taha', 200));
@@ -1199,7 +1334,7 @@ async function smokeLearn() {
     App.touch();
 
     App.collections = before.collections;
-    App.learn.lang = before.lang;
+    App.setLang(before.lang);
     App.learn.done['first-api'] = before.done;
     Learn.render();
     Collections.render();
@@ -1237,14 +1372,17 @@ async function smokeLearnOffline(wc) {
   try {
     practiceStart(() => { throw new Error('smoke: the practice server cannot start'); });
     await run(`
-      window.__smokeBefore = { request: JSON.stringify(App.req), lang: App.learn.lang };
-      App.learn.lang = 'en'; Learn.render();
+      window.__smokeBefore = { request: JSON.stringify(App.req), lang: I18n.lang() };
+      App.setLang('en');
       $('sb-tab-learn').click();
       $('url-input').value = 'https://example.com/keep'; $('url-input').dispatchEvent(new Event('input', { bubbles: true }));
       $('learn-step-send').click();
       await waitFor(() => shown('learn-card'), 'the no-server card');
       check(document.activeElement === $('learn-card') && $('learn-card-result').getAttribute('aria-live') === 'off', 'the no-server card: focus on ' + (document.activeElement.id || document.activeElement.tagName) + ', live ' + $('learn-card-result').getAttribute('aria-live'));
       check($('learn-card-result').textContent === LEARN_TEXT.en.noServer && shown('learn-retry'), 'no-server card: ' + $('learn-card').textContent);
+      App.setLang('ar');
+      check($('learn-card-result').textContent === LEARN_TEXT.ar.noServer && $('learn-retry').textContent === LEARN_TEXT.ar.retry && shown('learn-retry'), 'no-server card in Arabic: ' + $('learn-card').textContent);
+      App.setLang('en');
       check(!shown('learn-do') && !shown('learn-next') && !$('replace-btn') && url() === 'https://example.com/keep', 'a failed start touched the editor');
       $('learn-close').click();
       check(!shown('learn-card') && url() === 'https://example.com/keep', 'close on the no-server card');
@@ -1292,7 +1430,7 @@ async function smokeLearnOffline(wc) {
 
       $('learn-close').click();
       App.req = JSON.parse(window.__smokeBefore.request); ReqUI.refreshAll(); App.touch();
-      App.learn.lang = window.__smokeBefore.lang; Learn.render();
+      App.setLang(window.__smokeBefore.lang);
       $('sb-tab-collections').click();
       await Data.flush();
     `);
@@ -1431,7 +1569,7 @@ async function smokeLearnOffline(wc) {
       check(Store.get('sidebarPx', null) === stored, 'a click on the sidebar edge saved the narrow width: ' + Store.get('sidebarPx', null));
       // step 5 with its longest words, after the 401: the Token box and Do it for me are both in view without scrolling
       for (const lang of ['en', 'ar']) {
-        App.learn.lang = lang;
+        App.setLang(lang);
         $('learn-step-token').click();
         await waitFor(() => Learn.current() === 'token', 'step 5');
         Learn.onResult('token', buildSpec(App.req), { ok: true, status: 401 });
@@ -1448,7 +1586,7 @@ async function smokeLearnOffline(wc) {
         inside($('req-pane'), $('split'), 'request pane');
         Editor.load(normalizeRequest({}), null);
       }
-      App.learn.lang = 'en'; Learn.render();
+      App.setLang('en');
       // Jawab reopened in mid-lesson: the request is back without its card. Untouched, it is replaced without a question; changed, Jawab asks.
       const step = LESSON.steps[2], origin = (await window.api.practiceStart()).origin;
       Editor.load(lessonRequest(step, origin, false), null);
@@ -1502,7 +1640,7 @@ async function smokeExternal(wc, ext) {
       await Data.flush();
       window.__toasts = [];
       const orig = window.toast;
-      window.toast = function (m, k) { window.__toasts.push(String(m)); return orig.apply(this, arguments); };
+      window.toast = function (m, k) { const out = orig.apply(this, arguments); window.__toasts.push(document.getElementById('toast').textContent); return out; };
       const col = App.collections.find((c) => c.items.some((n) => n.type === 'request'));
       const req = col.items.find((n) => n.type === 'request');
       App.expanded[col.id] = true;
@@ -1678,7 +1816,7 @@ async function smokeExternal(wc, ext) {
       });
       await waitFor(`!!(App.collections[0] && JSON.stringify(App.collections).includes('"previousHost":"https://127.0.0.1:1"'))`, 3000);
       await js(`Editor.load(findNode(App.collections, window.__linked).node.request, window.__linked)`);
-      const gate = await js(`({ down: Editor.mcpGate('http://127.0.0.1:1/x', 'url', 'Send', function () {}), same: (Editor.clearPrompt(), Editor.mcpGate('https://127.0.0.1:1/x', 'url', 'Send', function () {})) })`);
+      const gate = await js(`({ down: Editor.mcpGate('http://127.0.0.1:1/x', 'url', 'mcp.sendAnyway', function () {}), same: (Editor.clearPrompt(), Editor.mcpGate('https://127.0.0.1:1/x', 'url', 'mcp.sendAnyway', function () {})) })`);
       await js(`Editor.clearPrompt()`);
       if (!gate.down || gate.same) problems.push('R2-hardening: https -> http on the same host did not ask / the unchanged scheme asked: ' + JSON.stringify(gate));
       else notes.push('R2-hardening scheme downgrade asks, same origin does not');
@@ -1739,6 +1877,1274 @@ async function smokeUpdates(wc) {
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
   }
+  return { problems, notes };
+}
+
+/**
+ * Gives the smoke window this content width and waits until the page is exactly that wide. A window that somebody minimized or
+ * maximized takes no size, and one moved off every screen takes it 16 px too wide, so it is brought back and set again. Now and
+ * then the window takes a size and the page keeps its old one; why is not known, so the message records the window's state.
+ */
+async function smokeResize(win, width, height) {
+  let ask = [width, height], got = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (win.isMinimized()) win.restore();
+    if (win.isMaximized()) win.unmaximize();
+    if (attempt) { win.setPosition(0, 0); await win.webContents.capturePage().catch((e) => console.log('  resize: no picture: ' + e.message)); } // a fresh frame, in case the page waits for one
+    win.setContentSize(...ask);
+    for (const end = Date.now() + 2000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) {
+      got = await win.webContents.executeJavaScript('[window.innerWidth, window.innerHeight]');
+      if (got[0] === width && got[1] === height) {
+        if (attempt) console.log('  resize: ' + width + 'x' + height + ' needed ' + (attempt + 1) + ' attempts');
+        return [];
+      }
+    }
+    const content = win.getContentSize(); // a frame that was not taken off: ask for that much less
+    ask = [width, height].map((want, i) => (attempt && Math.abs(content[i] - ask[i]) <= 32 ? want - (content[i] - ask[i]) : ask[i]));
+  }
+  return ['the window did not get ' + width + 'x' + height + ': inner ' + got + ', content ' + win.getContentSize() + ', size ' + win.getSize() +
+    ', bounds ' + JSON.stringify(win.getBounds()) + ', page ' + await win.webContents.executeJavaScript('document.visibilityState') +
+    ', the computer ' + powerMonitor.getSystemIdleState(60) + (win.isMinimized() ? ', minimized' : '') + (win.isMaximized() ? ', maximized' : '') +
+    (win.isFocused() ? ', focused' : ', not focused')];
+}
+
+// Runs in the main process: many very long variable names, or a very long server name, in the question and the notice about
+// a change an AI tool made leave the address the request goes to and both buttons in the window, in both languages, also
+// when the language or the size of the window changes while the question is open.
+async function smokeLongNames(wc, port) {
+  const problems = [], win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
+  win.setMinimumSize(400, 400); // 600 wide is what a VS Code panel can be
+  const js = (code) => wc.executeJavaScript(code);
+  const base = 'http://127.0.0.1:' + port;
+  const host = 'a-very-long-server-name.'.repeat(130) + 'test'; // .test never leads anywhere
+  await js(`window.longKept = { globals: App.globals, width: Store.get('sidebarPx', 280) }; Sidebar.setWidth(280);
+    window.longLook = (key, whole) => { // what is wrong with the open question: key is the address, whole: all of it must show
+      const $ = (id) => document.getElementById(id), question = $('mcp-confirm-text');
+      if (!question) return ['no question'];
+      const wrong = [], inside = (r) => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+      const hit = (r, el) => { const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!at && el.contains(at); };
+      const from = question.textContent.lastIndexOf(key), walk = document.createTreeWalker(question, NodeFilter.SHOW_TEXT), range = document.createRange();
+      for (let node, at = 0; (node = walk.nextNode()); at += node.data.length) {
+        if (from >= at && from < at + node.data.length) range.setStart(node, from - at);
+        if (from + key.length > at && from + key.length <= at + node.data.length) range.setEnd(node, from + key.length - at);
+      }
+      const rects = [...range.getClientRects()], shown = whole ? rects : rects.slice(-1);
+      if (from < 0 || !shown.length || !shown.every((r) => inside(r) && hit(r, question))) wrong.push('the address is not all in the window: ' + shown.map((r) => [r.top, r.bottom].map(Math.round) + (hit(r, question) ? '' : ' under ' + (document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) || {}).id)) + ' of ' + innerHeight);
+      for (const id of ['mcp-confirm', 'mcp-confirm-cancel']) { const r = $(id).getBoundingClientRect(); if (!inside(r) || !hit(r, $(id))) wrong.push(id + ' is not in the window: ' + [r.left, r.right, r.top, r.bottom].map(Math.round) + ' of ' + innerWidth + 'x' + innerHeight); }
+      if (document.documentElement.scrollWidth > innerWidth) wrong.push('the window scrolls sideways');
+      return wrong;
+    }; 0`);
+  for (const [width, height] of [[900, 600], [600, 700]]) {
+    problems.push(...await smokeResize(win, width, height));
+    for (const lang of ['en', 'ar']) {
+      for (const kind of ['names with spaces', 'names without spaces', 'names of tall characters', 'a long server name']) {
+        const found = await js(`(async () => {
+          const $ = (id) => document.getElementById(id), kind = ${JSON.stringify(kind)};
+          App.setLang(${JSON.stringify(lang)}); Learn.leave(); Editor.clearPrompt();
+          const tall = kind === 'names of tall characters';
+          const names = Array.from({ length: tall ? 5 : 20 }, (_, i) => tall ? 'v' + i + '\\u{12031}'.repeat(90) : kind === 'names with spaces' ? 'v' + i + ' ' + 'word '.repeat(520) + 'end' : 'v' + i + 'n'.repeat(2600));
+          const many = kind !== 'a long server name';
+          const key = many ? ${JSON.stringify(base)} : 'http://${host}:80';
+          App.globals = many ? names.map((n, i) => ({ key: n, value: 'x', enabled: true, modifiedBy: 'mcp', modifiedAt: i + 1, previousValue: kind === 'names with spaces' ? 'p'.repeat(200) : undefined }))
+            : [{ key: 'h', value: ${JSON.stringify(host)}, enabled: true, modifiedBy: 'mcp', modifiedAt: 1 }];
+          Editor.load(normalizeRequest({ url: many ? key + '/' + names.map((n) => '{{' + n + '}}').join('') : 'http://{{h}}/x' }), null);
+          $('send-btn').click();
+          await new Promise((r) => setTimeout(r, 150));
+          const question = $('mcp-confirm-text');
+          if (!question) return ['no question'];
+          const wrong = longLook(key, many), whole = question.textContent, box = question.closest('.ask-scroll') || question;
+          // names alone leave the whole question in view; with old values or a huge server name it scrolls, and opens at its end
+          if (kind === 'names without spaces' && box.scrollHeight > box.clientHeight + 1) wrong.push('the question needs scrolling: ' + box.scrollHeight + ' in ' + box.clientHeight);
+          if (many && !tall) {
+            for (const text of [whole, $('mcp-banner').textContent]) {
+              const plainText = text.replace(/[\\u2066-\\u2069]/g, '');
+              if (/n{80}/.test(plainText) || !plainText.includes('…') || !plainText.includes('15') || plainText.includes('v5')) wrong.push('the names are not shortened to 5 of 79 characters: ' + plainText.slice(0, 300));
+            }
+          }
+          for (const other of [${JSON.stringify(lang === 'en' ? 'ar' : 'en')}, ${JSON.stringify(lang)}]) { // the question stays open
+            App.setLang(other);
+            await new Promise((r) => setTimeout(r, 50));
+            longLook(key, many).forEach((p) => wrong.push('after a change to ' + other + ': ' + p));
+          }
+          window.longKey = key;
+          return wrong;
+        })()`);
+        found.forEach((p) => problems.push(width + 'x' + height + ', ' + lang + ', ' + kind + ': ' + p));
+        for (const [w, h] of width === 900 ? [[1100, 700], [600, 700], [400, 500], [900, 600]] : []) { // the question stays open
+          problems.push(...await smokeResize(win, w, h));
+          (await js(`new Promise((r) => setTimeout(r, 50)).then(() => longLook(longKey, ${kind !== 'a long server name'}))`))
+            .forEach((p) => problems.push('resized to ' + w + 'x' + h + ', ' + lang + ', ' + kind + ': ' + p));
+        }
+        await js(`document.getElementById('mcp-confirm-cancel').click()`);
+      }
+    }
+  }
+  await js(`App.setLang('en'); App.globals = window.longKept.globals; Sidebar.setWidth(window.longKept.width); delete window.longKept; delete window.longLook; delete window.longKey; Editor.load(normalizeRequest({}), null); App.saveWorkspace()`);
+  problems.push(...await smokeResize(win, size[0], size[1]));
+  win.setMinimumSize(...least);
+  return { problems, notes: ['very long variable and server names leave the address and both buttons in the window, in both languages'] };
+}
+
+// Runs in the main process, before every other check: the first language of a new profile, the choice made with the top
+// bar's menu, what is saved, the desktop menu and the top bar's fit. Ends with English chosen.
+async function smokeLanguageChoice(wc) {
+  const problems = [], notes = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const js = (code) => wc.executeJavaScript(code);
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const waitFor = async (code) => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(20)) { if (await js(code)) return true; } return false; };
+  const words = (lang, key) => UIText.plain(lang, UIText.message(key));
+  const menu = () => Menu.getApplicationMenu().items;
+  const menuIs = async (lang, what) => {
+    for (const end = Date.now() + 4000; Date.now() < end && menu()[0].label !== words(lang, 'menu.edit'); await sleep(20));
+    const got = menu().map((m) => m.label + ': ' + m.submenu.items.filter((i) => i.type !== 'separator' && !i.label.startsWith('Jawab ')).map((i) => i.label).join(', '));
+    const named = (top, names) => words(lang, 'menu.' + top) + ': ' + names.map((n) => words(lang, 'menu.' + n)).join(', ');
+    const want = [named('edit', ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll']), named('view', ['reload', 'devTools', 'zoomIn', 'zoomOut', 'actualSize']), named('help', ['checkUpdates', 'checkAutomatically', 'feedback'])];
+    check(JSON.stringify(got) === JSON.stringify(want), what + ': the desktop menu is ' + JSON.stringify(got));
+  };
+  // what a menu item does, apart from its words: a change of language may change the labels only
+  const does = () => JSON.stringify(menu().flatMap((m) => m.submenu.items.map((i) => [i.role || null, i.accelerator || null, i.type, i.checked])));
+  const state = () => js(`(() => ({ chosen: App.lang, page: document.documentElement.lang, dir: document.documentElement.dir, i18n: I18n.lang(), menu: document.getElementById('lang-select').value, kept: localStorage.getItem('apitester.lang'), system: navigator.language, send: document.getElementById('send-btn').textContent }))()`);
+  const saved = async () => { await js('(async () => { App.saveWorkspace(); await Data.flush(); })()'); return JSON.parse(fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8')); };
+  const reload = async () => {
+    await js('Data.flush()');
+    const loaded = new Promise((r) => wc.once('did-finish-load', r));
+    wc.reload();
+    await loaded;
+    check(await waitFor('!!(window.App && App.ready)'), 'the app did not start again after a reload');
+  };
+  const choose = (lang) => js(`(() => { const s = document.getElementById('lang-select'); s.value = '${lang}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  try {
+    check(await waitFor('!!(window.App && App.ready)'), 'the app did not finish starting');
+    const first = await state();
+    const system = UIText.pickLang(null, first.system);
+    check(first.chosen === null && first.kept === null, 'a new profile has a choice: ' + JSON.stringify(first));
+    check(first.i18n === system && first.page === system && first.menu === system && first.dir === (system === 'ar' ? 'rtl' : 'ltr'), 'the first language is not the system\'s: ' + JSON.stringify(first));
+    await menuIs(system, 'at the first start'); // nobody has touched the language menu
+    const before = does();
+    const unchosen = await saved();
+    check(!('lang' in unchosen) && !('lang' in unchosen.learn), 'a language nobody chose was saved: ' + JSON.stringify({ lang: unchosen.lang, learn: unchosen.learn }));
+    notes.push('system ' + first.system + ' starts in ' + system + ', desktop menu too, nothing saved');
+
+    // the copy kept for the first paint does not outlive a workspace with no choice; an unknown saved value is no choice
+    await js(`localStorage.setItem('apitester.lang', '"${system === 'ar' ? 'en' : 'ar'}"')`);
+    await reload();
+    const stale = await state();
+    check(stale.chosen === null && stale.kept === null && stale.i18n === system, 'a stale copy counted as a choice: ' + JSON.stringify(stale));
+    await js('Data.flush()');
+    fs.writeFileSync(path.join(dataDir, 'workspace.json'), JSON.stringify(Object.assign(await saved(), { lang: 'fr' })));
+    await js(`Data.reload('workspace').then(() => App.init())`);
+    check((await js('App.lang')) === null && !('lang' in await saved()), 'an unknown saved language counted as a choice');
+
+    await choose('ar');
+    let now = await state();
+    check(now.chosen === 'ar' && now.i18n === 'ar' && now.dir === 'rtl' && now.kept === '"ar"' && now.send === words('ar', 'request.send'), 'after choosing Arabic: ' + JSON.stringify(now));
+    await menuIs('ar', 'after choosing Arabic');
+    check(does() === before, 'the Arabic menu does other things: ' + does() + ' was ' + before);
+    check((await saved()).lang === 'ar', 'Arabic was not saved');
+    await reload();
+    now = await state();
+    check(now.chosen === 'ar' && now.i18n === 'ar' && now.menu === 'ar', 'Arabic after a reload: ' + JSON.stringify(now));
+    await menuIs('ar', 'Arabic after a reload');
+    const named = await js(`(() => { const s = document.getElementById('lang-select'); s.focus(); return { focus: document.activeElement === s, label: s.getAttribute('aria-label'), title: s.title, icon: !!s.parentElement.querySelector('svg[aria-hidden="true"]'), options: [...s.options].map((o) => o.lang + ':' + o.textContent) }; })()`);
+    check(named.focus && named.label === 'Language / اللغة' && named.title === named.label && named.icon && named.options.join() === 'en:English,ar:العربية', 'the language menu: ' + JSON.stringify(named));
+
+    // the top bar fits, in both languages, with a very long environment name, at the smallest window and at a narrow panel's width
+    const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
+    // with no environments the bar stays on one row just above the smallest window too, and is as before from 961 px
+    const bar = () => js(`({ height: document.getElementById('topbar').offsetHeight, select: document.getElementById('env-select').offsetWidth, width: window.innerWidth })`);
+    const wide = async (width, height) => problems.push(...await smokeResize(win, width, height || 600));
+    win.setMinimumSize(400, 400);
+    await wide(1200);
+    const oneRow = (await bar()).height;
+    for (const width of [884, 900, 960]) {
+      await wide(width);
+      for (const lang of ['en', 'ar']) {
+        await choose(lang);
+        const got = await bar();
+        check(got.height === oneRow, lang + ' at ' + width + ' px: the top bar is ' + got.height + ' px high, one row is ' + oneRow);
+      }
+    }
+    await wide(961);
+    check((await bar()).select >= 170, 'at 961 px the environment menu is narrower than before: ' + (await bar()).select);
+    await choose('en');
+    await js(`App.envs.push({ id: 'env_long', name: 'Staging ' + 'x'.repeat(200), vars: [] }); App.activeEnv = 'env_long'; Envs.reload();`);
+    win.setMinimumSize(400, 400);
+    for (const [width, height] of [[900, 600], [552, 636]]) {
+      await wide(width, height);
+      for (const lang of ['en', 'ar']) {
+        await choose(lang);
+        const out = await js(`(() => { const bar = document.getElementById('topbar'); return [...bar.children].filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -0.5 || r.right > window.innerWidth + 0.5); }).map((el) => el.id || el.className).concat(bar.scrollWidth > bar.clientWidth ? ['the bar scrolls'] : []); })()`);
+        check(!out.length, lang + ' at ' + width + ' px: outside the top bar: ' + out.join(', '));
+      }
+    }
+    win.setMinimumSize(...least);
+    win.setContentSize(...size);
+    await js(`App.envs = App.envs.filter((e) => e.id !== 'env_long'); App.activeEnv = ''; Envs.reload(); App.saveEnvs();`);
+
+    await choose('en');
+    now = await state();
+    check(now.chosen === 'en' && now.i18n === 'en' && now.dir === 'ltr' && now.send === 'Send', 'after choosing English: ' + JSON.stringify(now));
+    await menuIs('en', 'after choosing English');
+    check(menu()[0].label === 'Edit' && (await saved()).lang === 'en', 'English was not restored and saved');
+    check(does() === before, 'the menu back in English does other things: ' + does() + ' was ' + before);
+
+    // after a read, the copy follows the file: a choice made in the other host is there at the next start
+    const holds = async (what, lang, chosen) => {
+      await reload();
+      const got = await state();
+      check(got.chosen === chosen && got.i18n === lang && got.menu === lang && got.kept === '"' + lang + '"', what + ': ' + JSON.stringify(got));
+    };
+    await js(`localStorage.setItem('apitester.lang', '"ar"')`);
+    await holds("the file says 'en', the copy 'ar'", 'en', 'en');
+    await js(`(async () => { App.lang = 'ar'; App.saveWorkspace(); await Data.flush(); localStorage.removeItem('apitester.lang'); })()`);
+    await holds("the file says 'ar', there is no copy", 'ar', 'ar');
+    // a file that cannot be read says nothing about the choice: the copy stays in use, and is not saved as a choice
+    const other = system === 'ar' ? 'en' : 'ar';
+    await js(`(async () => { App.lang = null; App.saveWorkspace(); await Data.flush(); localStorage.setItem('apitester.lang', '"${other}"'); })()`);
+    const file = fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8');
+    ipcMain.removeHandler('store-read');
+    ipcMain.handle('store-read', (e, name) => { trustedSender(e); if (name === 'workspace') throw new Error('smoke: cannot read'); return host.call('storeRead', name); });
+    try {
+      await holds('an unreadable file and a copy unlike the system', other, null);
+      await js('(async () => { App.saveWorkspace(); await Data.flush(); })()');
+      check(fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8') === file, 'the unreadable file was written');
+    } finally {
+      ipcMain.removeHandler('store-read');
+      ipcMain.handle('store-read', (e, name) => { trustedSender(e); return host.call('storeRead', name); });
+    }
+    await reload();
+    await choose('en');
+    notes.push('Arabic and English chosen, saved, kept over a reload; desktop menu follows; top bar fits at 900 and 552 px');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer: text bound to a key is rewritten where it is when the language changes. Ends in English, TEXT.ar as found.
+async function smokeLanguage() {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const added = [];
+  const arabic = (key, text) => { added.push([key, UIText.TEXT.ar[key]]); UIText.TEXT.ar[key] = text; };
+  const made = [];
+  const put = (el) => { document.body.appendChild(el); made.push(el); return el; };
+  let dialog = null, listening = true;
+  try {
+    const b = put(h('button', { text: T('common.delete'), title: T('common.close') }));
+    b.focus();
+    I18n.set('ar');
+    check(document.documentElement.dir === 'rtl' && document.documentElement.lang === 'ar' && I18n.lang() === 'ar', 'page direction');
+    check(b.textContent === 'حذف' && document.activeElement === b, 'rewritten in place, focus kept');
+    setText(b, T('common.confirm')); I18n.set('en');
+    check(b.textContent === 'Click again to confirm', 'the current words, not the first ones');
+    setText(b, 'x'); I18n.set('ar'); I18n.set('en');
+    check(b.textContent === 'x', 'a plain string drops the message');
+    check(document.documentElement.dir === 'ltr' && document.documentElement.lang === 'en', 'back to left to right');
+    notes.push('rewritten in place, focus kept');
+
+    UIText.TEXT.en['smoke.value'] = 'Saved {name}';
+    UIText.TEXT.en['smoke.fail'] = 'Failed: {why}';
+    arabic('smoke.value', 'حُفظ {name}');
+    arabic('smoke.fail', 'فشل: {why}');
+    const v = put(h('span', { text: T('smoke.value', { name: 'a.json' }) }));
+    const d = put(h('span', { text: T('smoke.fail', { why: asDetail('bad file') }) }));
+    const option = h('option', { value: 'o', text: T('smoke.value', { name: 'a.json' }) });
+    put(h('select', {}, option));
+    UIText.TEXT.en['smoke.same'] = 'Same';
+    const same = put(h('span', { text: T('smoke.same') })); // English only, so nothing changes
+    const node = same.firstChild;
+    const child = put(h('div', {}, T('common.delete')));
+    const both = put(h('div', { text: T('common.delete'), attrs: { 'aria-label': T('common.delete'), 'data-x': T('common.delete') } }, h('b', { text: 'kept' })));
+    const pic = put(h('img', { alt: T('common.delete') }));
+    const field = put(h('input', { placeholder: T('common.delete') }));
+    I18n.set('ar');
+    const value = v.querySelector('bdi');
+    check(!!value && value.textContent === 'a.json' && !value.hasAttribute('dir') && v.textContent === 'حُفظ a.json', 'a value in Arabic is isolated: ' + v.innerHTML);
+    const det = d.querySelector('bdi');
+    check(!!det && det.lang === 'en' && det.dir === 'ltr' && det.textContent === 'bad file', 'a detail in Arabic is English, left to right: ' + d.innerHTML);
+    check(option.childNodes.length === 1 && option.textContent === UIText.plain('ar', T('smoke.value', { name: 'a.json' })) && option.value === 'o', 'an option gets plain()');
+    check(same.firstChild === node, 'unchanged text keeps its node');
+    check(child.firstChild.tagName === 'SPAN' && child.textContent === 'حذف', 'a message as a child is a span');
+    check(both.textContent === 'حذفkept' && both.getAttribute('aria-label') === 'حذف' && both.getAttribute('data-x') === 'حذف', 'words beside other children, and attrs: ' + both.outerHTML);
+    check(pic.alt === 'حذف' && field.placeholder === 'حذف', 'alt and placeholder');
+    I18n.set('en');
+    check(v.childNodes.length === 1 && v.textContent === 'Saved a.json' && d.childNodes.length === 1 && d.textContent === 'Failed: bad file', 'English is one plain text node');
+    check(field.placeholder === 'Delete', 'placeholder back to English');
+    setProp(field, 'placeholder', 'typed'); I18n.set('ar'); I18n.set('en');
+    check(field.placeholder === 'typed', 'a plain string drops a property message');
+    const hostile = put(h('span', { text: T('smoke.value', { name: 'a\u2066\u2069\u202Eb' }) }));
+    I18n.set('ar');
+    const inside = hostile.querySelector('bdi');
+    check(!!inside && inside.textContent === 'ab', 'a value keeps its controls of direction inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
+    I18n.set('en');
+    check(hostile.textContent === 'Saved a\u2066\u2069\u202Eb', 'in English a value is shown as it came: ' + JSON.stringify(hostile.textContent));
+    notes.push('values and English details isolated');
+
+    // whoever writes last wins: a direct write is not undone by a language change, for words and title apart
+    const w = put(h('button', { text: T('common.delete'), title: T('common.delete') }));
+    w.textContent = 'Cancel'; // other words: the same words again leave Chromium's text node, and look like no write at all
+    I18n.set('ar');
+    check(w.textContent === 'Cancel' && w.title === 'حذف', 'a direct text write was undone, or took the title with it: ' + w.outerHTML);
+    w.title = 'mine';
+    I18n.set('en');
+    check(w.textContent === 'Cancel' && w.title === 'mine', 'a direct title write was undone');
+
+    const s = put(h('button', { text: T('common.delete') }));
+    setText(s, 'Delete'); // the words it shows already: Chromium keeps the text node, so only setText can tell
+    I18n.set('ar');
+    check(s.textContent === 'Delete', 'setText with the same words did not drop the message');
+    I18n.set('en');
+
+    // a bare asDetail() is not words: it would show as [object Object]
+    const bad = asDetail('x');
+    [['setText', () => setText(s, bad)], ['setProp', () => setProp(s, 'title', bad)], ['toast', () => toast(bad)],
+      ['h text', () => h('span', { text: bad })], ['h title', () => h('span', { title: bad })],
+      ['h attrs', () => h('span', { attrs: { 'aria-label': bad } })], ['h child', () => h('span', {}, [bad])]].forEach(([what, make]) => {
+      let said = '';
+      try { make(); } catch (e) { said = e.message; }
+      check(said.includes('asDetail'), 'a bare asDetail() was taken by ' + what + ': ' + said);
+    });
+    notes.push('same words unbind, a bare detail is refused');
+
+    // the static words of index.html
+    const fb = document.getElementById('feedback'), method = document.getElementById('method-select'), url = document.getElementById('url-input');
+    const words = () => [fb.textContent, fb.title, method.getAttribute('aria-label'), url.placeholder].join('|');
+    const was = words();
+    const arabicWords = ['topbar.feedback', 'topbar.feedbackTitle', 'request.method', 'request.urlPlaceholder'].map((key) => UIText.TEXT.ar[key]).join('|');
+    I18n.set('ar');
+    check(arabicWords.startsWith('ملاحظاتك|') && words() === arabicWords, 'index.html words did not change: ' + words());
+    I18n.set('en');
+    check(words() === was, 'index.html words came back different: ' + words());
+    notes.push('index.html words round trip');
+
+    let told = 0;
+    I18n.onChange(() => { if (listening) told++; });
+    dialog = openModal({ title: T('common.delete'), actions: [{ label: T('common.delete') }] });
+    toast(T('common.delete'));
+    I18n.set('ar');
+    I18n.set('ar');
+    const bar = document.getElementById('toast');
+    check(dialog.el.querySelector('.modal-head span').textContent === 'حذف' && dialog.el.querySelector('.modal-foot button').textContent === 'حذف', 'the open dialog');
+    check(bar.textContent === 'حذف', 'the toast');
+    check(told === 1, 'onChange told ' + told + ' times');
+    I18n.set('en');
+    check(bar.textContent === 'Delete' && dialog.el.querySelector('.modal-foot button').textContent === 'Delete', 'dialog and toast back');
+    const shown = bar.firstChild;
+    toast(T('common.delete'));
+    check(bar.firstChild !== shown, 'a repeated toast is written again, so it is heard again');
+    toast('plain');
+    check(bar.textContent === 'plain', 'a plain toast');
+    notes.push('open dialog and toast rewritten');
+    dialog.close();
+
+    // a toast that has faded out is still in the page as a live region: a language change must not write it again
+    const until = async (test) => { const end = Date.now() + 6000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); };
+    toast(T('common.delete'));
+    await until(() => bar.className === '');
+    check(bar.textContent === 'Delete', 'the toast lost its words before it had faded');
+    toast(T('common.confirm')); // a newer one, while the last is fading
+    await new Promise((r) => setTimeout(r, 400));
+    check(bar.textContent === 'Click again to confirm', 'a newer toast was cleared: "' + bar.textContent + '"');
+    await until(() => bar.textContent === '');
+    I18n.set('ar');
+    check(bar.textContent === '' && !bar.hasAttribute('data-t'), 'an expired toast changed on a switch: "' + bar.textContent + '"');
+    I18n.set('en');
+    notes.push('an expired toast stays as it is');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    listening = false;
+    added.reverse().forEach(([key, text]) => { if (text === undefined) delete UIText.TEXT.ar[key]; else UIText.TEXT.ar[key] = text; });
+    if (window.I18n) I18n.set('en');
+    delete UIText.TEXT.en['smoke.value'];
+    delete UIText.TEXT.en['smoke.fail'];
+    delete UIText.TEXT.en['smoke.same'];
+    if (dialog) dialog.close();
+    made.forEach((el) => el.remove());
+    document.getElementById('toast').className = '';
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer: the request and response panels keep their English words across a change to Arabic and back,
+// with a response on screen, with a send running and with an error shown.
+async function smokePanelsLanguage(port) {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id);
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const words = () => {
+    const out = [];
+    for (const root of ['reqline', 'req-pane', 'resp-pane', 'update-bar'].map($)) {
+      out.push(root.textContent);
+      for (const el of [root, ...root.querySelectorAll('*')]) {
+        for (const name of ['title', 'placeholder', 'alt', 'aria-label']) if (el.hasAttribute(name)) out.push(name + '=' + el.getAttribute(name));
+      }
+    }
+    return out;
+  };
+  const roundTrip = (what, arabicWords) => {
+    const before = words();
+    I18n.set('ar');
+    const there = words().join('\n');
+    check(arabicWords.every((w) => there.includes(w)), what + ': the Arabic words are not shown');
+    I18n.set('en');
+    const after = words();
+    const differs = before.findIndex((w, i) => w !== after[i]);
+    check(before.length === after.length && differs < 0, what + ': English came back different: "' + before[differs] + '" -> "' + after[differs] + '"');
+  };
+  const send = (url) => { $('url-input').value = url; $('url-input').dispatchEvent(new Event('input', { bubbles: true })); $('send-btn').click(); };
+  try {
+    Learn.leave();
+    App.globals = [];
+    Editor.load(normalizeRequest({
+      method: 'POST', body: { mode: 'raw', rawType: 'json', raw: '{}' },
+      auth: { type: 'oauth2', tokenInfo: 'Token received (HTTP 200)' }
+    }), null);
+    const base = 'http://127.0.0.1:' + port;
+    send(base + '/echo?x=1');
+    await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'the response');
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => { ReqUI.selectTab(tab); roundTrip('the ' + tab + ' tab with a response', ['إرسال', 'الإعدادات', 'منسّق']); });
+    ReqUI.selectTab('Params');
+    send(base + '/never');
+    check($('send-btn').textContent === 'Cancel', 'a send running: the button says ' + $('send-btn').textContent);
+    roundTrip('a send running', ['إلغاء']);
+    I18n.set('ar');
+    check($('send-btn').textContent === 'إلغاء', 'a send running, in Arabic: the button says ' + $('send-btn').textContent);
+    $('send-btn').click(); // cancels
+    await until(() => $('send-btn').textContent === 'إرسال', 'the button back to Send, in Arabic');
+    I18n.set('en');
+    check($('send-btn').textContent === 'Send', 'the button after the cancel: ' + $('send-btn').textContent);
+    check($('resp-status').textContent === 'Cancelled' && !!document.querySelector('#resp-content .error-box'), 'no error box after a cancel: ' + $('resp-status').textContent);
+    roundTrip('an error shown', ['إرسال', 'أُلغي الطلب.']);
+    send(base + '/echo');
+    await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'a send after the switches');
+    notes.push('request and response panels round trip, the Send button follows a running send');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    if (window.I18n) I18n.set('en');
+    Editor.load(normalizeRequest({}), null);
+    await Data.flush(); // nothing left to be written after the next check empties the data folder
+  }
+  return { problems, notes };
+}
+
+// Sets the smallest window, runs the page's checks of the layout from right to left, and gives the window its size back.
+async function smokeDirection(wc, port) {
+  const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
+  const resize = (width, height) => smokeResize(win, width, height);
+  try {
+    win.setMinimumSize(400, 400);
+    const asked = async (width) => (await wc.executeJavaScript(`(${smokeQuestions.toString()})(${port})`)).map((p) => 'questions at ' + width + ' px: ' + p);
+    const small = await resize(900, 600), wideAsked = await asked(900);
+    const main = await wc.executeJavaScript(`(${smokeRightToLeft.toString()})(${port}, false)`);
+    const panel = await resize(600, 700), narrowAsked = await asked(600);
+    const narrow = await wc.executeJavaScript(`(${smokeRightToLeft.toString()})(${port}, true)`);
+    const windows = async (width) => (await wc.executeJavaScript(`(${smokeEnvironments.toString()})()`)).map((p) => 'the environments at ' + width + ' px: ' + p);
+    const envs = await windows(600);
+    envs.push(...await resize(480, 700), ...await windows(480)); // a narrow VS Code panel
+    // around the width where the narrow layout of styles.css ends: the old layout needs 704 px when the window scrolls
+    for (const width of [677, 710, 711]) envs.push(...await resize(width, 700), ...await windows(width));
+    return { problems: [...small, ...wideAsked, ...main.problems, ...panel, ...narrowAsked, ...narrow.problems.map((p) => 'at 600 px: ' + p), ...envs], notes: [...main.notes, ...narrow.notes] };
+  } finally {
+    win.setMinimumSize(...least);
+    win.setContentSize(...size);
+  }
+}
+
+// Runs inside the renderer: the questions above the address, in both languages. However long the server's name is, all of it can be read and both buttons can be pressed.
+async function smokeQuestions(port) {
+  const problems = [], $ = (id) => document.getElementById(id), box = (el) => el.getBoundingClientRect();
+  const kept = { collections: App.collections, expanded: App.expanded, width: Store.get('sidebarPx', 280) };
+  const hosts = ['staging.payments.internal.examplecompany.test:8443', 'staging-' + 'a-very-long-name.'.repeat(7) + 'test:8443']; // .test never leads anywhere
+  let where = '';
+  const check = (ok, what) => { if (!ok) problems.push(where + ': ' + what); };
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const look = async (what, host) => {
+    where = I18n.lang() + ', ' + what + (host ? ', a server name of ' + host.length : '');
+    await until(() => document.querySelectorAll('#editor-prompt .btn').length === 2, 'the question');
+    const pane = box($('main-col')), inside = (r) => r.left >= pane.left - 0.5 && r.right <= pane.right + 0.5 && r.top >= pane.top - 0.5 && r.bottom <= window.innerHeight;
+    document.querySelectorAll('#editor-prompt .btn').forEach((btn) => {
+      const r = box(btn);
+      check(inside(r) && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === btn, '"' + btn.textContent + '" is not all in the window: ' + [r.left, r.right].map(Math.round));
+    });
+    const [yes, no] = [...document.querySelectorAll('#editor-prompt .btn')].map(box);
+    check(Math.abs(yes.top - no.top) < 1, 'the two buttons are on different lines');
+    if (host) {
+      const walk = document.createTreeWalker($('editor-prompt'), NodeFilter.SHOW_TEXT);
+      let found = 0;
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        for (let at = node.data.indexOf('https://' + host); at >= 0; at = node.data.indexOf('https://' + host, at + 1)) {
+          found++;
+          [at, at + 8 + host.length - 1].forEach((n, last) => {
+            const range = document.createRange();
+            range.setStart(node, n); range.setEnd(node, n + 1);
+            check(inside(range.getBoundingClientRect()), 'the ' + (last ? 'end' : 'start') + ' of the address is outside');
+          });
+        }
+      }
+      check(found > 0, 'the address is not in the question');
+    }
+    [$('editor-label'), ...$('editor-label').querySelectorAll('bdi')].forEach((el) => check(el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1, 'the path of the request is cut short: ' + el.textContent));
+    Editor.clearPrompt();
+  };
+  try {
+    Learn.leave(); Sidebar.selectTab('Collections'); Sidebar.setWidth(280);
+    for (const lang of ['en', 'ar']) {
+      I18n.set(lang);
+      for (const host of hosts) {
+        const request = normalizeRequest({ method: 'POST', url: 'https://' + host + '/a', body: { mode: 'graphql' }, auth: { type: 'oauth2', tokenUrl: 'https://' + host + '/token' } });
+        App.collections = [{ id: 'c_ask', name: 'Shop API', items: [{ type: 'request', id: 'r_ask', name: 'List', request, modifiedBy: 'mcp', previousHost: 'http://old.test:80' }] }];
+        Collections.render(); Editor.load(request, 'r_ask');
+        $('send-btn').click(); await look('send', host);
+        ReqUI.selectTab('Body'); $('gql-fetch').click(); await look('schema', host);
+        ReqUI.selectTab('Auth'); $('oauth-get').click(); await look('token', host);
+      }
+      App.req.url += '?x=1'; ReqUI.refreshAll(); App.touch();
+      Editor.guarded(() => {}); await look('discard');
+    }
+  } catch (e) { problems.push(where + ': ' + (e.stack || e)); } finally {
+    Editor.clearPrompt();
+    App.collections = kept.collections; App.expanded = kept.expanded;
+    Editor.load(normalizeRequest({}), null);
+    I18n.set('en'); Sidebar.setWidth(kept.width); Collections.render();
+    await Data.flush(); // as smokeRightToLeft
+  }
+  return problems;
+}
+
+// Runs inside the renderer: the environments window in a narrow panel, in both languages: nothing scrolls sideways and every box and button is inside it.
+// With a secret row, a row an MCP client changed, and enough rows that the window scrolls, which takes some width.
+async function smokeEnvironments() {
+  const problems = [], all = (sel) => [...document.querySelectorAll(sel)];
+  const kept = { envs: App.envs, activeEnv: App.activeEnv };
+  try {
+    for (const lang of ['en', 'ar']) {
+      const check = (ok, what) => { if (!ok) problems.push(lang + ': ' + what); };
+      I18n.set(lang);
+      App.envs = [{ id: 'e_fit', name: 'A very long English name that does not fit the list at all, whatever its width', vars: [
+        { key: 'host', value: 'http://a.test/?x=1', enabled: true },
+        { key: 'a-very-long-key-of-a-secret', value: 'abc.def/=', enabled: true, secret: true },
+        { key: 'changed', value: 'y', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: 'x' },
+        ...Array.from({ length: 20 }, (_, i) => ({ key: 'k' + i, value: 'v', enabled: true }))] }];
+      App.activeEnv = 'e_fit'; Envs.reload();
+      Envs.openManager();
+      const row = all('.env-item')[1];
+      if (row) row.click();
+      const body = document.querySelector('.modal-body'), inner = body.getBoundingClientRect(), outer = document.querySelector('.modal').getBoundingClientRect();
+      const look = () => {
+        check(body.scrollWidth <= body.clientWidth, 'the window scrolls sideways, ' + body.scrollWidth + ' in ' + body.clientWidth);
+        const parts = all('.modal input, .modal button').filter((el) => el.offsetParent);
+        check(parts.length > 15 && all('.modal .kv-lock').length > 1 && all('.modal .kv-del').length > 1 && !!document.querySelector('.modal .mcp-mod') && body.scrollHeight > body.clientHeight, 'the rows are not there, or the window does not scroll');
+        parts.forEach((el) => {
+          const own = el.getBoundingClientRect(), edge = body.contains(el) ? inner : outer;
+          check(own.left >= edge.left && own.right <= edge.right, '"' + (el.textContent || el.placeholder || el.className) + '" is not all in the window: ' + [own.left, own.right].map(Math.round) + ' of ' + [edge.left, edge.right].map(Math.round));
+        });
+      };
+      look();
+      document.querySelector('.env-toolbar .btn.danger').click(); // it asks first, in a longer word
+      look();
+      document.querySelector('.modal-foot .btn.primary').click();
+    }
+  } catch (e) { problems.push(e.stack || String(e)); } finally {
+    all('.modal-foot .btn.primary').forEach((el) => el.click());
+    I18n.set('en');
+    App.envs = kept.envs; App.activeEnv = kept.activeEnv;
+    App.saveEnvs(); Envs.reload();
+    await Data.flush(); // as smokeRightToLeft
+  }
+  return problems;
+}
+
+// Runs inside the renderer: in Arabic the window is mirrored, what is technical still reads left to right, and nothing is cut off.
+async function smokeRightToLeft(port, narrow) {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id), one = (sel) => document.querySelector(sel), all = (sel) => [...document.querySelectorAll(sel)];
+  const box = (el) => el.getBoundingClientRect(), css = (el) => window.getComputedStyle(el);
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, expanded: App.expanded, width: Store.get('sidebarPx', 280) };
+  const long = 'A very long English name that does not fit the sidebar at all, whatever its width';
+  let dialog = null;
+
+  /** Nothing scrolls sideways, sticks out of the window, has its words cut off, or falls apart into separate flex items. */
+  const fits = (where) => {
+    ['html', 'body', '#sidebar', '#main-col', '#split', '.tabs', '.panels', '.panel', '.sb-pane', '.tree', '.hist-list', '#resp-pane', '.resp-content', '.body-view', '.modal', '.modal-body', '.env-list'].flatMap(all)
+      .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1).forEach((el) => check(false, where + ': ' + (el.id || el.className || el.tagName) + ' scrolls sideways, ' + el.scrollWidth + ' in ' + el.clientWidth));
+    all('.btn, .tab, .badge, .status-badge, .mcp-banner, input[type=checkbox], select').filter((el) => el.offsetParent).forEach((el) => {
+      const r = box(el), what = where + ': "' + (el.textContent || el.className).slice(0, 30) + '"';
+      check(r.left >= -0.5 && r.right <= window.innerWidth + 0.5, what + ' is outside the window');
+      check(el.tagName === 'SELECT' || el.classList.contains('file-btn') || (el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 2), what + ' is cut off: ' + [el.scrollWidth, el.clientWidth, el.scrollHeight, el.clientHeight]);
+    });
+    all('.vx-scope, .vx-source, .kv-type').filter((el) => el.offsetParent).forEach((el) => {
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = css(el).font;
+      const need = Math.max(...[...el.options].map((o) => pen.measureText(o.textContent).width)) + parseFloat(css(el).paddingLeft) + parseFloat(css(el).paddingRight) + 18; // 18: the arrow
+      check(need <= el.clientWidth, where + ': the choices of ' + el.className + ' need ' + Math.round(need) + ' px of ' + el.clientWidth);
+    });
+    all('[data-t]').filter((el) => el.offsetParent && /flex|grid/.test(css(el).display) && el.childNodes.length > 1 && [...el.childNodes].some((n) => n.nodeType === 3 || n.tagName === 'BDI') && css(el).whiteSpace !== 'pre').forEach((el) => check(false, where + ': the words of ' + (el.id || el.className) + ' are separate flex items'));
+    all('body *').filter((el) => el.offsetParent && el.matches(':lang(ar)') && css(el).letterSpacing !== 'normal').forEach((el) => check(false, where + ': letters are spaced in ' + (el.id || el.className)));
+  };
+  const ltr = (sel) => { const els = all(sel).filter((el) => el.offsetParent); check(els.length > 0, 'nothing to check: ' + sel); els.forEach((el) => check(css(el).direction === 'ltr', sel + ' runs ' + css(el).direction)); };
+  const drag = (by) => {
+    const bar = $('sb-resizer'), was = box($('sidebar')).width, from = box($('sidebar'))[css(bar).direction === 'rtl' ? 'left' : 'right'];
+    const send = (type, el, x) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 200 }));
+    send('mousedown', bar, from); send('mousemove', document, from + by); send('mouseup', document, from + by);
+    return Math.round(box($('sidebar')).width - was);
+  };
+  try {
+    Learn.leave(); Sidebar.selectTab('Collections');
+    const saved = (id, name) => ({ type: 'request', id, name, request: normalizeRequest({ url: 'http://127.0.0.1:' + port + '/a' }) });
+    App.collections = [{ id: 'c_rtl', name: 'متجر (تجربة)', items: [{ type: 'folder', id: 'f_rtl', name: long, items: [saved('r_deep', 'Deep')] }, saved('r_rtl', long), saved('r_short', 'List')] }];
+    App.expanded = { c_rtl: true };
+    App.envs = [{ id: 'e_rtl', name: long, vars: [{ key: 'token', value: 'x', enabled: true, secret: true }] }]; App.activeEnv = ''; Envs.reload();
+    I18n.set('ar');
+    Sidebar.setWidth(200);
+    Collections.render();
+    Editor.load(normalizeRequest({
+      method: 'POST', url: 'http://127.0.0.1:' + port + '/echo?x=1', headers: [{ key: 'X-A', value: '{a};', enabled: true }],
+      body: { mode: 'raw', rawType: 'json', raw: '{"a":1}' }, auth: { type: 'oauth2' },
+      extract: [{ variable: 'v', source: 'json', expr: '$.hello', scope: 'globals', enabled: true }, { variable: 'w', source: 'json', expr: '$.nope', scope: 'globals', enabled: true }]
+    }), 'r_rtl');
+    $('send-btn').click();
+    await until(() => /^200/.test($('resp-status').textContent) && $('send-btn').textContent === 'إرسال', 'the response');
+
+    Collections.render(); // marks the request that was just opened
+    check(box($('sidebar')).left >= box($('main-col')).right - 5, 'the sidebar is not on the right');
+    check(Math.round(box($('sidebar')).width) === 200, 'the sidebar is not 200 px wide: ' + box($('sidebar')).width);
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => {
+      ReqUI.selectTab(tab); fits('the ' + tab + ' tab');
+      if (tab === 'Params' || tab === 'Headers') {
+        const row = one('#' + tab.toLowerCase() + '-tab .kv-body .kv-row'), key = row.children[1], value = row.children[2].querySelector('input');
+        check(box(key).left >= box(value).right, tab + ': Key is not to the right of Value');
+        ltr('#' + tab.toLowerCase() + '-tab .kv-row input[type=text]');
+      }
+      if (tab === 'Body') ltr('#body-raw');
+      if (tab === 'Auth') ltr('#auth-tab .auth-fields input');
+      if (tab === 'Vars') ltr('.vx-name, .vx-expr');
+    });
+    App.req.body.mode = 'graphql'; ReqUI.refreshAll(); ReqUI.selectTab('Body'); fits('GraphQL'); ltr('#gql-query, #gql-vars, #gql-opname');
+    const asked = App.req.url;
+    App.req.url = 'http://127.0.0.1:' + port + '/graphql'; ReqUI.refreshAll(); ReqUI.selectTab('Body');
+    $('gql-fetch').click(); await until(() => !!one('.gql-tlink'), 'the schema');
+    one('.gql-tlink').click();
+    const inBox = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect().right; };
+    ['.gql-crumb', '.gql-head', '.gql-list > .gql-desc'].forEach((sel) => { const el = one(sel); check(!!el && inBox(el) > box(one('#gql-search')).right - 25, 'the explorer: ' + sel + ' does not start on the right'); });
+    check(box(one('.gql-crumb')).left > box(one('.gql-crumb-cur')).right, 'the path of the explorer does not run to the left');
+    ltr('.gql-sig');
+    App.req.url = asked; ReqUI.refreshAll();
+    App.req.body.mode = 'formdata'; ReqUI.refreshAll(); fits('form-data');
+    ltr('#url-input, #method-select, #resp-status, #resp-time, #resp-size, .var-item, pre.code');
+    const tabOf = (n) => $('resp-tabs').children[n];
+    tabOf(1).click(); fits('response headers'); ltr('#resp-content td');
+    const whole = () => all('#resp-content th').forEach((th) => check(th.scrollWidth <= th.clientWidth && box(th).height < 32, 'the heading "' + th.textContent + '" is broken inside a word'));
+    whole();
+    check(box(one('#resp-content th')).left > box(all('#resp-content th')[1]).left, 'the header names are not to the right of their values');
+    tabOf(2).click(); fits('cookies');
+    check(all('#resp-content th').length === 7, 'no cookies to look at');
+    whole(); tabOf(0).click();
+    const seg = all('#resp-content .seg');
+    check(css(seg[0]).borderTopRightRadius === '4px' && css(seg[0]).borderTopLeftRadius === '0px' && css(seg[seg.length - 1]).borderTopLeftRadius === '4px', 'the joined buttons are not mirrored');
+
+    // names people typed: by their own content, starting at the side reading starts from, so a long one loses its end
+    const name = (id) => one('.tree-row[data-id="' + id + '"] .tree-name');
+    [['c_rtl', 'rtl'], ['f_rtl', 'ltr'], ['r_rtl', 'ltr'], ['r_short', 'ltr']].forEach(([id, dir]) => check(css(name(id)).direction === dir, id + ' runs ' + css(name(id)).direction));
+    check(css(one('.tree-row.active')).borderRightWidth === '2px' && css(one('.tree-row.active')).borderLeftWidth === '0px', 'the open request is marked on the wrong side');
+    const start = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+    check(Math.abs(start(name('r_rtl')).left - box(name('r_rtl')).left) < 1, 'a long English name loses its beginning');
+    check(Math.abs(start(name('c_rtl')).right - box(name('c_rtl')).right) < 1, 'an Arabic name does not start on the right');
+    check(Math.abs(start(name('r_short')).right - box(name('r_short')).right) < 1, 'a short English name is not next to its method');
+    check(/^\u2066\u2068?http.*\u2069$/.test(name('r_short').title), 'the title of a request does not keep its address left to right: ' + name('r_short').title);
+    check(css($('url-input')).textAlign === 'right', 'the address does not start where the page\'s lines start');
+    const chevron = one('.tree-row[data-id="f_rtl"] .tree-chev');
+    check(new DOMMatrix(css(chevron).transform).a === -1, 'the arrow of a closed folder is not mirrored');
+    [...$('editor-label').querySelectorAll('bdi')].forEach((part) => check(css(part).textOverflow === 'ellipsis', 'a part of the request\'s path is not shortened by itself'));
+
+    const button = one('.tree-row[data-id="r_rtl"] .tree-menu');
+    button.click();
+    const menu = one('.ctx-menu');
+    check(Math.abs(box(menu).left - box(button).left) < 1 && box(menu).left >= 0 && box(menu).right <= window.innerWidth && box(menu).bottom <= window.innerHeight, 'the menu of a row: ' + JSON.stringify([box(menu), box(button)]));
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+    if (!narrow) {
+      check(drag(-60) === 60, 'dragging to the left did not make the sidebar 60 px wider');
+      I18n.set('en');
+      const wider = box($('sidebar')).width;
+      check(drag(-60) === -60, 'in English, dragging to the left did not make the sidebar 60 px narrower, from ' + wider);
+      button.click();
+      check(Math.abs(box(one('.ctx-menu')).right - box(button).right) < 1 || box(one('.ctx-menu')).left === 4, 'in English the menu of a row moved');
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      I18n.set('ar');
+    }
+
+    dialog = Collections.openSaveDialog();
+    fits('the save dialog');
+    const folder = one('.pick-row[data-id="f_rtl"]'), arrow = folder.querySelector('.tree-chev');
+    check(!!arrow && new DOMMatrix(css(arrow).transform).a === -1 && parseFloat(css(folder).paddingRight) > parseFloat(css(folder).paddingLeft), 'a folder in the save dialog is not mirrored');
+    dialog.close(); dialog = null;
+    Envs.openManager();
+    all('.env-item')[1].click();
+    fits('the environments');
+    check(css(one('.env-name')).direction === 'ltr', 'an English environment name runs right to left');
+    one('.modal-foot .btn').click();
+    Sidebar.selectTab('History'); fits('history'); ltr('.hist-url');
+    ['.hist-url', '.hist-row'].forEach((sel) => check(/^\u2066\u2068?http.*\u2069$/.test(one(sel).title), 'the title of an entry does not keep its address left to right: ' + one(sel).title));
+    Sidebar.selectTab('Learn'); fits('the lesson');
+    Sidebar.selectTab('Collections');
+
+    Resp.showError({ ok: false, code: 'ECONNREFUSED', error: 'connect ECONNREFUSED 127.0.0.1:1', timeMs: 5 });
+    const detail = one('.error-title bdi');
+    check(!!detail && css(detail).display === 'block' && css(detail).direction === 'ltr' && Math.abs(box(detail).right - box(detail.parentElement).right) < 1, 'the English cause is not on a line of its own');
+    fits('an error');
+    notes.push(narrow ? 'fits a 600 px panel' : 'mirrored at 900x600 with a 200 px sidebar, technical text left to right');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    if (dialog) dialog.close();
+    I18n.set('en');
+    App.collections = kept.collections; App.envs = kept.envs; App.activeEnv = kept.activeEnv; App.expanded = kept.expanded;
+    Envs.reload(); Sidebar.setWidth(kept.width); Store.set('sidebarPx', kept.width);
+    Editor.load(normalizeRequest({}), null);
+    Collections.render(); Resp.showEmpty();
+    await Data.flush(); // nothing left to be written after the next check empties the data folder
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer, after smokeDirection: what the person has on screen survives a change of language, the main paths
+// work in Arabic, and other people's words are shown as they are. Puts the data it changes back and ends in English.
+async function smokeArabic(port, closed) {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id), one = (sel) => document.querySelector(sel), all = (sel) => [...document.querySelectorAll(sel)];
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const base = 'http://127.0.0.1:' + port;
+  const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, globals: App.globals, expanded: App.expanded, history: App.history, target: Store.get('lastSaveTarget', null) };
+  const ar = (key, values) => UIText.plain('ar', UIText.message(key, values));
+  const bare = (s) => s.replace(/[\u2066-\u2069]/g, '');
+  const apart = (a, b) => { let i = 0; while (a[i] === b[i] && i < a.length) i++; return a.slice(Math.max(0, i - 80), i + 80) + ' -> ' + b.slice(Math.max(0, i - 80), i + 80); };
+  const type = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const load = (model, id) => { Learn.leave(); Editor.clearPrompt(); Editor.load(normalizeRequest(model), id || null); };
+  const saved = (id, name, request, more) => Object.assign({ type: 'request', id, name, request: normalizeRequest(request) }, more);
+  const collect = (items) => { App.collections = [{ id: 'c_ar', name: 'Shop', items }]; App.expanded = { c_ar: true }; Collections.render(); };
+  const sending = () => $('send-btn').classList.contains('danger');
+  const answered = async (what) => until(() => /^200/.test($('resp-status').textContent) && !sending(), 'the answer: ' + what);
+  const hits = async () => Number((await window.api.sendRequest(crypto.randomUUID(), { method: 'GET', url: base + '/hits', headers: [], body: { mode: 'none' }, timeoutMs: 8000, followRedirects: true })).body);
+  // Sends with the button given. The answer of an earlier send must not count: the pane is emptied first, and the server must have seen one more request.
+  const send = async (what, button = 'send-btn') => {
+    Resp.showEmpty();
+    const before = await hits();
+    $(button).click();
+    await answered(what);
+    check(await hits() > before, 'nothing reached the server: ' + what);
+  };
+  const closeDialog = () => all('.modal-head .icon-btn').forEach((b) => b.click());
+  try {
+    Learn.leave(); Sidebar.selectTab('Collections'); Sidebar.setWidth(280); App.setLang('en');
+    App.globals = []; App.envs = []; App.activeEnv = ''; Envs.reload();
+
+    // 1) a response on screen, a half written request and a delete button waiting for its second click
+    collect([saved('r_ar', 'List', { url: base + '/lines' })]);
+    load({ url: base + '/lines', headers: Array.from({ length: 30 }, (_, i) => ({ key: 'X-' + i, value: 'v', enabled: true })) });
+    await send('a long response');
+    ReqUI.selectTab('Headers');
+    const scrolling = (root) => [$(root), ...$(root).querySelectorAll('*')].find((el) => el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY));
+    const panes = ['req-pane', 'resp-pane'].map(scrolling);
+    check(panes.every(Boolean), 'nothing to scroll in the request or the response');
+    panes.filter(Boolean).forEach((el) => { el.scrollTop = 30; });
+    const url = $('url-input');
+    type(url, base + '/later?half=writ');
+    url.focus(); url.setSelectionRange(3, 9);
+    one('.tree-row[data-id="r_ar"] .tree-menu').click();
+    const del = one('.ctx-menu .danger');
+    del.click();
+    check(del.textContent === UIText.TEXT.en['common.confirm'], 'the delete button does not ask: ' + del.textContent);
+    const state = () => JSON.stringify({ request: requestFingerprint(App.req), response: one('#resp-body-view').textContent, focus: document.activeElement.id, selection: [url.selectionStart, url.selectionEnd], typed: url.value, scroll: panes.map((el) => el && el.scrollTop) });
+    const before = state();
+    App.setLang('ar');
+    check(state() === before, 'the switch changed what was on screen: ' + apart(before, state()));
+    check(del.isConnected && del.textContent === UIText.TEXT.ar['common.confirm'], 'the delete button in Arabic: ' + del.textContent);
+
+    // the same with a send running
+    App.setLang('en');
+    Resp.showEmpty();
+    let reached = await hits();
+    $('send-btn').click();
+    url.focus(); url.setSelectionRange(2, 5);
+    const running = () => JSON.stringify({ request: requestFingerprint(App.req), focus: document.activeElement.id, selection: [url.selectionStart, url.selectionEnd], sending: sending() });
+    const was = running();
+    App.setLang('ar');
+    check(running() === was && sending(), 'the switch disturbed a running send: ' + was + ' -> ' + running());
+    check($('send-btn').textContent === UIText.TEXT.ar['common.cancel'] && $('resp-status').textContent === UIText.TEXT.ar['response.sending'], 'a running send in Arabic: ' + $('send-btn').textContent + ', ' + $('resp-status').textContent);
+    await answered('the send that was running during the switch');
+    check(one('#resp-body-view').textContent.includes('half=writ') && await hits() > reached, 'the answer of the running send did not appear');
+
+    // the same with the save dialog open and a name half typed: over a long response, then over a running send
+    App.setLang('en');
+    type(url, base + '/lines');
+    await send('a long response behind the dialog');
+    for (const running of [false, true]) {
+      App.setLang('en');
+      if (running) { type(url, base + '/later?behind=the-dialog'); Resp.showEmpty(); reached = await hits(); $('send-btn').click(); }
+      const shown = ['req-pane', 'resp-pane'].map(scrolling).filter(Boolean);
+      check(shown.length === (running ? 1 : 2), 'nothing to scroll behind the save dialog: ' + shown.length);
+      shown.forEach((el) => { el.scrollTop = 30; });
+      Editor.saveAs();
+      const name = $('save-name');
+      type(name, 'نصف اسم half'); name.focus(); name.setSelectionRange(2, 6);
+      const behind = () => JSON.stringify({ request: requestFingerprint(App.req), response: running ? sending() : one('#resp-body-view').textContent, scroll: shown.map((el) => el.isConnected && el.scrollTop), focus: document.activeElement === name, selection: [name.selectionStart, name.selectionEnd], typed: name.value });
+      const open = behind();
+      App.setLang('ar');
+      check(name.isConnected && behind() === open && (!running || sending()), 'the switch with the save dialog open changed: ' + apart(open, behind()));
+      closeDialog();
+    }
+    await answered('the send that was running behind the save dialog');
+    check(one('#resp-body-view').textContent.includes('behind=the-dialog') && await hits() > reached, 'the answer of the send behind the dialog did not appear');
+    await until(() => del.textContent === UIText.TEXT.ar['common.delete'], 'the delete button going back to Delete, in Arabic');
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    notes.push('switching keeps the request, response, focus, scroll, a running send, a typed name; delete returns to Arabic');
+
+    // 2) in Arabic: save to a new collection, the two questions, a refused connection
+    App.collections = []; Store.set('lastSaveTarget', null); Collections.render();
+    load({ url: '' });
+    Editor.saveAs();
+    check($('save-name').value === 'GET ' + UIText.TEXT.ar['name.newRequest'] && $('save-newcol').value === UIText.TEXT.ar['name.myCollection'], 'the suggested names: ' + $('save-name').value + ', ' + $('save-newcol').value);
+    one('.modal-foot .btn.primary').click();
+    type(url, base + '/echo');
+    await send('in Arabic');
+    Editor.save();
+    App.setLang('en'); App.setLang('ar');
+    check(App.collections.length === 1 && App.collections[0].name === UIText.TEXT.ar['name.myCollection'] && App.collections[0].items[0].name === 'GET ' + UIText.TEXT.ar['name.newRequest'], 'the saved names changed with the language: ' + JSON.stringify(App.collections.map((c) => [c.name, c.items.map((i) => i.name)])));
+    type(url, base + '/echo?edited=1');
+    one('#collections-tree .tree-row.request').click();
+    check(!!$('discard-btn') && $('discard-btn').textContent === UIText.TEXT.ar['editor.discard'] && url.value.endsWith('edited=1'), 'the question about unsaved changes in Arabic');
+    $('discard-btn').click();
+    check(url.value === base + '/echo', 'discarding did not load the saved request: ' + url.value);
+
+    const node = App.collections[0].items[0];
+    node.modifiedBy = 'mcp'; node.modifiedAt = 1; node.previousHost = 'http://old.test:80';
+    Editor.load(node.request, node.id);
+    const asked = (lang) => { App.setLang(lang); $('send-btn').click(); const p = $('editor-prompt'); return { text: p.textContent, values: [...p.querySelectorAll('bdi')].map((b) => b.textContent) }; };
+    const english = asked('en'); $('mcp-confirm-cancel').click();
+    const arabic = asked('ar');
+    const addresses = [base, 'http://old.test:80'];
+    check(english.values.length === 0 && addresses.every((a) => english.text.includes(a)), 'the English question: ' + english.text);
+    check(addresses.every((a) => arabic.values.includes(a)) && arabic.values.every((v) => addresses.includes(v)), 'the addresses of the Arabic question are not the English ones: ' + JSON.stringify(arabic.values));
+    await send('after confirming the change an AI tool made', 'mcp-confirm');
+    load({ url: 'http://127.0.0.1:' + closed + '/x' });
+    $('send-btn').click();
+    await until(() => !!one('#resp-content .error-box') && !sending(), 'a refused connection');
+    const title = one('.error-title'), detail = title && title.querySelector('bdi[lang="en"][dir="ltr"]');
+    check(!!detail && detail.textContent.includes('ECONNREFUSED') && title.textContent.startsWith(bare(ar('error.refused', { detail: asDetail('') })).trim()), 'a refused connection in Arabic: ' + (title && title.textContent));
+    notes.push('in Arabic: send, save with Arabic names, both questions, the same addresses as English, a refused connection');
+
+    // hostile names and addresses in the question about a change an AI tool made
+    const bad = 'a\u202E\u2066\u2069<b>عربي</b>', old = 'o\u2067ld\u2068 <b>قديم</b>\u202E', prev = 'http://\u202Eo\u2066ld.test:80 <b>';
+    const strip = (s) => s.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
+    App.globals = [{ key: bad, value: 'echo', enabled: true, modifiedBy: 'mcp', modifiedAt: 2, previousValue: old }];
+    collect([saved('r_bad', 'Bad', { url: base + '/{{' + bad + '}}' }, { modifiedBy: 'mcp', modifiedAt: 3, previousHost: prev })]);
+    Editor.load(App.collections[0].items[0].request, 'r_bad');
+    const hostile = asked('ar');
+    const want = [base, strip(prev), strip(bad), strip(old)];
+    check(want.every((v) => hostile.values.includes(v)), 'a hostile value is not in a <bdi> of its own: ' + JSON.stringify(hostile.values));
+    check(hostile.values.every((v) => !/[\u202a-\u202e\u2066-\u2069]/.test(v)) && !one('#editor-prompt b') && !one('#mcp-banner b'), 'an isolate control or markup got through: ' + JSON.stringify(hostile.values));
+    check([...$('mcp-banner').querySelectorAll('bdi')].some((b) => b.textContent === strip(bad)), 'the notice does not isolate the variable name: ' + $('mcp-banner').textContent);
+    $('mcp-confirm-cancel').click();
+    const asWritten = asked('en');
+    check(asWritten.values.length === 0 && [prev, bad, old].every((v) => asWritten.text.includes(v)), 'in English the question changed: ' + JSON.stringify(asWritten.text));
+    $('mcp-confirm-cancel').click();
+    App.globals = [];
+    notes.push('hostile names and addresses are isolated, without their isolate controls');
+
+    // a name holding a character that ends a paragraph and one that overrides the order: the words around it stay in order
+    const turner = 'ba\u001c\u202dse';
+    App.globals = [{ key: turner, value: 'echo', enabled: true, modifiedBy: 'mcp', modifiedAt: 4 }];
+    load({ url: base + '/{{' + turner + '}}' });
+    asked('ar');
+    const units = []; // the words of the sentence and each value, in the order of the text, with where each is drawn
+    const drawn = (node, from, to) => { const range = document.createRange(); range.setStart(node, from); range.setEnd(node, to); return range.getClientRects()[0]; };
+    $('mcp-confirm-text').childNodes.forEach((node) => {
+      if (node.nodeType !== 3) units.push({ text: node.textContent, box: node.getClientRects()[0] });
+      else for (const word of node.data.matchAll(/\p{L}+/gu)) units.push({ text: word[0], box: drawn(node, word.index, word.index + word[0].length) });
+    });
+    const address = units.map((u) => u.text).lastIndexOf(base);
+    check(address > 3 && units.every((u) => u.box), 'the words of the question: ' + JSON.stringify(units.map((u) => u.text)));
+    units.slice(0, address + 1).forEach((u, i) => {
+      const prev = units[i - 1];
+      if (!prev || !u.box || !prev.box) return;
+      const sameLine = Math.abs(u.box.top - prev.box.top) < 8;
+      check(sameLine ? u.box.right <= prev.box.left + 1 : u.box.top > prev.box.top, 'the question reads out of order at "' + prev.text + '" then "' + u.text + '"');
+    });
+    $('mcp-confirm-cancel').click();
+    App.globals = [];
+    notes.push('a name cannot turn the words of the question round');
+
+    // 3) a saved request with a token's description has no unsaved change in either language
+    App.setLang('en');
+    collect([saved('r_oauth', 'Token', { url: base + '/echo', auth: { type: 'oauth2', tokenInfo: 'Token received (HTTP 200)' } })]);
+    load(App.collections[0].items[0].request, 'r_oauth');
+    ReqUI.selectTab('Auth');
+    ['en', 'ar', 'en', 'ar'].forEach((lang) => { App.setLang(lang); check($('dirty-dot').hidden && $('oauth-status').textContent.includes('Token received (HTTP 200)'), lang + ': a loaded request with a token shows a change'); });
+
+    // 5) names other people choose, in a toast and in the summary of an import
+    for (const given of ['API (v2) - تجربة', '<b>x</b>']) {
+      const isolated = (root) => [...root.querySelectorAll('bdi')].some((b) => b.textContent === given) && !root.querySelector('b');
+      collect([saved('r_name', given, { url: base })]);
+      load(App.collections[0].items[0].request, 'r_name');
+      Editor.save();
+      check(isolated($('toast')), 'the toast does not isolate ' + given + ': ' + $('toast').innerHTML);
+      Collections.importFile({ name: 's.json', text: JSON.stringify({ info: { name: given }, variable: [{ key: 't', value: 'x' }], item: [{ name: 'One', request: { method: 'GET', url: base } }] }) });
+      const box = one('#modal-root .modal');
+      check(!!box && isolated(box.querySelector('.modal-head')) && isolated(box.querySelector('.modal-body')), 'the import summary does not isolate ' + given + ': ' + (box && box.innerHTML));
+      closeDialog();
+    }
+    notes.push('names are isolated in the toast and the import summary');
+
+    // counts as the import summary shows them: requests and folders in 0, 1, 2, 3, 11 and 100
+    App.envs = [{ id: 'e_n', name: 'E', vars: [] }]; App.activeEnv = 'e_n'; Envs.reload();
+    const request = (i) => ({ name: 'r' + i, request: { method: 'GET', url: base } });
+    const counts = {
+      0: 'لا توجد طلبات (بدون مجلدات)', 1: 'طلب واحد في مجلد واحد', 2: 'طلبان في مجلدين', 3: '3 طلبات في 3 مجلدات',
+      11: '11 طلبًا في 11 مجلدًا', 100: '100 طلب في 100 مجلد',
+    };
+    for (const [n, expected] of Object.entries(counts)) {
+      App.collections = [];
+      Collections.importFile({ name: 'n.json', text: JSON.stringify({ info: { name: 'N' }, item: Array.from({ length: Number(n) }, (_, i) => ({ name: 'f' + i, item: [request(i)] })) }) });
+      const line = one('#modal-root .modal-body div div');
+      check(!!line && bare(line.textContent) === expected, 'the count of ' + n + ': ' + (line && line.textContent));
+      closeDialog();
+    }
+    notes.push('counts of 0, 1, 2, 3, 11 and 100 read correctly');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    closeDialog();
+    Editor.clearPrompt();
+    App.setLang('en');
+    App.collections = kept.collections; App.envs = kept.envs; App.activeEnv = kept.activeEnv; App.globals = kept.globals; App.expanded = kept.expanded; App.history = kept.history;
+    Store.set('lastSaveTarget', kept.target);
+    Editor.load(normalizeRequest({}), null);
+    Envs.reload(); Collections.render(); HistoryUI.render(); Resp.showEmpty();
+    App.saveEnvs(); App.saveCollections(); App.saveHistory(); App.saveWorkspace();
+    await Data.flush();
+  }
+  return { problems, notes };
+}
+
+// The same request sent, exported and copied as cURL gives the same strings in both languages. In the main process, because
+// the text of an exported file only passes through the bridge.
+async function smokeSameInBoth(wc, port, seen) {
+  const problems = [], notes = [];
+  const js = (code) => wc.executeJavaScript(code);
+  const got = {};
+  let written;
+  ipcMain.removeHandler('save-file');
+  ipcMain.handle('save-file', (e, opts) => { trustedSender(e); written = opts.data; return { saved: false }; });
+  try {
+    for (const lang of ['en', 'ar']) {
+      written = null;
+      const reached = seen.hits;
+      const made = await js(`(async () => {
+        App.setLang('${lang}'); Learn.leave(); Sidebar.selectTab('Collections');
+        const request = normalizeRequest({ method: 'POST', url: 'http://127.0.0.1:${port}/echo?q=1', headers: [{ key: 'X-A', value: 'a; b', enabled: true }],
+          body: { mode: 'raw', rawType: 'json', raw: '{"name":"تجربة"}' }, auth: { type: 'bearer', token: 't' } });
+        window.smokeKept = window.smokeKept || { collections: App.collections, history: App.history, copy: window.copyText };
+        App.collections = [{ id: 'c_same', name: 'Shop', items: [{ type: 'request', id: 'r_same', name: 'One', request }] }]; App.expanded.c_same = true;
+        Collections.render(); Editor.load(request, 'r_same');
+        let copied = null;
+        window.copyText = (text) => { copied = text; return Promise.resolve(true); };
+        Resp.showEmpty(); // the answer of an earlier send must not count
+        document.getElementById('send-btn').click();
+        for (let i = 0; i < 400 && !(/^200/.test(document.getElementById('resp-status').textContent) && !document.getElementById('send-btn').classList.contains('danger')); i++) await new Promise((r) => setTimeout(r, 20));
+        const sent = document.getElementById('resp-body-view').textContent;
+        document.getElementById('copy-curl').click();
+        document.querySelector('.tree-row[data-id="c_same"] .tree-menu').click();
+        [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent === UIText.plain('${lang}', UIText.message('collections.export'))).click();
+        return { sent, copied };
+      })()`);
+      for (let i = 0; i < 100 && written === null; i++) await new Promise((r) => setTimeout(r, 20));
+      got[lang] = { sent: made.sent, curl: made.copied, exported: written };
+      if (seen.hits === reached) problems.push('nothing reached the server in ' + lang);
+    }
+    for (const what of ['sent', 'curl', 'exported']) {
+      if (!got.en[what] || got.en[what] !== got.ar[what]) problems.push('the request ' + what + ' differs between the languages: ' + JSON.stringify([got.en[what], got.ar[what]]).slice(0, 400));
+    }
+    if (!problems.length) notes.push('the request is sent, exported and copied as cURL the same in both languages');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    ipcMain.removeHandler('save-file');
+    ipcMain.handle('save-file', (e, payload) => { trustedSender(e); return host.call('saveFile', payload); });
+    await js(`(async () => { App.setLang('en'); if (window.smokeKept) { App.collections = smokeKept.collections; App.history = smokeKept.history; window.copyText = smokeKept.copy; delete window.smokeKept; }
+      delete App.expanded.c_same; Editor.load(normalizeRequest({}), null); Collections.render(); HistoryUI.render(); Resp.showEmpty(); App.saveCollections(); App.saveHistory(); App.saveWorkspace(); await Data.flush(); })()`);
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer, last: every screen in Arabic with each Arabic text of ui/text.js inside ⟦ ⟧. What shows on screen
+// must carry the mark (else it was written outside that file), and may hold Latin words only as API terms or the exceptions
+// of test/latin.js for that text. Left out: what is marked English, values inside <bdi>, code, what is typed in boxes, the
+// lesson's words, and what a server, a schema or a person wrote.
+async function smokeLeftover(port, closed, latin) {
+  const problems = [], notes = [], found = new Map(), keys = new Set();
+  let screens = 0;
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id), one = (sel) => document.querySelector(sel), all = (sel) => [...document.querySelectorAll(sel)];
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const base = 'http://127.0.0.1:' + port;
+  const arabic = UIText.TEXT.ar;
+  const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, globals: App.globals, expanded: App.expanded, history: App.history, target: Store.get('lastSaveTarget', null) };
+
+  const DATA = [
+    '#method-select', '.tree-method', '.tree-count', '.hist-url', '#app-version', '.brand', '#lang-select option',
+    '#resp-status[dir="ltr"]', '#resp-time', '#resp-size', '#resp-content td[dir="ltr"]', '#env-select option:not([data-t])',
+    '.gql-sig', '.gql-crumb:not([data-t])', '.gql-crumb-cur', '.gql-desc', '#gql-suggest',
+  ].join(', ');
+  const SKIP = '[lang="en"], bdi, pre, textarea, #learn-card, #sb-learn .learn, ' + DATA;
+  // where only the data itself is left out, so that a word of the interface beside it is still found
+  const known = new Set(); // every name a tree has been given, as a tree on screen may be older than App.collections
+  const names = () => { const walk = (nodes) => nodes.forEach((n) => { known.add(n.name); if (n.items) walk(n.items); }); walk(App.collections); return known; };
+  const isData = (el, text) => (el.matches('.tree-name') && names().has(text)) || (el.matches('.var-item:not(.err)') && text === 'v ← 1') ||
+    (el.matches('.hist-meta .muted') && /^\d+ ms$/.test(text)) || (el.matches('.mcp-tag') && text === 'MCP');
+  // The Arabic texts are each inside ⟦ ⟧ here. Without those, and without the isolated values, no letter may remain.
+  const unmarked = (text) => {
+    let rest = text.replace(/\u2068[^\u2066-\u2069]*\u2069/g, ' ');
+    for (let was = ''; was !== rest;) { was = rest; rest = rest.replace(/⟦[^⟦⟧]*⟧/g, ' '); }
+    return rest;
+  };
+  const written = (el) => { const copy = el.cloneNode(true); copy.querySelectorAll('bdi').forEach((b) => b.replaceWith(' ')); return copy.textContent; };
+  const terms = [...UIText.API_TERMS, 'Jawab', 'English'].sort((a, b) => b.length - a.length)
+    .map((t) => new RegExp('(?<![A-Za-z])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g'));
+  const keysOf = (value, out) => {
+    if (UIText.isMessage(value)) { out.push(value.key); keysOf(Object.values(value.values || {}), out); } else if (Array.isArray(value)) value.forEach((v) => keysOf(v, out)); else if (value && value.items) keysOf(value.items, out);
+    return out;
+  };
+  /** One piece of text the person can see or hear. used: the keys of the message it came from. */
+  const judge = (where, what, text, used, marked) => {
+    used.forEach((k) => keys.add(k));
+    let rest = text.replace(/[⟦⟧]/g, '');
+    for (let was = ''; was !== rest;) { was = rest; rest = rest.replace(/\u2068[^\u2066-\u2069]*\u2069/g, ' '); } // the values of an attribute
+    if (/\p{L}/u.test(rest) && !marked) found.set('not from ui/text.js: ' + what + ' "' + text + '"', where);
+    used.forEach((k) => (latin[k] || []).forEach((allowed) => { rest = rest.split(allowed).join(' '); }));
+    rest = rest.replace(/\{\{[^{}]*\}\}/g, ' ');
+    terms.forEach((term) => { rest = rest.replace(term, ' '); });
+    if (/[A-Za-z]{2,}/.test(rest)) found.set('English: ' + what + ' "' + text + '"', where);
+  };
+  /* shown: what the screen is named for, which must be there, or the look would count a screen that never appeared */
+  const hush = () => { $('toast').className = ''; };
+  const toasted = () => $('toast').classList.contains('show') && $('toast').textContent !== '';
+  const dialog = () => !!one('#modal-root .modal');
+  const asking = () => !$('editor-prompt').hidden && !!one('#editor-prompt .btn');
+  const noted = () => !$('mcp-banner').hidden;
+  const filled = (sel) => () => !!one(sel) && one(sel).textContent !== '';
+  const both = (a, b) => () => a() && b();
+  const look = (where, shown) => {
+    if (shown) check(shown(), 'the screen did not appear: ' + where);
+    screens++;
+    const shows = (el) => { const at = el.tagName === 'OPTION' ? el.parentElement : el; return at.getClientRects().length > 0 && getComputedStyle(at).visibility !== 'hidden'; };
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const el = node.parentElement;
+      if (!node.data.trim() || el.closest(SKIP) || isData(el, node.data) || el.closest('script') || !shows(el)) continue;
+      let from = el;
+      while (from && !(from.i18n && from.i18n.text)) from = from.parentElement;
+      judge(where, 'text of ' + (el.id || el.className || el.tagName), node.data, from ? keysOf(from.i18n.text.msg, []) : [], !/\p{L}/u.test(unmarked(from ? written(from) : node.data)));
+    }
+    // visibility does not matter for these: a row's own buttons are hidden until the pointer is on the row
+    all('[title], [placeholder], [aria-label], [alt]').filter((el) => !el.closest('#learn-card, #sb-learn .learn') && el.getClientRects().length > 0).forEach((el) => {
+      ['title', 'placeholder', 'aria-label', 'alt'].forEach((name) => {
+        const value = el.getAttribute(name);
+        // the title of the GraphQL badge is the server's own error messages
+        if (!value || (el.matches(DATA) || isData(el, value) || el.id === 'resp-gql-errors') && !(el.i18n && el.i18n.props[name])) return;
+        const bound = el.i18n && el.i18n.props[name];
+        judge(where, name + ' of ' + (el.id || el.className || el.tagName), value, bound ? keysOf(bound.msg, []) : [], !/\p{L}/u.test(unmarked(value)));
+      });
+    });
+  };
+  const load = (model, id) => { Learn.leave(); Editor.clearPrompt(); Editor.load(normalizeRequest(model), id || null); };
+  const saved = (id, name, request, more) => Object.assign({ type: 'request', id, name, request: normalizeRequest(request) }, more);
+  const closeDialog = () => all('.modal-head .icon-btn').forEach((b) => b.click());
+  const closeMenu = () => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  const response = (more) => Object.assign({ ok: true, status: 200, statusText: 'OK', timeMs: 5, sizeBytes: 20, contentType: 'application/json', isBinary: false, body: '{"a":1}', headers: [['Set-Cookie', 'a=1; Max-Age=60'], ['Set-Cookie', 'b=2; Secure']], redirected: true, finalUrl: base + '/b' }, more);
+  const respTab = (n) => $('resp-tabs').children[n].click();
+  try {
+    UIText.TEXT.ar = Object.fromEntries(Object.entries(arabic).map(([k, v]) => [k, typeof v === 'string' ? '⟦' + v + '⟧' : Object.fromEntries(Object.entries(v).map(([f, t]) => [f, '⟦' + t + '⟧']))]));
+    App.globals = []; App.envs = []; App.activeEnv = ''; App.collections = []; App.history = []; App.expanded = {};
+    Learn.leave(); Sidebar.selectTab('Collections'); Sidebar.setWidth(280); App.setLang('ar'); Envs.reload(); Collections.render(); HistoryUI.render();
+
+    // request tabs, body modes, auth types, settings
+    load({ extract: [{ variable: 'v', source: 'status', scope: 'globals', enabled: true }] }); Resp.showEmpty();
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => { ReqUI.selectTab(tab); look('the ' + tab + ' tab'); });
+    ['raw', 'formdata', 'urlencoded', 'graphql'].forEach((mode) => { load({ method: 'GET', body: { mode } }); ReqUI.selectTab('Body'); look('body ' + mode); });
+    ['bearer', 'basic', 'apikey', 'oauth2'].forEach((kind) => { load({ auth: { type: kind } }); ReqUI.selectTab('Auth'); look('auth ' + kind); });
+    $('oauth-get').click();
+    await until(() => !$('oauth-get').disabled, 'a token without a URL'); look('a token without a URL', filled('#oauth-status'));
+    load({ method: 'GET', auth: { type: 'bearer', token: 't' }, body: { mode: 'raw', rawType: 'json', raw: '{' } }); ReqUI.selectTab('Headers'); look('the headers sent with every request');
+    ReqUI.selectTab('Body'); hush(); all('#body-tab .body-bar .btn')[0].click(); look('a body that is not JSON', toasted);
+    load({ body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', path: '', value: '', enabled: true }] } }); ReqUI.selectTab('Body'); look('a file row');
+    load({ extract: [{ variable: 'v', source: 'header', enabled: true }, { variable: 'w', source: 'cookie', enabled: true }] }); ReqUI.selectTab('Vars'); look('extraction from a header and a cookie');
+    for (const [clientId, tokenUrl] of [['', base + '/echo'], ['id', base + '/echo'], ['id', 'http://127.0.0.1:' + closed + '/t']]) {
+      load({ auth: { type: 'oauth2', tokenUrl, clientId } }); ReqUI.selectTab('Auth');
+      $('oauth-get').click(); look('a token being asked for', () => $('oauth-get').disabled);
+      await until(() => !$('oauth-get').disabled, 'a token refused'); look('a token refused', filled('#oauth-status'));
+    }
+    load({ method: 'POST', url: 'http://127.0.0.1:' + closed + '/graphql', body: { mode: 'graphql' } }); ReqUI.selectTab('Body');
+    $('gql-fetch').click(); await until(() => !$('gql-fetch').disabled, 'a schema refused'); look('a schema that cannot be fetched', filled('#gql-status.err'));
+    ReqUI.selectTab('Settings');
+    ['-5', '99999999999'].forEach((value) => { $('timeout-ms').value = value; $('timeout-ms').dispatchEvent(new Event('input', { bubbles: true })); look('timeout ' + value, filled('#timeout-note')); });
+
+    // the response pane
+    Resp.showLoading(); look('waiting');
+    ['ECONNREFUSED', 'CANCELLED', 'TIMEOUT', 'ENOTFOUND', 'CERT_HAS_EXPIRED', 'EOTHER'].forEach((code) => { Resp.showError({ ok: false, code, error: 'some words', timeMs: 1 }); look('error ' + code); });
+    Resp.showError({ ok: false, timeMs: 1 }); look('an error with no words');
+    Resp.setWarnings(['a', 'b']);
+    Resp.showResult(response({ body: '{"errors":[{"message":"m"}]}' })); look('a JSON response');
+    Resp.setExtractions([{ ok: true, variable: 'v', scope: 'globals', value: '1' }, { ok: false, variable: '', scope: 'environment', value: '', error: 'nothing there' }]); look('variables set');
+    all('#resp-content .seg')[1].click(); look('raw view');
+    hush(); all('#resp-content .body-bar > .btn')[0].click(); await until(toasted, 'the toast after copying the body'); look('the body copied', toasted);
+    respTab(1); look('response headers');
+    respTab(2); look('cookies');
+    respTab(0);
+    Resp.setWarnings([]);
+    Resp.showResult(response({ contentType: 'text/html', body: '<p>x</p>', headers: [], redirected: false })); all('#resp-content .seg')[2].click(); look('an HTML preview');
+    respTab(1); look('no headers'); respTab(2); look('no cookies'); respTab(0); all('#resp-content .seg')[0].click();
+    Resp.showResult(response({ contentType: 'application/octet-stream', body: 'AAEC', isBinary: true })); look('a binary response');
+    Resp.showResult(response({ contentType: '', body: 'AAEC', isBinary: true })); look('a binary response of no type');
+    Resp.showResult(response({ contentType: 'image/png', body: 'AAEC', isBinary: true })); look('an image');
+    Resp.showResult(response({ body: '' })); look('an empty body');
+    Resp.showResult(response({ body: '{}', sizeBytes: 3 * 1048576 })); look('a large body');
+    Resp.showResult(response({ body: '['.repeat(5000) + ']'.repeat(5000) })); look('a deep body');
+    Resp.showEmpty();
+
+    // the sidebar: empty, then with a tree, a search, a history, the menus
+    look('no collections');
+    Sidebar.selectTab('History'); look('no history');
+    App.history = [
+      { id: 'h1', ts: Date.now(), status: 200, timeMs: 1, sizeBytes: 1, request: normalizeRequest({ url: base + '/a' }), source: 'mcp' },
+      { id: 'h2', ts: Date.now() - 86400000, status: null, timeMs: 1, sizeBytes: 0, error: 'some words', request: normalizeRequest({}) },
+    ];
+    HistoryUI.render(); look('the history');
+    $('clear-history').click(); look('clearing the history', () => $('clear-history').textContent.includes(arabic['common.confirm']));
+    Sidebar.selectTab('Learn');
+    const lesson = $('learn-content');
+    const follows = (el) => !!el && !el.hasAttribute('lang') && !el.hasAttribute('dir') && getComputedStyle(el).direction === 'rtl';
+    check(follows(lesson), 'the Learn pane does not follow the page');
+    $('learn-step-send').click();
+    await until(() => !!$('replace-btn') || !$('learn-card').hidden, 'the lesson or its question'); // the practice server is started first
+    if ($('replace-btn')) { check(follows($('editor-prompt')) && $('replace-btn').textContent === LEARN_TEXT.ar.replace, 'the lesson\'s question does not follow the page'); $('replace-btn').click(); }
+    await until(() => !$('learn-card').hidden, 'the lesson card');
+    check(follows($('learn-card')), 'the lesson card does not follow the page');
+    look('the lesson');
+    Learn.leave(); Sidebar.selectTab('Collections');
+    App.collections = [{ id: 'c_look', name: 'متجر', items: [{ type: 'folder', id: 'f_look', name: 'كتب', items: [] }, saved('r_look', 'قائمة', { url: base + '/a' })] }];
+    App.expanded = { c_look: true }; Collections.render(); look('a tree');
+    ['c_look', 'f_look', 'r_look'].forEach((id) => { one('.tree-row[data-id="' + id + '"] .tree-menu').click(); one('.ctx-menu .danger').click(); look('the menu of ' + id, filled('.ctx-menu')); closeMenu(); });
+    one('.tree-row[data-id="f_look"] .tree-menu').click(); one('.ctx-menu .ctx-item').click(); look('a new folder', () => !!one('.tree-rename'));
+    one('.tree-rename').blur();
+    one('.tree-row[data-id="f_look"] .tree-menu').click(); one('.ctx-menu .danger').click(); one('.ctx-menu .danger').click(); look('a folder deleted');
+    $('sb-search').value = 'nothing-like-it'; $('sb-search').dispatchEvent(new Event('input', { bubbles: true })); look('a search with no result');
+    $('sb-search').value = ''; $('sb-search').dispatchEvent(new Event('input', { bubbles: true }));
+
+    // the notice and the questions about a change an AI tool made, unsaved changes
+    App.globals = [{ key: 'tok', value: 'x', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: '' }, { key: 'host', value: 'x', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: 'y' }];
+    const asked = saved('r_mcp', 'تعديل', { method: 'POST', url: base + '/{{tok}}/{{host}}', body: { mode: 'graphql' }, auth: { type: 'oauth2', tokenUrl: base + '/token' } }, { modifiedBy: 'mcp', modifiedAt: 2, previousHost: 'http://old.test:80' });
+    App.collections[0].items.push(asked); Collections.render(); load(asked.request, 'r_mcp');
+    App.mcpFromHistory = 'h1'; App.touch();
+    $('send-btn').click(); look('the question before a send', asking);
+    ReqUI.selectTab('Body'); $('gql-fetch').click(); look('the question before a schema', asking);
+    ReqUI.selectTab('Auth'); $('oauth-get').click(); look('the question before a token', asking);
+    Editor.clearPrompt(); App.touch();
+    asked.modifiedBy = undefined; App.globals.forEach((g) => { g.modifiedBy = undefined; }); App.touch(); look('the notice about a request from the history', noted);
+    App.globals[0].modifiedBy = 'mcp'; App.globals[1].modifiedBy = 'mcp'; asked.modifiedBy = 'mcp';
+    App.mcpFromHistory = null; asked.modifiedBy = undefined; App.globals[0].modifiedBy = undefined; App.touch(); look('the notice about one variable', noted);
+    App.globals[1].modifiedBy = undefined; asked.modifiedBy = 'mcp'; App.touch(); look('the notice about the request', noted);
+    App.req.url += '?x=1'; ReqUI.refreshAll(); App.touch(); Editor.guarded(() => {}); look('the question about unsaved changes', asking);
+    Editor.clearPrompt();
+    delete asked.modifiedBy; App.globals = [];
+
+    // the GraphQL schema and explorer
+    load({ method: 'POST', url: base + '/graphql', body: { mode: 'graphql' } }); ReqUI.selectTab('Body'); look('no schema yet');
+    $('gql-fetch').click(); await until(() => !!one('.gql-tlink'), 'the schema'); look('the explorer');
+    one('.gql-tlink').click(); look('a type');
+    $('gql-search').value = 'zzz'; $('gql-search').dispatchEvent(new Event('input', { bubbles: true })); one('.gql-crumb').click(); look('the explorer at its root');
+    $('gql-search').value = 'zzz'; $('gql-search').dispatchEvent(new Event('input', { bubbles: true })); look('no field found');
+    $('gql-vars').value = '{'; $('gql-vars').dispatchEvent(new Event('input', { bubbles: true })); look('variables that are not JSON', filled('#gql-error'));
+    hush(); $('send-btn').click(); look('a toast about the body', toasted);
+
+    // dialogs and toasts
+    load({ url: '' });
+    hush(); $('send-btn').click(); look('a toast about the address', toasted);
+    Editor.saveAs(); look('the save dialog', dialog);
+    $('save-name').value = ''; hush(); one('.modal-foot .btn.primary').click(); look('a save with no name', both(dialog, filled('#modal-root .form-error')));
+    $('save-newcol').value = ''; hush(); $('save-newcol-btn').click(); look('a collection with no name', both(dialog, filled('#modal-root .form-error')));
+    closeDialog();
+    App.collections = []; Store.set('lastSaveTarget', null); Editor.saveAs(); look('the save dialog with no collection', dialog);
+    hush(); one('.modal-foot .btn.primary').click(); look('the toast after saving', toasted);
+    $('import-curl').click(); look('the cURL dialog', dialog);
+    $('curl-input').value = 'curl -X GET'; hush(); one('.modal-foot .btn.primary').click(); look('a cURL that cannot be read', both(dialog, filled('#curl-error')));
+    closeDialog();
+    App.globals = [{ key: 'e', value: 'v', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: '' }];
+    Envs.openManager(); look('the globals', dialog);
+    one('.add-env').click(); look('a new environment', dialog);
+    App.envs[0].vars.push({ key: 'k', value: 'v', enabled: true, secret: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: 'w' }, { key: 'l', value: 'v', enabled: true, modifiedBy: 'mcp', modifiedAt: 1 });
+    all('.env-item')[1].click(); look('an environment with rows', dialog);
+    one('.env-toolbar .btn.danger').click(); look('deleting an environment', dialog);
+    closeDialog();
+    App.envs.push({ id: 'e_blank', name: '', vars: [] }); Envs.reload(); Envs.openManager(); look('an environment with no name', dialog); closeDialog();
+    const many = Array.from({ length: 12 }, (_, i) => ({ key: 'n' + i, value: 'v', enabled: true }));
+    const imports = [
+      { name: 'x', values: [{ key: 'a', value: '' }], _postman_variable_scope: 'environment' },
+      { name: 'x', values: [{ key: 'a', value: '1' }, { key: 'b', value: '1' }], _postman_variable_scope: 'globals' },
+      { name: 'x', values: [{ key: 'a', value: '1' }], _postman_variable_scope: 'globals' },
+      { info: { name: 'x' }, variable: [{ key: 'a', value: '2' }], item: [{ name: 'p', request: { method: 'PURGE', url: base } }] },
+      { info: { name: 'x' }, item: [] },
+      { info: { name: 'y' }, variable: [{ key: 'n0', value: '2' }], item: [] },
+      { requests: [], order: [] },
+      [],
+    ];
+    App.globals = [{ key: 'a', value: 'g', enabled: true }]; App.activeEnv = '';
+    imports.forEach((doc, i) => { hush(); Collections.importFile({ name: 'x.json', text: JSON.stringify(doc) }); look('import ' + i, () => dialog() || toasted()); closeDialog(); });
+    hush(); Collections.importFile({ name: 'x.json', text: '{' }); look('a file that is not JSON', toasted);
+    App.activeEnv = ''; App.globals = many; Collections.importFile({ name: 'x.json', text: JSON.stringify({ name: 'z', values: many, _postman_variable_scope: 'environment' }) }); look('many names overridden', dialog); closeDialog();
+    Collections.importFile({ name: 'x.json', text: JSON.stringify({ info: { name: 'w' }, variable: [{ key: 'q', value: '2' }], item: [] }) }); look('variables beside an active environment', dialog); closeDialog();
+    hush(); Collections.importFile({ name: 'x.json', text: JSON.stringify(exportDoc(App.collections[0] || { type: 'collection', id: 'c', name: 'x', items: [] })) }); look('an import of an export', () => dialog() || toasted());
+    closeDialog();
+    $('import-curl').click(); $('curl-input').value = 'curl ' + base + ' --cert client.pem --proxy http://p.test:1'; hush(); one('.modal-foot .btn.primary').click(); look('a cURL with notes', toasted); closeDialog();
+    load({ url: base }); window.smokeCopy = window.copyText;
+    for (const ok of [true, false]) {
+      window.copyText = () => Promise.resolve(ok);
+      hush(); $('copy-curl').click();
+      await until(() => $('toast').textContent.includes(ok ? 'cURL' : arabic['common.copyFailed']), 'the toast after copying');
+      look('copied: ' + ok, toasted);
+    }
+
+    // the update bar
+    await window.api.updateCheck();
+    await until(() => !$('update-bar').hidden, 'the update bar'); look('an update offered', () => !$('update-bar').hidden);
+    one('#update-bar .btn.primary').click(); look('an update being downloaded', () => !$('update-bar').hidden);
+    await until(() => !!one('#update-bar .btn.primary'), 'the update downloaded'); look('an update ready', () => !$('update-bar').hidden);
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    UIText.TEXT.ar = arabic;
+    if (window.smokeCopy) { window.copyText = window.smokeCopy; delete window.smokeCopy; }
+    closeDialog(); closeMenu(); Editor.clearPrompt(); Learn.leave();
+    App.setLang('en');
+    App.mcpFromHistory = null;
+    App.collections = kept.collections; App.envs = kept.envs; App.activeEnv = kept.activeEnv; App.globals = kept.globals; App.expanded = kept.expanded; App.history = kept.history;
+    Store.set('lastSaveTarget', kept.target);
+    Sidebar.selectTab('Collections');
+    Editor.load(normalizeRequest({}), null);
+    Envs.reload(); Collections.render(); HistoryUI.render(); Resp.showEmpty(); Resp.setWarnings([]);
+    App.saveEnvs(); App.saveCollections(); App.saveHistory(); App.saveWorkspace();
+    await Data.flush();
+  }
+  found.forEach((where, what) => problems.push(where + ': ' + what));
+  check(screens >= 108 && keys.size >= 270, 'fewer screens or texts were looked at than there were: ' + screens + ' screens, ' + keys.size + ' texts');
+  notes.push(screens + ' screens in Arabic hold no text from outside ui/text.js and no English but API terms (' + keys.size + ' of ' + Object.keys(arabic).length + ' texts seen)');
   return { problems, notes };
 }
 

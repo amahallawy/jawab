@@ -16,7 +16,7 @@
   --err: var(--vscode-errorForeground);
   --warn: var(--vscode-editorWarning-foreground);
   --info: var(--vscode-editorInfo-foreground);
-  --mono: var(--vscode-editor-font-family, Consolas, monospace);
+  --mono: var(--letters) var(--vscode-editor-font-family, Consolas, monospace);
   --sans: var(--vscode-font-family);
 }
 body { padding: 0; } /* VS Code gives a panel 20 px on each side, which a narrow tab cannot spare */

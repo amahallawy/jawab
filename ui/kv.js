@@ -9,8 +9,8 @@ function createKV(initialRows, opts) {
   var rows = initialRows;
   var body = h('div', { class: 'kv-body' });
   var head = h('div', { class: 'kv-row kv-head' },
-    h('span'), h('span', { text: 'Key' }), h('span', { text: 'Value' }), opts.typed ? h('span', { text: 'Type' }) : null,
-    opts.secrets ? h('span') : null, opts.secrets ? h('span', { text: 'Secret', title: 'Secret values are masked for MCP agents' }) : null, h('span'));
+    h('span'), h('span', { text: T('common.key') }), h('span', { text: T('common.value') }), opts.typed ? h('span', { text: T('common.type') }) : null,
+    opts.secrets ? h('span') : null, opts.secrets ? h('span', { text: T('kv.secret'), title: T('kv.secretTitle') }) : null, h('span'));
   var el = h('div', { class: 'kv' + (opts.typed ? ' typed' : '') + (opts.secrets ? ' secrets' : '') }, head, body);
 
   function isEmpty(r) { return !r.key && !r.value && !r.path; }
@@ -50,35 +50,36 @@ function createKV(initialRows, opts) {
       clear(valueCell);
       if (opts.typed && r.type === 'file') {
         valueCell.appendChild(h('button', {
-          class: 'btn file-btn', title: r.path || 'Choose a file',
-          text: r.path ? basename(r.path) : 'Choose file\u2026',
+          class: 'btn file-btn', title: r.path || T('kv.chooseFileTitle'), dir: r.path ? 'ltr' : null,
+          text: r.path ? basename(r.path) : T('kv.chooseFile'),
           onclick: function () {
             window.api.pickFile().then(function (f) {
               if (!f) return;
               r.path = f.path; r.value = '';
               renderValue(); afterEdit();
-            }, function (e) { toast('File picker failed: ' + e.message, 'error'); });
+            }, function (e) { toast(T('kv.pickFailed', { why: asDetail(e.message) }), 'error'); });
           }
         }));
       } else {
         valueCell.appendChild(h('input', {
-          type: opts.secrets && r.secret && !revealed ? 'password' : 'text', value: r.value || '', placeholder: 'Value', spellcheck: false, autocomplete: 'off',
+          type: opts.secrets && r.secret && !revealed ? 'password' : 'text', value: r.value || '', placeholder: T('common.value'), dir: 'ltr', spellcheck: false, autocomplete: 'off',
           oninput: function (e) { r.value = e.target.value; afterEdit(); }
         }));
       }
     }
 
     var cb = h('input', {
-      type: 'checkbox', checked: r.enabled !== false, title: 'Enabled',
+      type: 'checkbox', checked: r.enabled !== false, title: T('common.enabled'),
       onchange: function (e) { reviewed(); r.enabled = e.target.checked; rowEl.classList.toggle('off', !r.enabled); changed(); }
     });
     var keyIn = h('input', {
-      type: 'text', value: r.key || '', placeholder: 'Key', spellcheck: false,
+      type: 'text', value: r.key || '', placeholder: T('common.key'), dir: 'ltr', spellcheck: false,
       oninput: function (e) { r.key = e.target.value; afterEdit(); }
     });
     if (opts.secrets && r.modifiedBy === 'mcp') {
       rowEl.classList.add('mcp-mod');
-      rowEl.title = 'Changed by an MCP client' + (typeof r.previousValue === 'string' ? ' (was: ' + (r.previousValue || 'empty') + ')' : '') + '. Edit this row to confirm you reviewed it.';
+      var was = typeof r.previousValue === 'string' ? r.previousValue : null;
+      setProp(rowEl, 'title', was === null ? T('kv.changedByMcp') : was ? T('kv.changedByMcpWas', { value: was }) : T('kv.changedByMcpWasEmpty'));
     }
     rowEl.appendChild(cb);
     rowEl.appendChild(keyIn);
@@ -86,12 +87,12 @@ function createKV(initialRows, opts) {
     rowEl.appendChild(valueCell);
     if (opts.secrets) {
       revealBtn = h('button', {
-        class: 'icon-btn kv-reveal', text: '👁', title: 'Show / hide the value', hidden: !r.secret,
+        class: 'icon-btn kv-reveal', text: '👁', title: T('kv.reveal'), hidden: !r.secret,
         onclick: function () { revealed = !revealed; revealBtn.classList.toggle('on', revealed); renderValue(); }
       });
       lockBtn = h('button', {
         class: 'icon-btn kv-lock' + (r.secret ? ' on' : ''), text: r.secret ? '🔒' : '🔓',
-        title: 'Secret: masked for MCP agents and hidden here until revealed',
+        title: T('kv.secretRow'),
         onclick: function () {
           r.secret = !r.secret; revealed = false;
           lockBtn.classList.toggle('on', r.secret); lockBtn.textContent = r.secret ? '🔒' : '🔓';
@@ -105,10 +106,10 @@ function createKV(initialRows, opts) {
     if (opts.typed) {
       rowEl.appendChild(h('select', {
         class: 'kv-type', onchange: function (e) { r.type = e.target.value; renderValue(); afterEdit(); }
-      }, h('option', { value: 'text', text: 'Text', selected: r.type !== 'file' }), h('option', { value: 'file', text: 'File', selected: r.type === 'file' })));
+      }, h('option', { value: 'text', text: T('common.text'), selected: r.type !== 'file' }), h('option', { value: 'file', text: T('kv.file'), selected: r.type === 'file' })));
     }
     rowEl.appendChild(h('button', {
-      class: 'icon-btn kv-del', text: '\u00d7', title: 'Delete row',
+      class: 'icon-btn kv-del', text: '\u00d7', title: T('common.deleteRow'),
       onclick: function () {
         var i = rows.indexOf(r);
         if (i >= 0) rows.splice(i, 1);

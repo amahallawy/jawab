@@ -9,43 +9,50 @@
 </head>
 <body>
   <header id="topbar">
-    <button id="sb-toggle" class="icon-btn" title="Toggle sidebar (Ctrl+B)">&#9776;</button>
+    <button id="sb-toggle" class="icon-btn" data-t-title="topbar.toggleSidebar" title="Toggle sidebar (Ctrl+B)">&#9776;</button>
     <div class="brand">Jawab</div>
-    <span id="app-version" title="The version of Jawab you are running"></span>
+    <span id="app-version" data-t-title="topbar.versionTitle" title="The version of Jawab you are running"></span>
     <div class="spacer"></div>
-    <label class="env-label" for="env-select">Environment</label>
-    <select id="env-select" title="Active environment (Globals always apply)"></select>
-    <button id="env-manage" class="btn">Manage</button>
+    <label class="env-label" for="env-select" data-t-text="topbar.environment">Environment</label>
+    <select id="env-select" data-t-title="topbar.environmentTitle" title="Active environment (Globals always apply)"></select>
+    <button id="env-manage" class="btn" data-t-text="topbar.manage">Manage</button>
     <span class="sep"></span>
-    <button id="import-curl" class="btn">Import cURL</button>
-    <button id="copy-curl" class="btn">Copy as cURL</button>
-    <button id="feedback" class="btn" title="Report a problem or suggest something. Opens Jawab's issue page on GitHub in your browser.">Feedback</button>
+    <button id="import-curl" class="btn" data-t-text="topbar.importCurl">Import cURL</button>
+    <button id="copy-curl" class="btn" data-t-text="topbar.copyCurl">Copy as cURL</button>
+    <button id="feedback" class="btn" data-t-text="topbar.feedback" data-t-title="topbar.feedbackTitle" title="Report a problem or suggest something. Opens Jawab's issue page on GitHub in your browser.">Feedback</button>
+    <span class="lang-pick">
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5"/><ellipse cx="8" cy="8" rx="3" ry="6.5"/><path d="M1.5 8h13"/></svg>
+      <select id="lang-select" data-t-title="topbar.language" title="Language / اللغة" data-t-aria-label="topbar.language" aria-label="Language / اللغة">
+        <option value="en" lang="en">English</option>
+        <option value="ar" lang="ar">العربية</option>
+      </select>
+    </span>
   </header>
   <div id="update-bar" role="status" aria-live="polite" hidden></div>
 
   <div id="workbench">
     <aside id="sidebar">
       <div id="sb-tabs" class="tabs" role="tablist"></div>
-      <div class="sb-search"><input id="sb-search" type="text" spellcheck="false" autocomplete="off" placeholder="Search name, URL or method"></div>
+      <div class="sb-search"><input id="sb-search" type="text" dir="auto" spellcheck="false" autocomplete="off" data-t-placeholder="sidebar.searchPlaceholder" placeholder="Search name, URL or method"></div>
       <div id="sb-collections" class="sb-pane"></div>
       <div id="sb-history" class="sb-pane" hidden></div>
       <div id="sb-learn" class="sb-pane" hidden></div>
     </aside>
-    <div id="sb-resizer" title="Drag to resize"></div>
+    <div id="sb-resizer" data-t-title="common.dragResize" title="Drag to resize"></div>
     <div id="main-col">
       <div id="editor-bar">
-        <span id="dirty-dot" title="Unsaved changes" hidden></span>
-        <span id="editor-label" class="muted">Unsaved request</span>
-        <span id="mcp-banner" class="mcp-banner" hidden title="An MCP client created or changed this request. Check the URL, headers and auth, then save it in the app to clear this notice."></span>
+        <span id="dirty-dot" data-t-title="editor.unsavedChanges" title="Unsaved changes" hidden></span>
+        <span id="editor-label" class="muted" data-t-text="editor.unsavedRequest">Unsaved request</span>
+        <span id="mcp-banner" class="mcp-banner" hidden data-t-title="editor.mcpBannerTitle" title="An MCP client created or changed this request. Check the URL, headers and auth, then save it in the app to clear this notice."></span>
         <span id="editor-prompt" hidden></span>
       </div>
     <section id="learn-card" tabindex="-1" aria-labelledby="learn-card-title" hidden></section>
     <div id="reqline">
-      <select id="method-select" class="method" aria-label="HTTP method"></select>
-      <input id="url-input" type="text" spellcheck="false" autocomplete="off" placeholder="https://api.example.com/path?query=1  (use {{variables}})">
-      <button id="send-btn" class="btn primary">Send</button>
-      <button id="save-btn" class="btn" title="Save (Ctrl+S)">Save</button>
-      <button id="saveas-btn" class="btn" title="Save as (Ctrl+Shift+S)">Save as</button>
+      <select id="method-select" class="method" dir="ltr" data-t-aria-label="request.method" aria-label="HTTP method"></select>
+      <input id="url-input" type="text" dir="ltr" spellcheck="false" autocomplete="off" data-t-placeholder="request.urlPlaceholder" placeholder="https://api.example.com/path?query=1  (use {{variables}})">
+      <button id="send-btn" class="btn primary" data-t-text="request.send">Send</button>
+      <button id="save-btn" class="btn" data-t-text="common.save" data-t-title="request.saveTitle" title="Save (Ctrl+S)">Save</button>
+      <button id="saveas-btn" class="btn" data-t-text="request.saveAs" data-t-title="request.saveAsTitle" title="Save as (Ctrl+Shift+S)">Save as</button>
     </div>
 
     <main id="split">
@@ -53,7 +60,7 @@
         <div id="req-tabs" class="tabs" role="tablist"></div>
         <div id="req-panels" class="panels"></div>
       </section>
-      <div id="splitter" title="Drag to resize"></div>
+      <div id="splitter" data-t-title="common.dragResize" title="Drag to resize"></div>
       <section id="resp-pane"></section>
     </main>
     </div>
@@ -75,6 +82,8 @@
   <script src="lib/mcpmarks.js"></script>
   <script src="lib/history.js"></script>
   <script src="lib/lessons.js"></script>
+  <script src="ui/text.js"></script>
+  <script src="ui/i18n.js"></script>
   <script src="ui/dom.js"></script>
   <script src="ui/state.js"></script>
   <script src="ui/kv.js"></script>

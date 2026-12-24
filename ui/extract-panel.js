@@ -7,11 +7,11 @@ function createExtractTable(initialRows, opts) {
   var rows = initialRows;
   var body = h('div', { class: 'kv-body' });
   var head = h('div', { class: 'kv-row vx-row kv-head' },
-    h('span'), h('span', { text: 'Variable' }), h('span', { text: 'Source' }), h('span', { text: 'Path / name' }), h('span', { text: 'Save to' }), h('span'));
+    h('span'), h('span', { text: T('extract.variable') }), h('span', { text: T('extract.source') }), h('span', { text: T('extract.path') }), h('span', { text: T('extract.saveTo') }), h('span'));
   var el = h('div', { class: 'kv vx' }, head, body);
 
-  var SOURCES = [['json', 'JSON body'], ['header', 'Header'], ['status', 'Status code'], ['cookie', 'Cookie']];
-  var PLACEHOLDER = { json: '$.data.token  or  $.items[0].id', header: 'Header name', status: '(not used)', cookie: 'Cookie name' };
+  var SOURCES = [['json', T('extract.jsonBody')], ['header', T('common.header')], ['status', T('extract.statusCode')], ['cookie', T('extract.cookie')]];
+  var PLACEHOLDER = { json: T('extract.jsonPlaceholder'), header: T('extract.headerPlaceholder'), status: T('extract.statusPlaceholder'), cookie: T('extract.cookiePlaceholder') };
 
   function isEmpty(r) { return !r.variable && !r.expr; }
   function newRow() { return { enabled: true, variable: '', source: 'json', expr: '', scope: 'environment' }; }
@@ -35,31 +35,31 @@ function createExtractTable(initialRows, opts) {
       changed();
     }
     var exprIn = h('input', {
-      type: 'text', class: 'vx-expr', value: r.expr || '', spellcheck: false, placeholder: PLACEHOLDER[r.source], disabled: r.source === 'status',
+      type: 'text', class: 'vx-expr', dir: 'ltr', value: r.expr || '', spellcheck: false, placeholder: PLACEHOLDER[r.source], disabled: r.source === 'status',
       oninput: function (e) { r.expr = e.target.value; afterEdit(); }
     });
     rowEl.appendChild(h('input', {
-      type: 'checkbox', checked: r.enabled !== false, title: 'Enabled',
+      type: 'checkbox', checked: r.enabled !== false, title: T('common.enabled'),
       onchange: function (e) { r.enabled = e.target.checked; rowEl.classList.toggle('off', !r.enabled); changed(); }
     }));
     rowEl.appendChild(h('input', {
-      type: 'text', class: 'vx-name', value: r.variable || '', placeholder: 'variable name', spellcheck: false,
+      type: 'text', class: 'vx-name', dir: 'ltr', value: r.variable || '', placeholder: T('extract.variablePlaceholder'), spellcheck: false,
       oninput: function (e) { r.variable = e.target.value; afterEdit(); }
     }));
     rowEl.appendChild(h('select', {
       class: 'vx-source', onchange: function (e) {
         r.source = e.target.value;
-        exprIn.placeholder = PLACEHOLDER[r.source]; exprIn.disabled = r.source === 'status';
+        setProp(exprIn, 'placeholder', PLACEHOLDER[r.source]); exprIn.disabled = r.source === 'status';
         afterEdit();
       }
     }, SOURCES.map(function (s) { return h('option', { value: s[0], text: s[1], selected: r.source === s[0] }); })));
     rowEl.appendChild(exprIn);
     rowEl.appendChild(h('select', {
-      class: 'vx-scope', title: 'Where the value is stored', onchange: function (e) { r.scope = e.target.value; afterEdit(); }
-    }, h('option', { value: 'environment', text: 'Environment', selected: r.scope !== 'globals' }),
-    h('option', { value: 'globals', text: 'Globals', selected: r.scope === 'globals' })));
+      class: 'vx-scope', title: T('extract.storedTitle'), onchange: function (e) { r.scope = e.target.value; afterEdit(); }
+    }, h('option', { value: 'environment', text: T('extract.environment'), selected: r.scope !== 'globals' }),
+    h('option', { value: 'globals', text: T('env.globals'), selected: r.scope === 'globals' })));
     rowEl.appendChild(h('button', {
-      class: 'icon-btn kv-del', text: '×', title: 'Delete row',
+      class: 'icon-btn kv-del', text: '×', title: T('common.deleteRow'),
       onclick: function () {
         var i = rows.indexOf(r);
         if (i >= 0) rows.splice(i, 1);

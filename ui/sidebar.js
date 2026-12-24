@@ -41,7 +41,7 @@ var Sidebar = (function () {
     panes.History = document.getElementById('sb-history');
     panes.Learn = document.getElementById('sb-learn');
     tabs.forEach(function (t) {
-      tabBtns[t] = h('button', { class: 'tab', role: 'tab', id: 'sb-tab-' + t.toLowerCase(), text: t, onclick: function () { selectTab(t); } });
+      tabBtns[t] = h('button', { class: 'tab', role: 'tab', id: 'sb-tab-' + t.toLowerCase(), text: T('sidebar.' + t.toLowerCase()), onclick: function () { selectTab(t); } });
       bar.appendChild(tabBtns[t]);
     });
     Collections.init(panes.Collections);
@@ -64,10 +64,10 @@ var Sidebar = (function () {
 
     resizer.addEventListener('mousedown', function (e) {
       e.preventDefault();
-      var left = side.getBoundingClientRect().left;
+      var at = side.getBoundingClientRect(), onRight = getComputedStyle(side).direction === 'rtl'; // in Arabic
       document.body.classList.add('dragging-x');
       var moved = false; // a click alone must not save the width a narrow window forced
-      function move(ev) { moved = true; setWidth(ev.clientX - left); }
+      function move(ev) { moved = true; setWidth(onRight ? at.right - ev.clientX : ev.clientX - at.left); }
       function up() {
         document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
         document.body.classList.remove('dragging-x');

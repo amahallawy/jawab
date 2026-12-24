@@ -247,7 +247,7 @@ test('R2-M3 every renderer path that sends goes through Editor.mcpGate (source s
   const files = new Set(sends.map((s) => s.file));
   for (const f of files) assert.match(fs.readFileSync(path.join(dir, f), 'utf8'), /Editor\.mcpGate\(/, f + ' sends but never asks the gate');
   const gql = sends.find((s) => s.file === 'graphql-panel.js');
-  assert.match(gql.body, /Editor\.mcpGate\(spec\.url, 'url', 'Fetch schema'/, 'Fetch schema asks before sending');
+  assert.match(gql.body, /Editor\.mcpGate\(spec\.url, 'url', 'mcp\.schemaAnyway'/, 'Fetch schema asks before sending');
   const app = sends.find((s) => s.file === 'app.js');
   assert.match(app.body, /Editor\.mcpGate\(/);
   assert.doesNotMatch(app.body, /onSend\(true\)/, 'the confirm click must not skip the gate (R2-L4)');

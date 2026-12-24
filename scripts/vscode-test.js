@@ -9,6 +9,7 @@
  *   npm run test:vscode              the source folder
  *   npm run test:vscode -- --staged  the packaged files, after npm run vsix
  *   npm run test:vscode -- --light   under a light theme
+ *   npm run test:vscode -- --arabic  with Arabic chosen in the panel (combines with --light and --staged)
  *   (set VSCODE_EXE to point at Code.exe if it is not in the default location)
  */
 'use strict';
@@ -82,7 +83,9 @@ async function main() {
 
   // --screenshot=<file>: save a picture of the VS Code window once the request has come back (the listing's screenshot).
   const screenshot = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
-  const env = { ...process.env, JAWAB_TEST_PROBE: String(port), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir, APITESTER_MCP_CONFIG: path.join(tmp, 'mcp-config.json') };
+  // --arabic: the probe chooses Arabic before it does anything else. It learns that from its own address.
+  const arabic = process.argv.includes('--arabic');
+  const env = { ...process.env, JAWAB_TEST_PROBE: port + (arabic ? '-ar' : ''), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir, APITESTER_MCP_CONFIG: path.join(tmp, 'mcp-config.json') };
   if (screenshot) env.JAWAB_TEST_HOLD = '12000';
   delete env.ELECTRON_RUN_AS_NODE;
   const root = path.join(__dirname, '..');
@@ -126,6 +129,9 @@ async function main() {
     const t = result.tree || [];
     if (!(t.length === 1 && t[0].label === 'Demo API' && t[0].children[0].label === 'Users' && t[0].children[0].children[0].method === 'GET')) problems.push('the Collections view did not list the seeded collection: ' + JSON.stringify(t));
     if (!r.ready) problems.push('the interface did not start');
+    const way = arabic ? 'rtl' : 'ltr';
+    if (r.dir !== way || r.endDir !== way) problems.push('expected the panel ' + way + ' from start to end, got ' + r.dir + ' and ' + r.endDir);
+    if (/[\u0600-\u06FF]/.test(r.sendLabel || '') !== arabic) problems.push('the Send button is not in the chosen language: ' + r.sendLabel);
     if (!r.opened) problems.push('the request picked in the Collections view did not open in the panel');
     if (!r.themed) problems.push('the panel did not take its background from the VS Code theme');
     if (r.light !== light) problems.push('expected a ' + (light ? 'light' : 'dark') + ' theme in the panel');
@@ -138,6 +144,7 @@ async function main() {
     if (r.history !== 1) problems.push('expected 1 history entry in the interface, got ' + r.history);
     const learn = r.learn || {};
     if (!learn.card) problems.push('the lesson card did not open on step 1');
+    if (!learn.named) problems.push('the lesson does not name the Send button by its words: ' + r.sendLabel);
     if (!learn.ticked) problems.push('lesson step 1 was not ticked after Send');
     if (!learn.kept) problems.push('Cancel on the Replace prompt did not keep the address');
     if (learn.history !== 3) problems.push('expected two history entries for the lesson (a wrong send and the right one), got ' + learn.history);
@@ -153,6 +160,7 @@ async function main() {
   try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* VS Code may still hold files; the folder is in the temp directory */ }
 
   if (problems.length) { console.log('VSCODE TEST FAIL\n  ' + problems.join('\n  ')); process.exit(1); }
+  console.log('  language: ' + (arabic ? 'Arabic, right to left' : 'English'));
   console.log('  theme: ' + (light ? 'light' : 'dark') + '; contrast ' + Object.entries(r.contrast || {}).filter(([, v]) => v !== null).map(([k, v]) => k + ' ' + v).join(', '));
   console.log('  mcp: ' + m.serverInfo.name + ' ' + m.serverInfo.version + ' started with ' + path.basename(m.spec.command) + ', ' + m.tools.length + ' tools');
   console.log('  tree: lists the seeded collection > folder > request');

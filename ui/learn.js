@@ -1,9 +1,9 @@
 /*
- * Learn tab: the lesson's title, language buttons, progress and steps, and the lesson card above the request line.
- * Both are built once; render() only refreshes words and ticks, so focus stays put.
+ * Learn tab: the lesson's title, progress and steps, and the lesson card above the request line.
+ * Both are built once and use the interface's language; render() only refreshes words and ticks, so focus stays put.
  */
 var Learn = (function () {
-  var content, title, progress, startBtn, againBtn, langBtns = {}, rows = [];
+  var content, title, progress, startBtn, againBtn, rows = [];
   var card = {};
   var active = null; // {id, load, result: null | 'filled' | 'done' | 'hint' | 'elsewhere', completed} while a step's request is in the editor
   var loads = 0; // numbers each load, so that an answer to an older one leaves the card alone
@@ -25,10 +25,13 @@ var Learn = (function () {
     try { return new URL(App.req.url).origin === new URL(origins[active.id]).origin; } catch (e) { return false; }
   }
 
-  /** The Replace prompt's words, in the lesson's language. */
+  /** A lesson text in `lang`, with the buttons and tabs it names in the words on screen. */
+  function filled(lang, text) { return UIText.fillNames(lang, text); }
+
+  /** The Replace question's words. */
   function promptWords() {
-    var lang = App.learn.lang, words = LEARN_TEXT[lang];
-    return { question: words.replaceAsk, verb: words.replace, cancel: words.cancel, lang: lang, dir: lang === 'ar' ? 'rtl' : 'ltr' };
+    var words = LEARN_TEXT[I18n.lang()];
+    return { question: words.replaceAsk, verb: words.replace, cancel: words.cancel };
   }
 
   /** Does the editor hold a step's request exactly as the lesson wrote it? True after Jawab is reopened in mid-lesson: the request comes back, its card does not. */
@@ -152,19 +155,17 @@ var Learn = (function () {
     var id = failed || current();
     card.el.hidden = !id;
     if (!id) { say(card.result, '', 'en'); return; }
-    var lang = App.learn.lang, words = LEARN_TEXT[lang], step = stepById(id), text = step.text[lang];
+    var lang = I18n.lang(), words = LEARN_TEXT[lang], step = stepById(id), text = step.text[lang];
     var n = LESSON.steps.indexOf(step), result = failed ? null : active.result, finished = result === 'done';
     var last = n === LESSON.steps.length - 1;
     var ending = !firstUnfinished() && (last || (!!active && active.completed)); // say the lesson is finished, and offer no Next
-    card.el.lang = lang;
-    card.el.dir = lang === 'ar' ? 'rtl' : 'ltr';
     say(card.title, words.stepOf.replace('{n}', n + 1).replace('{total}', LESSON.steps.length) + ': ' + text.title, lang);
-    say(card.text, failed || finished ? '' : text.task, lang);
+    say(card.text, failed || finished ? '' : filled(lang, text.task), lang);
     var message = '';
     if (failed) message = trying ? '' : words.noServer;
-    else if (finished) message = words.success + ' ' + text.explain + (ending ? ' ' + words.finished : '');
-    else if (result === 'filled') message = words.filled;
-    else if (result) message = result === 'hint' ? text.hint : words.elsewhere;
+    else if (finished) message = words.success + ' ' + filled(lang, text.explain) + (ending ? ' ' + words.finished : '');
+    else if (result === 'filled') message = filled(lang, words.filled);
+    else if (result) message = filled(lang, result === 'hint' ? text.hint : words.elsewhere);
     card.result.setAttribute('aria-live', quiet ? 'off' : 'polite'); // set before the words change
     say(card.result, message, lang);
     card.el.classList.toggle('hinted', !failed && result === 'hint'); // a narrow editor then shows the hint alone: it repeats what to do
@@ -202,13 +203,7 @@ var Learn = (function () {
   function render() {
     if (!content) return;
     renderCard();
-    var lang = App.learn.lang, words = LEARN_TEXT[lang], ticked = done();
-    content.lang = lang;
-    content.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    Object.keys(langBtns).forEach(function (l) {
-      langBtns[l].classList.toggle('on', l === lang);
-      langBtns[l].setAttribute('aria-pressed', String(l === lang));
-    });
+    var lang = I18n.lang(), words = LEARN_TEXT[lang], ticked = done();
     title.textContent = LESSON.title[lang];
     progress.textContent = words.progress.replace('{n}', ticked.length).replace('{total}', LESSON.steps.length);
     rows.forEach(function (r) {
@@ -226,13 +221,6 @@ var Learn = (function () {
     againBtn.hidden = !ticked.length;
   }
 
-  function setLang(lang) {
-    App.learn.lang = lang;
-    App.saveWorkspace();
-    render();
-    Editor.relabelLessonPrompt(promptWords());
-  }
-
   function startAgain() {
     App.learn.done[LESSON.id] = [];
     App.saveWorkspace();
@@ -243,11 +231,6 @@ var Learn = (function () {
   function start() {
     var step = firstUnfinished();
     if (step) openStep(step.id);
-  }
-
-  function langButton(lang, label) {
-    langBtns[lang] = h('button', { class: 'btn seg', id: 'learn-lang-' + lang, text: label, lang: lang, onclick: function () { setLang(lang); } });
-    return langBtns[lang];
   }
 
   function stepRow(step, i) {
@@ -268,15 +251,16 @@ var Learn = (function () {
     startBtn = h('button', { class: 'btn primary', id: 'learn-start', onclick: start });
     againBtn = h('button', { class: 'btn', id: 'learn-again', onclick: startAgain });
     content = h('div', { class: 'learn', id: 'learn-content' },
-      h('div', { class: 'learn-head' },
-        h('h2', { class: 'learn-title' }, title),
-        h('div', { class: 'seg-group learn-lang', role: 'group', dir: 'ltr', lang: 'en', attrs: { 'aria-label': 'Lesson language' } },
-          langButton('en', 'EN'), langButton('ar', 'عربي'))),
+      h('h2', { class: 'learn-title' }, title),
       progress,
       h('ol', { class: 'learn-steps' }, LESSON.steps.map(stepRow)),
       h('div', {}, startBtn, againBtn));
     pane.appendChild(content);
     render();
+    I18n.onChange(function () {
+      render();
+      Editor.relabelLessonPrompt(promptWords());
+    });
   }
 
   return { init: init, render: render, openStep: openStep, current: current, loadNumber: loadNumber, leave: leave, onResult: onResult };
