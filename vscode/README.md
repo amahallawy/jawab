@@ -17,11 +17,14 @@ It needs no internet, because its requests go to a practice server that Jawab ru
 
 ## English or Arabic
 
-Choose **English** or **العربية** in the language menu at the top of Jawab's tab. The whole interface changes at once, the
+Choose **English** or **العربية** in the language menu at the top of Jawab's tab. Everything in the tab changes at once, the
 lesson included, and what you are working on stays open. In Arabic the layout runs right to left.
 
-API terms such as Headers, Body and JSON stay in English, and so do messages that come from the system or a server. The
-language never changes the requests you send. Until you choose, Jawab follows VS Code's language.
+API terms such as Headers, Body and JSON stay in English, and so do some detailed messages, such as the notes after an
+import. So does what Jawab adds to VS Code itself: its commands, settings and the collections list in the activity bar. A
+server's own messages are shown as they arrive, and the language never changes the requests you send.
+
+Until you choose, Jawab starts in Arabic when VS Code is in Arabic, and in English otherwise.
 
 ## What it does
 

@@ -1380,6 +1380,9 @@ async function smokeLearnOffline(wc) {
       await waitFor(() => shown('learn-card'), 'the no-server card');
       check(document.activeElement === $('learn-card') && $('learn-card-result').getAttribute('aria-live') === 'off', 'the no-server card: focus on ' + (document.activeElement.id || document.activeElement.tagName) + ', live ' + $('learn-card-result').getAttribute('aria-live'));
       check($('learn-card-result').textContent === LEARN_TEXT.en.noServer && shown('learn-retry'), 'no-server card: ' + $('learn-card').textContent);
+      App.setLang('ar');
+      check($('learn-card-result').textContent === LEARN_TEXT.ar.noServer && $('learn-retry').textContent === LEARN_TEXT.ar.retry && shown('learn-retry'), 'no-server card in Arabic: ' + $('learn-card').textContent);
+      App.setLang('en');
       check(!shown('learn-do') && !shown('learn-next') && !$('replace-btn') && url() === 'https://example.com/keep', 'a failed start touched the editor');
       $('learn-close').click();
       check(!shown('learn-card') && url() === 'https://example.com/keep', 'close on the no-server card');

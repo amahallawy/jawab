@@ -188,6 +188,7 @@ test('lesson texts name only real buttons and tabs, by key', () => {
       if (lang === 'en' && /\.title$/.test(where)) rest = rest.replace(/^Send\b/, ''); // the verb, not the button
       rest = rest.replace(/\bType (?=author\b)/, ''); // the same: what to type, not the Type list
       assert.doesNotMatch(rest, /\b(Send|Params|Body|Auth|Learn|Key|Value|Type)\b|\bToken\b|Bearer Token/, `${lang} ${where} names a control in its own words`);
+      assert.doesNotMatch(rest, /(زر|اضغط|تبويب|قائمة|خانة) +«?(إرسال|تعلّم|النوع)/, `${lang} ${where} names a control in its own words`);
     }
   }
   assert.deepStrictEqual([...used].sort(), ['auth.bearer', 'auth.token', 'common.key', 'common.type', 'common.value', 'request.send', 'sidebar.learn', 'tab.auth', 'tab.body', 'tab.params']);

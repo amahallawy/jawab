@@ -228,7 +228,7 @@ option { background: var(--bg-2); }
   #url-input { flex: 1 0 calc(100% - 100px); }
   .tabs { flex-wrap: wrap; padding: 0 8px; }
   .tab { padding-inline: 5px; }
-  .tab:lang(ar) { padding-inline: 3px; } /* the Arabic names are longer: a second row of tabs would push the Token box out of view */
+  .tab:lang(ar) { padding-inline: 3px; gap: 3px; } /* the Arabic names are longer: a second row of tabs would push the Token box out of view */
   .kv-row { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 28px; }
   .kv.typed .kv-row { grid-template-columns: 22px minmax(50px, 1fr) minmax(60px, 1.2fr) 76px 28px; }
   .kv-row.auto { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 40px; }
