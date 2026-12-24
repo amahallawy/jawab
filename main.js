@@ -1777,7 +1777,8 @@ async function smokeLanguage() {
     const d = put(h('span', { text: T('smoke.fail', { why: asDetail('bad file') }) }));
     const option = h('option', { value: 'o', text: T('smoke.value', { name: 'a.json' }) });
     put(h('select', {}, option));
-    const same = put(h('span', { text: T('common.close') })); // no Arabic words here, so nothing changes
+    UIText.TEXT.en['smoke.same'] = 'Same';
+    const same = put(h('span', { text: T('smoke.same') })); // English only, so nothing changes
     const node = same.firstChild;
     const child = put(h('div', {}, T('common.delete')));
     const both = put(h('div', { text: T('common.delete'), attrs: { 'aria-label': T('common.delete'), 'data-x': T('common.delete') } }, h('b', { text: 'kept' })));
@@ -1808,6 +1809,23 @@ async function smokeLanguage() {
     w.title = 'mine';
     I18n.set('en');
     check(w.textContent === 'Cancel' && w.title === 'mine', 'a direct title write was undone');
+
+    const s = put(h('button', { text: T('common.delete') }));
+    setText(s, 'Delete'); // the words it shows already: Chromium keeps the text node, so only setText can tell
+    I18n.set('ar');
+    check(s.textContent === 'Delete', 'setText with the same words did not drop the message');
+    I18n.set('en');
+
+    // a bare asDetail() is not words: it would show as [object Object]
+    const bad = asDetail('x');
+    [['setText', () => setText(s, bad)], ['setProp', () => setProp(s, 'title', bad)], ['toast', () => toast(bad)],
+      ['h text', () => h('span', { text: bad })], ['h title', () => h('span', { title: bad })],
+      ['h attrs', () => h('span', { attrs: { 'aria-label': bad } })], ['h child', () => h('span', {}, [bad])]].forEach(([what, make]) => {
+      let said = '';
+      try { make(); } catch (e) { said = e.message; }
+      check(said.includes('asDetail'), 'a bare asDetail() was taken by ' + what + ': ' + said);
+    });
+    notes.push('same words unbind, a bare detail is refused');
 
     // the static words of index.html
     const fb = document.getElementById('feedback'), method = document.getElementById('method-select'), url = document.getElementById('url-input');
@@ -1841,6 +1859,21 @@ async function smokeLanguage() {
     toast('plain');
     check(bar.textContent === 'plain', 'a plain toast');
     notes.push('open dialog and toast rewritten');
+    dialog.close();
+
+    // a toast that has faded out is still in the page as a live region: a language change must not write it again
+    const until = async (test) => { const end = Date.now() + 6000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); };
+    toast(T('common.delete'));
+    await until(() => bar.className === '');
+    check(bar.textContent === 'Delete', 'the toast lost its words before it had faded');
+    toast(T('common.confirm')); // a newer one, while the last is fading
+    await new Promise((r) => setTimeout(r, 400));
+    check(bar.textContent === 'Click again to confirm', 'a newer toast was cleared: "' + bar.textContent + '"');
+    await until(() => bar.textContent === '');
+    I18n.set('ar');
+    check(bar.textContent === '' && !bar.hasAttribute('data-t'), 'an expired toast changed on a switch: "' + bar.textContent + '"');
+    I18n.set('en');
+    notes.push('an expired toast stays as it is');
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
   } finally {
@@ -1849,6 +1882,7 @@ async function smokeLanguage() {
     if (window.I18n) I18n.set('en');
     delete UIText.TEXT.en['smoke.value'];
     delete UIText.TEXT.en['smoke.fail'];
+    delete UIText.TEXT.en['smoke.same'];
     if (dialog) dialog.close();
     made.forEach((el) => el.remove());
     document.getElementById('toast').className = '';

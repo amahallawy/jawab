@@ -1,17 +1,24 @@
 /* Tiny DOM helpers. Everything is built with createElement/textContent: no innerHTML anywhere. */
 
-/** text, title, placeholder, alt, aria-label and any attrs value may be a message (T), which follows the language. */
+/**
+ * text, title, placeholder, alt, aria-label and any attrs value may be a message (T), which follows the language. An element
+ * whose text is a message gets its other children here, as arguments: one appended later is lost, or stops the text from
+ * following the language.
+ */
 function h(tag, props) {
   var el = document.createElement(tag);
   var words = null; // a text message is written last, once it is known whether the element has other children
   Object.keys(props || {}).forEach(function (k) {
     var v = props[k];
     if (v === null || v === undefined || v === false) return;
+    if (k !== 'attrs') refuseDetail(v);
     if (k === 'class') el.className = v;
     else if (k === 'text') { if (UIText.isMessage(v)) words = v; else el.textContent = v; }
     else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
     else if (k === 'attrs') {
-      Object.keys(v).forEach(function (a) { if (UIText.isMessage(v[a])) setProp(el, a, v[a]); else el.setAttribute(a, v[a]); });
+      Object.keys(v).forEach(function (a) {
+        if (UIText.isMessage(v[a])) setProp(el, a, v[a]); else { refuseDetail(v[a]); el.setAttribute(a, v[a]); }
+      });
     }
     else if (UIText.isMessage(v) && /^(title|placeholder|alt|aria-label)$/.test(k)) setProp(el, k, v);
     else if (k in el) el[k] = v;
@@ -26,6 +33,7 @@ function h(tag, props) {
 }
 function appendKids(el, kid) {
   if (kid === null || kid === undefined || kid === false) return;
+  refuseDetail(kid);
   if (Array.isArray(kid)) kid.forEach(function (k) { appendKids(el, k); });
   else if (UIText.isMessage(kid)) el.appendChild(h('span', { text: kid }));
   else el.appendChild(kid.nodeType ? kid : document.createTextNode(String(kid)));
@@ -60,7 +68,12 @@ function toast(content, kind) {
   setText(el, content);
   el.className = 'show ' + (kind || '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { el.className = ''; }, kind === 'error' ? 4000 : 2200);
+  toastTimer = setTimeout(function () {
+    el.className = '';
+    // Faded out but still a live region: forget the message, so that a language change does not write it again. The wait is
+    // longer than #toast's transition in styles.css.
+    toastTimer = setTimeout(function () { setText(el, ''); }, 300);
+  }, kind === 'error' ? 4000 : 2200);
 }
 
 /** Make Tab insert two spaces in a textarea. */

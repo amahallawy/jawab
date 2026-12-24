@@ -27,13 +27,18 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
   languages, used by the page and by the tests.
 - **The first language follows the system, and is not saved** until someone
   uses the menu, so the first host opened does not decide for the other.
-- **Whoever writes last wins.** If other code has written other words or
-  another attribute value since, a language change leaves them and forgets the message.
+- **An element bound to a message is only written through `setText` or
+  `setProp`.** As a safety net, one that other code has given other words or
+  another attribute value is left alone and its message forgotten.
+- **A toast forgets its message once it has faded**, so a language change does
+  not write an old one into the live region.
 
 ## Consequences
 
-- Code that still writes `textContent`, `title` or `placeholder` directly keeps
-  its English after a switch until it uses `setText` or `setProp`.
+- Code that writes `textContent`, `title` or `placeholder` directly must move
+  to `setText` or `setProp`. The safety net cannot see the same words written
+  again (Chromium keeps the text node): the message would be written over them
+  at the next change.
 - An element bound, removed and put back after a switch would keep the old
   language. `ui/` has no such element: removed ones are built again.
 - A message is not given to an element with other children: `h()` puts it in a

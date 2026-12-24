@@ -90,9 +90,9 @@ var Editor = (function () {
     promptEl.lang = words.lang;
     promptEl.dir = words.dir;
     var parts = promptEl.children;
-    parts[0].textContent = words.question;
-    parts[1].textContent = words.verb;
-    parts[2].textContent = words.cancel;
+    setText(parts[0], words.question); // not textContent: ask() may have bound these to messages
+    setText(parts[1], words.verb);
+    setText(parts[2], words.cancel);
   }
   function relabelLessonPrompt(words) { if (lessonPrompt()) wordPrompt(words); }
 

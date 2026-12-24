@@ -1,6 +1,6 @@
 /*
  * Puts the words of ui/text.js on the page, and rewrites them where they are when the language changes. Page globals:
- * T, asDetail, setText, setProp, I18n.
+ * T, asDetail, refuseDetail, setText, setProp, I18n.
  *
  * An element that shows a message carries data-t and remembers, on itself (el.i18n), the messages and what was written for
  * them. There is no list of elements: one that is removed takes its messages with it. An element out of the document while
@@ -40,8 +40,9 @@
   }
 
   /**
-   * False once something else has written other content, which then stays: whoever writes last wins. (The same words written
-   * again cannot be told apart, and need not be.)
+   * A safety net, not the contract: an element bound to a message is only to be written through setText / setProp. False once
+   * something else has written it, which then stays. It cannot see the same words written again directly (Chromium keeps the
+   * text node), and the next language change would then write the message over them.
    */
   function untouched(el, was) {
     return el.childNodes.length === was.nodes.length && was.nodes.every(function (node, i) { return el.childNodes[i] === node; }) &&
@@ -59,8 +60,14 @@
     el.removeAttribute('data-t');
   }
 
+  /** asDetail() marks a value inside a message. By itself it is not words, and would show as [object Object]. */
+  function refuseDetail(content) {
+    if (content && typeof content.detail === 'string') throw new Error('asDetail() is only a value inside a message: T(key, { name: asDetail(text) })');
+  }
+
   /** content is a message or a string. A string removes any earlier message from the element's words. */
   function setText(el, content) {
+    refuseDetail(content);
     if (UIText.isMessage(content)) { bound(el).text = writeText(el, content); return; }
     el.textContent = content === null || content === undefined ? '' : content;
     if (el.i18n) { el.i18n.text = null; unmarkIfEmpty(el); }
@@ -68,6 +75,7 @@
 
   /** As setText, for an attribute: title, placeholder, alt, aria-label. */
   function setProp(el, name, content) {
+    refuseDetail(content);
     if (UIText.isMessage(content)) { bound(el).props[name] = writeProp(el, name, content); return; }
     el.setAttribute(name, content === null || content === undefined ? '' : content);
     if (el.i18n) { delete el.i18n.props[name]; unmarkIfEmpty(el); }
@@ -95,6 +103,7 @@
 
   window.T = UIText.message;
   window.asDetail = UIText.detail;
+  window.refuseDetail = refuseDetail;
   window.setText = setText;
   window.setProp = setProp;
   window.I18n = { lang: function () { return lang; }, set: set, onChange: function (fn) { listeners.push(fn); } };
