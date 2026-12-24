@@ -2170,6 +2170,8 @@ async function smokeDirection(wc, port) {
     const windows = async (width) => (await wc.executeJavaScript(`(${smokeEnvironments.toString()})()`)).map((p) => 'the environments at ' + width + ' px: ' + p);
     const envs = await windows(600);
     envs.push(...await resize(480, 700), ...await windows(480)); // a narrow VS Code panel
+    // around the width where the narrow layout of styles.css ends: the old layout needs 704 px when the window scrolls
+    for (const width of [677, 710, 711]) envs.push(...await resize(width, 700), ...await windows(width));
     return { problems: [...small, ...wideAsked, ...main.problems, ...panel, ...narrowAsked, ...narrow.problems.map((p) => 'at 600 px: ' + p), ...envs], notes: [...main.notes, ...narrow.notes] };
   } finally {
     win.setMinimumSize(...least);
@@ -2239,6 +2241,7 @@ async function smokeQuestions(port) {
 }
 
 // Runs inside the renderer: the environments window in a narrow panel, in both languages: nothing scrolls sideways and every box and button is inside it.
+// With a secret row, a row an MCP client changed, and enough rows that the window scrolls, which takes some width.
 async function smokeEnvironments() {
   const problems = [], all = (sel) => [...document.querySelectorAll(sel)];
   const kept = { envs: App.envs, activeEnv: App.activeEnv };
@@ -2248,7 +2251,9 @@ async function smokeEnvironments() {
       I18n.set(lang);
       App.envs = [{ id: 'e_fit', name: 'A very long English name that does not fit the list at all, whatever its width', vars: [
         { key: 'host', value: 'http://a.test/?x=1', enabled: true },
-        { key: 'a-very-long-key-of-a-secret', value: 'abc.def/=', enabled: true, secret: true }] }];
+        { key: 'a-very-long-key-of-a-secret', value: 'abc.def/=', enabled: true, secret: true },
+        { key: 'changed', value: 'y', enabled: true, modifiedBy: 'mcp', modifiedAt: 1, previousValue: 'x' },
+        ...Array.from({ length: 20 }, (_, i) => ({ key: 'k' + i, value: 'v', enabled: true }))] }];
       App.activeEnv = 'e_fit'; Envs.reload();
       Envs.openManager();
       const row = all('.env-item')[1];
@@ -2257,7 +2262,7 @@ async function smokeEnvironments() {
       const look = () => {
         check(body.scrollWidth <= body.clientWidth, 'the window scrolls sideways, ' + body.scrollWidth + ' in ' + body.clientWidth);
         const parts = all('.modal input, .modal button').filter((el) => el.offsetParent);
-        check(parts.length > 15 && all('.modal .kv-lock').length > 1 && all('.modal .kv-del').length > 1, 'the rows are not there');
+        check(parts.length > 15 && all('.modal .kv-lock').length > 1 && all('.modal .kv-del').length > 1 && !!document.querySelector('.modal .mcp-mod') && body.scrollHeight > body.clientHeight, 'the rows are not there, or the window does not scroll');
         parts.forEach((el) => {
           const own = el.getBoundingClientRect(), edge = body.contains(el) ? inner : outer;
           check(own.left >= edge.left && own.right <= edge.right, '"' + (el.textContent || el.placeholder || el.className) + '" is not all in the window: ' + [own.left, own.right].map(Math.round) + ' of ' + [edge.left, edge.right].map(Math.round));
