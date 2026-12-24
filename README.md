@@ -4,7 +4,7 @@
 [![Lint](https://github.com/amahallawy/jawab/actions/workflows/lint.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/lint.yml)
 [![Security](https://github.com/amahallawy/jawab/actions/workflows/security.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/security.yml)
 [![Release](https://github.com/amahallawy/jawab/actions/workflows/release.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/release.yml)
-[![Version 0.7.2](https://img.shields.io/badge/version-0.7.2-2B3A78.svg)](CHANGELOG.md)
+[![Version 0.8.0](https://img.shields.io/badge/version-0.8.0-2B3A78.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC.svg)](https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab)

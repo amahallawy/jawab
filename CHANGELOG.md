@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-24
+
 ### Added
 
 - **A Learn tab with a first lesson, for people new to APIs.** "Your first
