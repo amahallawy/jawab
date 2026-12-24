@@ -10,7 +10,7 @@ var Envs = (function () {
     clear(sel);
     sel.appendChild(h('option', { value: '', text: T('env.none'), selected: App.activeEnv === '' }));
     App.envs.forEach(function (e) {
-      sel.appendChild(h('option', { value: e.id, text: e.name || T('env.unnamed'), selected: App.activeEnv === e.id }));
+      sel.appendChild(h('option', { value: e.id, dir: 'auto', text: e.name || T('env.unnamed'), selected: App.activeEnv === e.id }));
     });
   }
 
@@ -38,8 +38,8 @@ var Envs = (function () {
       App.envs.forEach(function (e) {
         list.appendChild(h('button', {
           class: 'env-item' + (selected === e.id ? ' active' : '') + (App.activeEnv === e.id ? ' is-active-env' : ''),
-          text: e.name || T('env.unnamed'), onclick: function () { selected = e.id; renderList(); renderDetail(); }
-        }));
+          onclick: function () { selected = e.id; renderList(); renderDetail(); }
+        }, h('bdi', { class: 'env-item-name', text: e.name || T('env.unnamed') })));
       });
       list.appendChild(h('button', {
         class: 'btn add-env', text: T('env.new'),
@@ -60,8 +60,8 @@ var Envs = (function () {
         detail.appendChild(h('div', { class: 'muted', text: T('env.globalsNote') }));
       } else {
         var nameIn = h('input', {
-          type: 'text', value: env.name, class: 'env-name', placeholder: T('env.namePlaceholder'), spellcheck: false,
-          oninput: function (e) { env.name = e.target.value; App.saveEnvs(); renderSelect(); var b = list.querySelector('.env-item.active'); if (b) setText(b, env.name || T('env.unnamed')); }
+          type: 'text', value: env.name, class: 'env-name', dir: 'auto', placeholder: T('env.namePlaceholder'), spellcheck: false,
+          oninput: function (e) { env.name = e.target.value; App.saveEnvs(); renderSelect(); var b = list.querySelector('.env-item.active .env-item-name'); if (b) setText(b, env.name || T('env.unnamed')); }
         });
         var delBtn = h('button', { class: 'btn danger', text: T('common.delete') });
         delBtn.addEventListener('click', function () {

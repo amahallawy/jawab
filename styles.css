@@ -1,10 +1,17 @@
+/* Jawab runs left to right in English and right to left in Arabic, so the styles say start and end, never left and right. */
+@font-face { font-family: "Jawab Arabic"; src: local("Segoe UI"), local("Geeza Pro"), local("Noto Sans Arabic"), local("DejaVu Sans"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
 :root {
   --bg: #1e1f22; --bg-2: #25272b; --bg-3: #2d2f34; --bg-input: #17181b;
   --border: #3a3d43; --text: #d7dae0; --muted: #8b909a; --accent: #4c8dff; --accent-2: #3973d9;
   --ok: #3fb950; --info: #4c9aff; --warn: #e8913a; --err: #f0524f; --idle: #6b7079;
-  --mono: Consolas, "Cascadia Mono", "SF Mono", Menlo, monospace;
+  --letters: ; --mono: var(--letters) Consolas, "Cascadia Mono", "SF Mono", Menlo, monospace;
   --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --forward: 1; /* the way reading goes, for what has no start or end of its own: -1 is to the left */
+  --scope-column: 112px; --env-list: 210px; --secret-key: 120px; --secret-value: 160px;
 }
+/* What Arabic needs beyond start and end. --letters goes in front of the code font, which draws Arabic letters stretched or not at all. */
+:root[lang="ar"] { --letters: "Jawab Arabic",; --forward: -1; --scope-column: 128px; }
+@media (max-width: 710px) { :root { --env-list: 150px; --secret-key: 60px; --secret-value: 60px; } } /* the environments fit a narrow panel: the wide layout needs 704 px */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); display: flex; flex-direction: column; overflow: hidden; }
@@ -17,6 +24,9 @@ input[type=text], input[type=password], input[type=number], select, textarea {
 }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .btn.primary:focus-visible, #learn-card .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } /* outside the button: inside, it is lost on the blue */
+/* A box of one line starts where the page's lines start, whichever way its own text runs. In a placeholder, the words decide the way. */
+input[dir], td[dir], #env-select, .file-btn, .tree-name, .hist-url { text-align: -webkit-match-parent; } /* Chromium knows it by this name only */
+::placeholder { unicode-bidi: plaintext; }
 .muted { color: var(--muted); }
 .spacer { flex: 1; }
 
@@ -31,14 +41,22 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px s
 .icon-btn:hover { color: var(--text); background: var(--bg-3); }
 
 #topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
-.brand { font-weight: 700; letter-spacing: .3px; margin-right: 8px; }
-#app-version { color: var(--muted); font-size: 12px; margin-left: -8px; }
+.brand { font-weight: 700; letter-spacing: .3px; margin-inline-end: 8px; }
+#app-version { color: var(--muted); font-size: 12px; margin-inline-start: -8px; }
 #update-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bg-3); border-bottom: 1px solid var(--border); }
 #update-bar .btn { padding: 2px 10px; }
 #update-bar.error .update-text { color: var(--warn); }
 .env-label { color: var(--muted); }
 #env-select { min-width: 170px; }
+#env-select:lang(ar) { max-width: 220px; } /* one long name must not push the language menu to a second row */
 .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.lang-pick { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.lang-pick svg { flex: 0 0 auto; inline-size: 16px; block-size: 16px; fill: none; stroke: currentcolor; }
+/* The smallest window (900 px with its frame) has no room to spare: without this the language menu takes a second row. */
+@media (min-width: 884px) and (max-width: 960px) {
+  #topbar { column-gap: 6px; }
+  #env-select { min-width: 140px; }
+}
 
 #reqline { display: flex; gap: 8px; padding: 10px 12px; background: var(--bg); }
 #method-select { width: 112px; font-weight: 700; }
@@ -67,7 +85,7 @@ option { background: var(--bg-2); }
 /* key/value editor */
 .kv-row { display: grid; grid-template-columns: 22px minmax(120px, 1fr) minmax(160px, 2fr) 28px; gap: 6px; align-items: center; margin-bottom: 4px; }
 .kv.typed .kv-row { grid-template-columns: 22px minmax(120px, 1fr) minmax(160px, 2fr) 76px 28px; }
-.kv.secrets .kv-row { grid-template-columns: 22px minmax(120px, 1fr) minmax(160px, 2fr) 26px 26px 28px; }
+.kv.secrets .kv-row { grid-template-columns: 22px minmax(var(--secret-key), 1fr) minmax(var(--secret-value), 2fr) 26px 26px 28px; }
 .kv-row .kv-lock, .kv-row .kv-reveal { padding: 0; font-size: 13px; opacity: .55; }
 .kv-row .kv-lock.on, .kv-row .kv-reveal.on { opacity: 1; }
 .kv-row input[type=password] { font-family: var(--mono); width: 100%; padding: 4px 7px; }
@@ -79,13 +97,19 @@ option { background: var(--bg-2); }
 .kv-row.off input[type=text], .kv-row.off .file-btn { opacity: .45; }
 .kv-row.empty .kv-del { visibility: hidden; }
 .kv-val { min-width: 0; }
-.file-btn { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; padding: 4px 7px; }
+.file-btn { width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 4px 7px; }
 .auto-box { margin-top: 14px; }
 .auto-title { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+/* Arabic needs larger small print than English. In a row Jawab adds itself, only the fields are faded: the tag stays readable. */
+.auto-tag:lang(ar), .auto-title:lang(ar), .kv-head:lang(ar) { font-size: 12px; }
+.kv-head:lang(ar) { line-height: 15.4px; } /* as high as in English, so that what is scrolled stays where it is when the language changes */
+.kv-row.auto:lang(ar) { opacity: 1; }
+.kv-row.auto:lang(ar) > input { opacity: .6; }
 
 .radios { display: flex; gap: 18px; margin-bottom: 10px; flex-wrap: wrap; }
 .radio { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .body-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.body-bar:lang(ar) { flex-wrap: wrap; } /* a status beside the buttons takes a line of its own rather than be squeezed */
 .editor { width: 100%; min-height: 150px; font-family: var(--mono); font-size: 12.5px; resize: vertical; tab-size: 2; white-space: pre; overflow: auto; }
 #body-raw { height: 220px; }
 .empty-note { color: var(--muted); padding: 8px 0; }
@@ -97,7 +121,7 @@ option { background: var(--bg-2); }
 
 /* Vars tab */
 .vx-help { margin-bottom: 8px; font-size: 12px; }
-.kv-row.vx-row { grid-template-columns: 22px minmax(110px, 1fr) 118px minmax(160px, 2fr) 112px 28px; }
+.kv-row.vx-row { grid-template-columns: 22px minmax(110px, 1fr) 118px minmax(160px, 2fr) var(--scope-column) 28px; }
 .vx-row input[type=text], .vx-row select { width: 100%; padding: 4px 7px; }
 .vx-row select { font-size: 12px; }
 .kv-row.vx-row.off input[type=text], .kv-row.vx-row.off select { opacity: .45; }
@@ -114,16 +138,23 @@ option { background: var(--bg-2); }
 .gql-explorer .empty-note { font-size: 12px; }
 .gql-search { width: 100%; }
 .gql-crumbs { font-size: 12px; }
-.gql-crumb, .gql-tlink, .gql-fname { background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--mono); font-size: 12px; text-align: left; }
+.gql-crumb, .gql-tlink, .gql-fname { background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--mono); font-size: 12px; text-align: start; }
 .gql-crumb { font-family: var(--sans); color: var(--accent); } .gql-crumb-cur { font-weight: 600; }
 .gql-tlink { color: #4ec9b0; text-decoration: underline dotted; } .gql-type { color: #4ec9b0; font-family: var(--mono); font-size: 12px; }
 .gql-fname { color: #9cdcfe; } .gql-fname:hover, .gql-tlink:hover, .gql-crumb:hover { text-decoration: underline; }
 .gql-list { flex: 1; min-height: 0; overflow: auto; }
 .gql-head { margin: 8px 0 3px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
 .gql-field { padding: 2px 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; } .gql-field.deprecated .gql-fname { text-decoration: line-through; }
+.gql-sig { display: block; }
 .gql-args { color: var(--muted); }
-.gql-desc { font-family: var(--sans); font-size: 11.5px; margin: 0 0 2px 10px; }
-.gql-suggest { position: absolute; left: 10px; bottom: 10px; z-index: 5; min-width: 220px; max-width: 80%; max-height: 190px; overflow: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); font-family: var(--mono); font-size: 12px; }
+.gql-desc { font-family: var(--sans); font-size: 11.5px; margin-block: 0 2px; margin-inline: 10px 0; }
+.gql-desc:lang(ar) { text-align: -webkit-match-parent; }
+/* A field's description sits under its signature, which reads left to right; a type's own description stays at the right. */
+.gql-field:lang(ar) { direction: ltr; }
+.gql-field .gql-desc:lang(ar) { margin-inline: 10px; }
+.gql-list:lang(ar) { padding-inline-end: 8px; } /* the signatures stay clear of the scrollbar */
+.gql-head:lang(ar) { font-size: 12px; }
+.gql-suggest { position: absolute; inset-inline-start: 10px; bottom: 10px; z-index: 5; min-width: 220px; max-width: 80%; max-height: 190px; overflow: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); font-family: var(--mono); font-size: 12px; }
 .gql-sug { padding: 3px 8px; cursor: pointer; white-space: nowrap; } .gql-sug.on, .gql-sug:hover { background: #263349; }
 
 /* response */
@@ -134,6 +165,7 @@ option { background: var(--bg-2); }
 .gql-badge { padding: 2px 8px; border-radius: 4px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; font-weight: 600; font-size: 12px; }
 .vars-strip { margin: 0 12px 8px; padding: 4px 10px; border: 1px solid var(--border); background: var(--bg-2); border-radius: 4px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-family: var(--mono); font-size: 12px; }
 .vars-title { font-family: var(--sans); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.vars-title:lang(ar) { font-size: 12px; }
 .var-item { color: #8fd19e; } .var-item.err { color: var(--warn); }
 .warn { margin: 0 12px 8px; padding: 6px 10px; border: 1px solid #7a5a1a; background: #3a2f16; color: #f0c674; border-radius: 4px; }
 .resp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 10px; }
@@ -142,7 +174,8 @@ option { background: var(--bg-2); }
 .code { margin: 0; padding: 10px 12px; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 .note-line { padding: 6px 12px 0; }
 .seg-group { display: inline-flex; }
-.btn.seg { border-radius: 0; margin-left: -1px; } .btn.seg:first-child { border-radius: 4px 0 0 4px; margin-left: 0; } .btn.seg:last-child { border-radius: 0 4px 4px 0; }
+.btn.seg { border-radius: 0; margin-inline-start: -1px; }
+.btn.seg:first-child { border-start-start-radius: 4px; border-end-start-radius: 4px; margin-inline-start: 0; } .btn.seg:last-child { border-start-end-radius: 4px; border-end-end-radius: 4px; }
 .btn.seg:only-child { border-radius: 4px; }
 .btn.seg.on { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
 .tok-key { color: #9cdcfe; } .tok-string { color: #ce9178; } .tok-number { color: #b5cea8; } .tok-bool { color: #569cd6; } .tok-null { color: #c586c0; }
@@ -151,11 +184,14 @@ option { background: var(--bg-2); }
 .binary-note { padding: 14px 12px; }
 .error-box { padding: 16px; border: 1px solid #5a2a2a; background: #2a1a1a; border-radius: 4px; }
 .error-title { color: #ff8b88; font-weight: 600; margin-bottom: 4px; word-break: break-word; }
+.error-title bdi[lang="en"] { display: block; width: fit-content; } /* in Arabic only: the system's own words, under the Arabic ones */
 .scroll { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
 .grid { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12.5px; }
-.grid th { text-align: left; position: sticky; top: 0; background: var(--bg-3); font-family: var(--sans); font-weight: 600; }
+.grid th { text-align: start; position: sticky; top: 0; background: var(--bg-3); font-family: var(--sans); font-weight: 600; }
 .grid th, .grid td { padding: 4px 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.grid:lang(ar) th { overflow-wrap: normal; } /* the letters of a word are never parted: the table scrolls in its own box instead */
 .grid td:first-child { color: #9cdcfe; white-space: nowrap; }
+.grid.cookies:lang(ar) td:nth-child(5) { min-width: 12em; } /* Expires: the table scrolls before a date breaks into pieces */
 
 /* modal / toast */
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 10; }
@@ -167,14 +203,16 @@ option { background: var(--bg-2); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
 .form-error { color: var(--err); margin-top: 6px; min-height: 18px; }
 .env-modal { display: flex; gap: 14px; min-height: 340px; }
-.env-list { flex: 0 0 210px; display: flex; flex-direction: column; gap: 3px; overflow: auto; }
-.env-item { text-align: left; background: none; border: 1px solid transparent; border-radius: 4px; padding: 6px 10px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-list { flex: 0 0 var(--env-list); display: flex; flex-direction: column; gap: 3px; overflow: auto; }
+.env-item { text-align: start; background: none; border: 1px solid transparent; border-radius: 4px; padding: 6px 10px; cursor: pointer; overflow: hidden; white-space: nowrap; }
+.env-item-name { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; padding-inline-end: 1px; margin-inline-end: -1px; } /* that pixel is for the edge of the last letter */
 .env-item:hover { background: var(--bg-3); } .env-item.active { background: var(--bg-3); border-color: var(--accent-2); }
 .env-item.is-active-env::after { content: " \25cf"; color: var(--ok); }
 .add-env { margin-top: 6px; }
 .env-detail { flex: 1; min-width: 0; }
 .env-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
 .env-toolbar { display: flex; gap: 8px; margin-bottom: 12px; } .env-name { flex: 1; }
+@media (max-width: 710px) { .env-toolbar { flex-wrap: wrap; } .env-name { flex-basis: 100%; } } /* the buttons get a line of their own, so that Delete stays in place when it asks to be pressed again */
 .env-detail .kv { margin-top: 10px; }
 #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); background: #101113; border: 1px solid var(--border); padding: 8px 16px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 20; max-width: 80vw; }
 #toast.show { opacity: 1; transform: translateX(-50%); } #toast.subtle { color: var(--muted); padding: 5px 12px; font-size: 12px; } #toast.error { border-color: var(--warn); }
@@ -199,10 +237,10 @@ option { background: var(--bg-2); }
   .vx-row > :nth-child(5) { grid-area: 2 / 3; }
   .vx-row > :nth-child(6) { grid-area: 1 / 4; }
 }
-#sidebar { flex: 0 0 280px; min-width: 200px; display: flex; flex-direction: column; background: var(--bg-2); border-right: 1px solid var(--border); }
-#sb-resizer { flex: 0 0 5px; margin-left: -3px; cursor: col-resize; z-index: 2; }
+#sidebar { flex: 0 0 280px; min-width: 200px; display: flex; flex-direction: column; background: var(--bg-2); border-inline-end: 1px solid var(--border); }
+#sb-resizer { flex: 0 0 5px; margin-inline-start: -3px; cursor: col-resize; z-index: 2; }
 #sb-resizer:hover { background: var(--accent-2); }
-#sb-toggle { font-size: 16px; margin-right: 2px; }
+#sb-toggle { font-size: 16px; margin-inline-end: 2px; }
 #sidebar .tabs { padding: 0 4px; background: var(--bg-2); }
 #sidebar .tab { padding: 7px 6px; } /* all three labels fit at the narrowest width, 200 px */
 .sb-search { padding: 8px; }
@@ -211,44 +249,55 @@ option { background: var(--bg-2); }
 .sb-pane[hidden] { display: none; }
 .sb-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
 .tree, .hist-list { flex: 1; overflow: auto; padding-bottom: 12px; }
-.tree-row, .hist-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 6px; cursor: pointer; border-left: 2px solid transparent; position: relative; }
+.tree-row, .hist-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 6px; cursor: pointer; border-inline-start: 2px solid transparent; position: relative; }
 .tree-row:hover, .hist-row:hover { background: var(--bg-3); }
-.tree-row.active { background: #263349; border-left-color: var(--accent); }
+.tree-row.active { background: #263349; border-inline-start-color: var(--accent); }
 .tree-row.dragging { opacity: .45; }
 .tree-row.drop-inside { outline: 1px solid var(--accent); outline-offset: -1px; background: #263349; }
 .tree-row.drop-before::before, .tree-row.drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); }
 .tree-row.drop-before::before { top: 0; } .tree-row.drop-after::after { bottom: 0; }
-.tree-chev { width: 12px; flex: 0 0 12px; text-align: center; color: var(--muted); }
+.tree-chev { width: 12px; flex: 0 0 12px; text-align: center; color: var(--muted); transform: scaleX(var(--forward)); }
 .tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-row.collection .tree-name { font-weight: 600; }
 .tree-count { color: var(--muted); font-size: 11px; }
-.tree-method { flex: 0 0 34px; font-size: 10px; font-weight: 700; font-family: var(--mono); text-align: left; }
+.tree-method { flex: 0 0 34px; font-size: 10px; font-weight: 700; font-family: var(--mono); text-align: start; }
 .tree-method.m-GET { color: #3fb950; } .tree-method.m-POST { color: #e8b339; } .tree-method.m-PUT { color: #4c9aff; }
 .tree-method.m-PATCH { color: #b48cf2; } .tree-method.m-DELETE { color: #f0524f; } .tree-method.m-HEAD { color: #2cc2b4; } .tree-method.m-OPTIONS { color: #e56fb4; }
 .tree-menu, .hist-del { visibility: hidden; font-size: 14px; padding: 0 5px; }
 .tree-row:hover .tree-menu, .hist-row:hover .hist-del { visibility: visible; }
 .tree-rename { flex: 1; min-width: 0; padding: 1px 4px; }
 .hist-day { padding: 8px 10px 3px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.hist-day:lang(ar) { font-size: 12px; }
 .mcp-tag { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .4px; padding: 0 4px; border-radius: 3px; color: var(--info); border: 1px solid var(--border); background: var(--bg-3); }
 .hist-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
 .hist-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; flex: 0 0 auto; }
 .hist-status { padding: 0 5px; border-radius: 3px; color: #fff; font-weight: 700; }
 .ctx-menu { position: fixed; z-index: 30; min-width: 150px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 6px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); display: flex; flex-direction: column; }
-.ctx-item { background: none; border: 0; text-align: left; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+.ctx-item { background: none; border: 0; text-align: start; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
 .ctx-item:hover { background: var(--bg-3); }
 .ctx-item.danger { color: #ff8b88; } .ctx-item.confirm { background: var(--err); color: #fff; }
 
 /* editor bar + save dialog */
 #editor-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px 0; min-height: 24px; font-size: 12px; }
+#editor-bar:has(#editor-prompt:not([hidden])) { flex-wrap: wrap; flex-shrink: 0; } /* a question takes a line of its own rather than squeeze the path of the request */
 #editor-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The path of a saved request in Arabic: each name is an element of its own, and a long one loses its own end. */
+#editor-label:has(> bdi) { display: flex; white-space: pre; }
+#editor-label > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: 0 0 8px; }
-.kv-row.mcp-mod { box-shadow: inset 3px 0 0 var(--warn); }
-.mcp-banner { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 3px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; }
-#editor-prompt { display: inline-flex; align-items: center; gap: 8px; color: var(--warn); }
-#editor-prompt .btn { padding: 2px 10px; }
+.kv-row.mcp-mod { box-shadow: inset calc(3px * var(--forward)) 0 0 var(--warn); }
+.mcp-banner { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 3px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; max-width: 100%; overflow-wrap: break-word; }
+#editor-prompt { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--warn); overflow-wrap: anywhere; } /* a long server name breaks: the buttons stay in the window */
+@container editor (max-width: 560px) { #editor-prompt { flex-wrap: wrap; } #editor-prompt > :first-child { flex-basis: 100%; } } /* the question, then both buttons */
+/* A very long question scrolls in its own box, the buttons stay outside it. The box is held at its end, where the address is, so that a
+   new size of the window or another language cannot move the address out of view. The notice above cannot push it out either. */
+.ask-scroll { display: flex; flex-direction: column-reverse; min-width: 0; max-height: 35vh; overflow: auto; }
+#editor-bar:has(#editor-prompt:not([hidden])) > .mcp-banner { max-height: 12vh; overflow: auto; }
+#editor-prompt .btn { padding: 2px 10px; overflow-wrap: normal; }
 .pick-tree { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-input); }
-.pick-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 4px 8px; cursor: pointer; }
+.pick-row { display: block; width: 100%; text-align: start; background: none; border: 0; padding: 4px 8px; cursor: pointer; }
 .pick-row:hover { background: var(--bg-3); } .pick-row.sel { background: #263349; outline: 1px solid var(--accent-2); outline-offset: -1px; }
+.pick-row .tree-chev { display: inline-block; width: auto; color: inherit; }
 .pick-new { display: flex; gap: 8px; margin-top: 4px; } .pick-new input { flex: 1; }
 .save-form .field { max-width: none; }
 
@@ -293,3 +342,4 @@ option { background: var(--bg-2); }
 .learn-card-actions { display: flex; gap: 8px; }
 .learn-card-actions .btn:not([hidden]) { margin-block-start: 8px; padding-block: 3px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:lang(ar) { letter-spacing: normal; text-transform: none; } /* Arabic letters join, and have no capitals. Last, so that it wins. */

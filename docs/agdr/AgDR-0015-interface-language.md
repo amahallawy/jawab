@@ -24,11 +24,18 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
   `I18n.set` rewrites the ones in the document (`ui/i18n.js`). No registry, so
   nothing to clean up.
 - **One text file**, `ui/text.js`, holds the interface's words, used by the
-  page and by the tests. The English ones are there; the Arabic ones arrive
-  with #127. The lessons keep their own text (`lib/lessons.js`,
-  `ui/learn.js`).
+  page and by the tests. The English and the Arabic words are there, under the
+  same keys. The desktop menu and its file dialog (`main.js`) use it too. The
+  lessons keep their own text (`lib/lessons.js`, `ui/learn.js`).
 - **The first language follows the system, and is not saved** until someone
-  uses the menu, so the first host opened does not decide for the other.
+  uses the menu, so the first host opened does not decide for the other. The
+  choice is `lang` in `workspace.json`. A copy in `localStorage`, which follows
+  the file after every successful read, is read as soon as the scripts run,
+  before the data is read, so the window does not flip when it arrives. If the
+  file cannot be read, the copy is used and is not saved as a choice.
+- **The page tells the host the language** with one bridge call,
+  `setLanguage`, which accepts only `en` or `ar`. The desktop app rebuilds its
+  menu; the VS Code extension has none and does nothing.
 - **An element bound to a message is only written through `setText` or
   `setProp`.** As a safety net, one that other code has given other words or
   another attribute value is left alone and its message forgotten.
@@ -37,6 +44,11 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
 
 ## Consequences
 
+- `workspace.json` is written whole, and the last window to save wins. A window
+  or host that saves later writes its own choice, or none (nobody chose there,
+  or it is still 0.8.0), over one made elsewhere, which then has to be made
+  again. The rest of the file (draft, open folders, lesson progress) is also
+  the last writer's, as before.
 - Code that writes `textContent`, `title` or `placeholder` directly must move
   to `setText` or `setProp`. The safety net cannot see the same words written
   again (Chromium keeps the text node): the message would be written over them

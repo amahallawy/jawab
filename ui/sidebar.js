@@ -64,10 +64,10 @@ var Sidebar = (function () {
 
     resizer.addEventListener('mousedown', function (e) {
       e.preventDefault();
-      var left = side.getBoundingClientRect().left;
+      var at = side.getBoundingClientRect(), onRight = getComputedStyle(side).direction === 'rtl'; // in Arabic
       document.body.classList.add('dragging-x');
       var moved = false; // a click alone must not save the width a narrow window forced
-      function move(ev) { moved = true; setWidth(ev.clientX - left); }
+      function move(ev) { moved = true; setWidth(onRight ? at.right - ev.clientX : ev.clientX - at.left); }
       function up() {
         document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
         document.body.classList.remove('dragging-x');

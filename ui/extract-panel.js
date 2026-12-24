@@ -35,7 +35,7 @@ function createExtractTable(initialRows, opts) {
       changed();
     }
     var exprIn = h('input', {
-      type: 'text', class: 'vx-expr', value: r.expr || '', spellcheck: false, placeholder: PLACEHOLDER[r.source], disabled: r.source === 'status',
+      type: 'text', class: 'vx-expr', dir: 'ltr', value: r.expr || '', spellcheck: false, placeholder: PLACEHOLDER[r.source], disabled: r.source === 'status',
       oninput: function (e) { r.expr = e.target.value; afterEdit(); }
     });
     rowEl.appendChild(h('input', {
@@ -43,7 +43,7 @@ function createExtractTable(initialRows, opts) {
       onchange: function (e) { r.enabled = e.target.checked; rowEl.classList.toggle('off', !r.enabled); changed(); }
     }));
     rowEl.appendChild(h('input', {
-      type: 'text', class: 'vx-name', value: r.variable || '', placeholder: T('extract.variablePlaceholder'), spellcheck: false,
+      type: 'text', class: 'vx-name', dir: 'ltr', value: r.variable || '', placeholder: T('extract.variablePlaceholder'), spellcheck: false,
       oninput: function (e) { r.variable = e.target.value; afterEdit(); }
     }));
     rowEl.appendChild(h('select', {

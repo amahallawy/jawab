@@ -65,6 +65,8 @@ var Data = (function () {
     load: load,
     onConflict: null, // set by App: (name) => reload that document from disk and tell the user
     hasPending: function (name) { return !!pending[name]; },
+    /** True while a document could not be read: what it holds is not known, and it is not written. */
+    isBlocked: function (name) { return !!blocked[name]; },
     /** Drop any queued local write of `name` and read the document again from disk (main then expects its new rev). */
     reload: function (name) {
       clearTimeout(timers[name]); delete timers[name]; delete pending[name];
@@ -97,6 +99,7 @@ var App = {
   globals: [],
   activeEnv: '',
   schemas: {}, // GraphQL schemas by origin+path: {fetchedAt, size, schema}; persisted (capped) in workspace.json
+  lang: null, // the interface language chosen with the top bar's menu, 'en' or 'ar'; null: never chosen
   learn: null, // the lesson's language and finished steps, see cleanLearn in lib/lessons.js
   listeners: [],
 
@@ -117,6 +120,14 @@ var App = {
     }
     App.schemas = pruneSchemas(sch, SCHEMA_CAP, SCHEMA_MAX_BYTES);
 
+    App.lang = ws.lang === 'en' || ws.lang === 'ar' ? ws.lang : null; // anything else counts as never chosen
+    // The copy read before the data (ui/i18n.js) follows the file, so that a choice made in the other host is in place at
+    // the next start. A file that could not be read says nothing about the choice: the copy stays, and is used.
+    if (!Data.isBlocked('workspace')) {
+      if (App.lang) Store.set('lang', App.lang); else Store.remove('lang');
+    }
+    I18n.set(UIText.pickLang(App.lang || Store.get('lang'), navigator.language));
+
     App.learn = cleanLearn(ws.learn, /^ar\b/i.test(navigator.language) ? 'ar' : 'en');
 
     App.setEnvironments(Data.docs.environments);
@@ -124,10 +135,18 @@ var App = {
     App.collections = sanitizeCollections((Data.docs.collections || {}).collections);
     if (App.linkedItemId && !findNode(App.collections, App.linkedItemId)) App.linkedItemId = null;
 
-    Data.register('workspace', function () { return { draft: App.req, linkedItemId: App.linkedItemId, mcpFromHistory: App.mcpFromHistory, expanded: App.expanded, schemas: pruneSchemas(App.schemas, SCHEMA_CAP, SCHEMA_MAX_BYTES), learn: App.learn }; });
+    Data.register('workspace', function () { return { draft: App.req, linkedItemId: App.linkedItemId, mcpFromHistory: App.mcpFromHistory, expanded: App.expanded, schemas: pruneSchemas(App.schemas, SCHEMA_CAP, SCHEMA_MAX_BYTES), learn: App.learn, lang: App.lang || undefined }; }); // JSON leaves an undefined lang out: a detected language is never saved
     Data.register('environments', function () { return { envs: App.envs, globals: App.globals, activeEnv: App.activeEnv }; });
     Data.register('history', function () { return { entries: App.history }; });
     Data.register('collections', function () { return { collections: App.collections }; });
+  },
+  /** The person's choice of language ('en' or 'ar'): applied where it is, and saved. */
+  setLang: function (lang) {
+    if (lang !== 'en' && lang !== 'ar') return;
+    App.lang = lang;
+    Store.set('lang', lang);
+    I18n.set(lang);
+    App.saveWorkspace();
   },
   setEnvironments: function (ed) {
     ed = ed || {};

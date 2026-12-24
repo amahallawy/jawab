@@ -10,6 +10,7 @@
   var waitFor = async function (fn, ms) { for (var i = 0; i < (ms || 10000) / 50; i++) { if (fn()) return true; await sleep(50); } return false; };
   var text = function (id) { var el = document.getElementById(id); return el ? el.textContent : null; };
   var errors = [];
+  var arabic = /-ar$/.test(document.currentScript.src); // scripts/vscode-test.js --arabic
 
   // Contrast of some always-visible text against what is actually behind it, so a theme mapping that leaves light text on a
   // light background (or the reverse) fails the test instead of waiting for someone to look.
@@ -31,6 +32,17 @@
     try {
       out.ready = await waitFor(function () { return typeof App !== 'undefined' && App.ready === true; }, 15000);
       if (!out.ready) throw new Error('the interface did not finish starting');
+      // The first language follows VS Code's, so it is chosen here. The call that names it must be accepted.
+      // Arabic is chosen in the menu, as a person would choose it.
+      var chosen = arabic ? 'ar' : 'en';
+      if (arabic) {
+        var menu = document.getElementById('lang-select');
+        menu.value = 'ar';
+        menu.dispatchEvent(new Event('change', { bubbles: true }));
+      } else App.setLang('en');
+      await window.api.setLanguage(chosen);
+      out.dir = document.documentElement.dir;
+      out.sendLabel = text('send-btn');
       out.styled = window.getComputedStyle(document.getElementById('topbar')).display !== 'block'; // styles.css applied (the bar is a flex row)
       // The suite opens a saved request through the Collections view's command; wait for it to land in the editor.
       out.opened = await waitFor(function () { return (document.getElementById('url-input').value || '').indexOf('/users?page=1') >= 0; }, 15000);
@@ -42,7 +54,7 @@
       probeEl.remove();
       out.light = document.body.classList.contains('vscode-light');
       out.contrast = {};
-      ['#topbar .brand', '.env-label', '#import-curl', '#send-btn', '#url-input', '#method-select', '.tree-row .tree-name', '.tree-method'].forEach(function (sel) { out.contrast[sel] = contrastOf(sel); });
+      ['#topbar .brand', '#lang-select', '.env-label', '#import-curl', '#send-btn', '#url-input', '#method-select', '.tree-row .tree-name', '.tree-method'].forEach(function (sel) { out.contrast[sel] = contrastOf(sel); });
       out.contrast['#app-version'] = contrastOf('#app-version');
       out.version = text('app-version');
       out.updateBarHidden = document.getElementById('update-bar').hidden; // VS Code updates the extension: the app's own update bar never shows here
@@ -73,13 +85,14 @@
       var right = url.value;
       type(right + '/nothing'); // a wrong request on the practice server, to see the hint
       byId('send-btn').click();
-      await waitFor(function () { return byId('learn-card-result').textContent && byId('send-btn').textContent === 'Send'; }, 15000);
+      await waitFor(function () { return byId('learn-card-result').textContent && !byId('send-btn').classList.contains('danger'); }, 15000);
       out.contrast['#learn-card-result.warn-text'] = contrastOf('#learn-card-result.warn-text');
       type(right);
       byId('send-btn').click();
       out.learn.ticked = await waitFor(function () { return byId('learn-step-send').classList.contains('done'); }, 15000);
       out.contrast['#learn-card-result'] = contrastOf('#learn-card-result'); // the success colour
       out.learn.history = App.history.length;
+      out.endDir = document.documentElement.dir;
       await Data.flush();
       out.flushed = true;
     } catch (e) {

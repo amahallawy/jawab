@@ -75,8 +75,8 @@ var ReqUI = (function () {
       list.forEach(function (a) {
         autoBox.appendChild(h('div', { class: 'kv-row auto' },
           h('input', { type: 'checkbox', checked: true, disabled: true }),
-          h('input', { type: 'text', value: a.key, readOnly: true, tabIndex: -1 }),
-          h('input', { type: 'text', value: a.value, readOnly: true, tabIndex: -1, title: tip(a) }),
+          h('input', { type: 'text', value: a.key, dir: 'ltr', readOnly: true, tabIndex: -1 }),
+          h('input', { type: 'text', value: a.value, dir: 'ltr', readOnly: true, tabIndex: -1, title: tip(a) }),
           h('span', { class: 'auto-tag', text: T('headers.auto') })));
       });
     }
@@ -125,7 +125,7 @@ var ReqUI = (function () {
         }
       });
       rawArea = h('textarea', {
-        id: 'body-raw', class: 'editor', spellcheck: false, value: b.raw, placeholder: T('body.placeholder'),
+        id: 'body-raw', class: 'editor', dir: 'ltr', spellcheck: false, value: b.raw, placeholder: T('body.placeholder'),
         oninput: function (e) { b.raw = e.target.value; App.touch(); }
       });
       enableTabIndent(rawArea);
@@ -147,7 +147,7 @@ var ReqUI = (function () {
   function textField(label, prop, opts) {
     var a = App.req.auth;
     return field(label, h('input', {
-      type: (opts && opts.type) || 'text', value: a[prop] || '', spellcheck: false, autocomplete: 'off',
+      type: (opts && opts.type) || 'text', value: a[prop] || '', dir: 'ltr', spellcheck: false, autocomplete: 'off',
       placeholder: (opts && opts.placeholder) || '',
       oninput: function (e) { a[prop] = e.target.value; App.touch(); }
     }));
@@ -184,7 +184,7 @@ var ReqUI = (function () {
     var a = App.req.auth;
     var status = h('div', { class: 'oauth-status', id: 'oauth-status', text: a.tokenInfo ? T('common.detail', { detail: asDetail(a.tokenInfo) }) : '' });
     var tokenInput = h('input', {
-      type: 'text', id: 'oauth-token', value: a.accessToken, spellcheck: false, placeholder: T('oauth.noToken'),
+      type: 'text', id: 'oauth-token', value: a.accessToken, dir: 'ltr', spellcheck: false, placeholder: T('oauth.noToken'),
       oninput: function (e) { a.accessToken = e.target.value; App.touch(); }
     });
     var getBtn = h('button', { class: 'btn primary', id: 'oauth-get', text: T('oauth.getToken') });
@@ -251,12 +251,12 @@ var ReqUI = (function () {
     var limit = MAX_TIMEOUT_MS.toLocaleString('en-US');
     var note = h('div', { class: 'form-error', id: 'timeout-note' });
     p.appendChild(field(T('settings.timeout'), h('input', {
-      type: 'number', id: 'timeout-ms', min: 0, max: MAX_TIMEOUT_MS, step: 1000, value: s.timeoutMs,
+      type: 'number', id: 'timeout-ms', dir: 'ltr', min: 0, max: MAX_TIMEOUT_MS, step: 1000, value: s.timeoutMs,
       // An unusable entry never changes the stored timeout: clearing the field used to mean "no timeout".
       oninput: function (e) {
         var r = readTimeout(e.target.value);
         if (r.ok) { s.timeoutMs = r.ms; App.touch(); }
-        setText(note, !r.ok ? T('settings.timeoutInvalid', { limit: limit, current: s.timeoutMs })
+        setText(note, !r.ok ? T('settings.timeoutInvalid', { limit: limit, current: { grouped: s.timeoutMs } })
           : r.clamped ? T('settings.timeoutLongest', { limit: limit }) : '');
       },
       onchange: function (e) { e.target.value = s.timeoutMs; } // on leaving the field, show what is in use

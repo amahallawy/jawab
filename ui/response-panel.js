@@ -9,8 +9,8 @@ var Resp = (function () {
     var pane = document.getElementById('resp-pane');
     els.status = h('span', { id: 'resp-status', class: 'status-badge sidle', text: T('response.none') });
     els.gqlErr = h('span', { id: 'resp-gql-errors', class: 'gql-badge', hidden: true });
-    els.time = h('span', { id: 'resp-time', class: 'meta' });
-    els.size = h('span', { id: 'resp-size', class: 'meta' });
+    els.time = h('span', { id: 'resp-time', dir: 'ltr', class: 'meta' });
+    els.size = h('span', { id: 'resp-size', dir: 'ltr', class: 'meta' });
     els.note = h('span', { id: 'resp-note', class: 'meta muted' });
     els.warn = h('div', { id: 'resp-warn', class: 'warn', hidden: true });
     els.vars = h('div', { id: 'resp-vars', class: 'vars-strip', hidden: true });
@@ -31,7 +31,8 @@ var Resp = (function () {
   }
 
   function setBadge(tab, n) { els.badges[tab].textContent = n ? String(n) : ''; els.badges[tab].hidden = !n; }
-  function setStatus(text, cls) { setText(els.status, text); els.status.className = 'status-badge ' + cls; els.gqlErr.hidden = true; }
+  /** text: a message, or the server's own status, which reads left to right. */
+  function setStatus(text, cls) { setText(els.status, text); els.status.dir = UIText.isMessage(text) ? '' : 'ltr'; els.status.className = 'status-badge ' + cls; els.gqlErr.hidden = true; }
 
   function showEmpty() {
     state.res = null; setExtractions(null);
@@ -50,8 +51,8 @@ var Resp = (function () {
     clear(els.warn);
     els.warn.hidden = !names.length;
     if (names.length) {
-      els.warn.appendChild(h('strong', { text: T('response.unresolved') }));
-      els.warn.appendChild(h('span', { text: T('response.sentAsWritten', { names: names.map(function (n) { return '{{' + n + '}}'; }) }) }));
+      els.warn.appendChild(h('strong', { text: T('response.unresolved', { n: names.length }) }));
+      els.warn.appendChild(h('span', { text: T('response.sentAsWritten', { n: names.length, names: names.map(function (n) { return '{{' + n + '}}'; }) }) }));
     }
   }
 
@@ -72,8 +73,8 @@ var Resp = (function () {
       var shown = r.value.length > 40 ? r.value.slice(0, 40) + '…' : r.value;
       var scope = r.scope === 'globals' ? T('env.globals') : T('extract.environment');
       els.vars.appendChild(r.ok
-        ? h('span', { class: 'var-item', title: T('response.varTitle', { scope: scope, name: r.variable, value: r.value }), text: r.variable + ' ← ' + shown })
-        : h('span', { class: 'var-item err', title: T('common.detail', { detail: asDetail(r.error) }), text: T('response.varError', { name: r.variable || T('response.noName'), why: asDetail(r.error) }) }));
+        ? h('span', { class: 'var-item', dir: 'ltr', title: T('response.varTitle', { scope: scope, name: r.variable, value: r.value }), text: r.variable + ' ← ' + shown })
+        : h('span', { class: 'var-item err', dir: 'ltr', title: T('common.detail', { detail: asDetail(r.error) }), text: T('response.varError', { name: r.variable || T('response.noName'), why: asDetail(r.error) }) }));
     });
   }
 
@@ -138,7 +139,7 @@ var Resp = (function () {
   }
 
   function highlightJson(text) {
-    var pre = h('pre', { class: 'code' });
+    var pre = h('pre', { class: 'code', dir: 'ltr' });
     var frag = document.createDocumentFragment();
     tokenizeJson(text).forEach(function (t) {
       if (t.t === 'text' || t.t === 'punct') frag.appendChild(document.createTextNode(t.v));
@@ -174,7 +175,7 @@ var Resp = (function () {
     if (res.isBinary) {
       view$.appendChild(h('div', { class: 'binary-note' },
         h('div', { text: T('response.binary', { n: res.sizeBytes }) }),
-        h('div', { class: 'muted', text: res.contentType || T('response.unknownType') })));
+        h('div', { class: 'muted' }, res.contentType ? h('bdi', { dir: 'ltr', text: res.contentType }) : T('response.unknownType'))));
       if (kind === 'image') view$.appendChild(h('img', { class: 'resp-img', alt: T('response.image'), src: 'data:' + res.contentType.split(';')[0] + ';base64,' + res.body }));
       return;
     }
@@ -189,7 +190,7 @@ var Resp = (function () {
     }
     if (view === 'raw' || res.sizeBytes > HIGHLIGHT_LIMIT || (kind !== 'json' && kind !== 'xml' && kind !== 'html')) {
       if (view === 'pretty' && res.sizeBytes > HIGHLIGHT_LIMIT) view$.appendChild(h('div', { class: 'muted note-line', text: T('response.tooLarge') }));
-      view$.appendChild(h('pre', { class: 'code', text: res.body }));
+      view$.appendChild(h('pre', { class: 'code', dir: 'ltr', text: res.body }));
       return;
     }
     // A body from a server is never a reason to lose the pane: whatever a formatter does with it, the text as received can still be shown.
@@ -197,11 +198,11 @@ var Resp = (function () {
       var f;
       try { f = formatJson(res.body); } catch (e) { f = { ok: false, error: '' }; }
       if (!f.ok && f.tooLarge) view$.appendChild(h('div', { class: 'muted note-line', text: T('response.tooDeep') }));
-      view$.appendChild(f.ok ? highlightJson(f.text) : h('pre', { class: 'code', text: res.body }));
+      view$.appendChild(f.ok ? highlightJson(f.text) : h('pre', { class: 'code', dir: 'ltr', text: res.body }));
     } else {
       var pretty;
       try { pretty = formatXml(res.body); } catch (e) { pretty = res.body; }
-      view$.appendChild(h('pre', { class: 'code', text: pretty }));
+      view$.appendChild(h('pre', { class: 'code', dir: 'ltr', text: pretty }));
     }
   }
 
@@ -215,7 +216,7 @@ var Resp = (function () {
   function table(head, rows, cls) {
     return h('table', { class: 'grid ' + (cls || '') },
       h('thead', {}, h('tr', {}, head.map(function (c) { return h('th', { text: c }); }))),
-      h('tbody', {}, rows.map(function (r) { return h('tr', {}, r.map(function (c) { return h('td', { text: c }); })); })));
+      h('tbody', {}, rows.map(function (r) { return h('tr', {}, r.map(function (c) { return h('td', { dir: UIText.isMessage(c) ? null : 'ltr', text: c }); })); })));
   }
 
   function renderHeadersTab() {
@@ -229,7 +230,7 @@ var Resp = (function () {
       var yes = T('cookie.true'), no = T('cookie.false');
       return [c.name, c.value, c.domain, c.path, c.expires || (c.maxAge ? T('cookie.maxAge', { seconds: c.maxAge }) : T('cookie.session')), c.httpOnly ? yes : no, c.secure ? yes : no];
     });
-    els.content.appendChild(h('div', { class: 'scroll' }, table([T('common.name'), T('common.value'), T('cookie.domain'), T('cookie.path'), T('cookie.expires'), T('cookie.httpOnly'), T('cookie.secure')], rows)));
+    els.content.appendChild(h('div', { class: 'scroll' }, table([T('common.name'), T('common.value'), T('cookie.domain'), T('cookie.path'), T('cookie.expires'), T('cookie.httpOnly'), T('cookie.secure')], rows, 'cookies')));
   }
 
   return { init: build, reset: reset, resets: function () { return resets; }, showEmpty: showEmpty, showLoading: showLoading, showResult: showResult, showError: showError, setWarnings: setWarnings, setExtractions: setExtractions };
