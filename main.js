@@ -2162,15 +2162,120 @@ async function smokeDirection(wc, port) {
   };
   try {
     win.setMinimumSize(400, 400);
-    const small = await resize(900, 600);
+    const asked = async (width) => (await wc.executeJavaScript(`(${smokeQuestions.toString()})(${port})`)).map((p) => 'questions at ' + width + ' px: ' + p);
+    const small = await resize(900, 600), wideAsked = await asked(900);
     const main = await wc.executeJavaScript(`(${smokeRightToLeft.toString()})(${port}, false)`);
-    const panel = await resize(600, 700);
+    const panel = await resize(600, 700), narrowAsked = await asked(600);
     const narrow = await wc.executeJavaScript(`(${smokeRightToLeft.toString()})(${port}, true)`);
-    return { problems: [...small, ...main.problems, ...panel, ...narrow.problems.map((p) => 'at 600 px: ' + p)], notes: [...main.notes, ...narrow.notes] };
+    const windows = async (width) => (await wc.executeJavaScript(`(${smokeEnvironments.toString()})()`)).map((p) => 'the environments at ' + width + ' px: ' + p);
+    const envs = await windows(600);
+    envs.push(...await resize(480, 700), ...await windows(480)); // a narrow VS Code panel
+    return { problems: [...small, ...wideAsked, ...main.problems, ...panel, ...narrowAsked, ...narrow.problems.map((p) => 'at 600 px: ' + p), ...envs], notes: [...main.notes, ...narrow.notes] };
   } finally {
     win.setMinimumSize(...least);
     win.setContentSize(...size);
   }
+}
+
+// Runs inside the renderer: the questions above the address, in both languages. However long the server's name is, all of it can be read and both buttons can be pressed.
+async function smokeQuestions(port) {
+  const problems = [], $ = (id) => document.getElementById(id), box = (el) => el.getBoundingClientRect();
+  const kept = { collections: App.collections, expanded: App.expanded, width: Store.get('sidebarPx', 280) };
+  const hosts = ['staging.payments.internal.examplecompany.test:8443', 'staging-' + 'a-very-long-name.'.repeat(7) + 'test:8443']; // .test never leads anywhere
+  let where = '';
+  const check = (ok, what) => { if (!ok) problems.push(where + ': ' + what); };
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const look = async (what, host) => {
+    where = I18n.lang() + ', ' + what + (host ? ', a server name of ' + host.length : '');
+    await until(() => document.querySelectorAll('#editor-prompt .btn').length === 2, 'the question');
+    const pane = box($('main-col')), inside = (r) => r.left >= pane.left - 0.5 && r.right <= pane.right + 0.5 && r.top >= pane.top - 0.5 && r.bottom <= window.innerHeight;
+    document.querySelectorAll('#editor-prompt .btn').forEach((btn) => {
+      const r = box(btn);
+      check(inside(r) && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === btn, '"' + btn.textContent + '" is not all in the window: ' + [r.left, r.right].map(Math.round));
+    });
+    const [yes, no] = [...document.querySelectorAll('#editor-prompt .btn')].map(box);
+    check(Math.abs(yes.top - no.top) < 1, 'the two buttons are on different lines');
+    if (host) {
+      const walk = document.createTreeWalker($('editor-prompt'), NodeFilter.SHOW_TEXT);
+      let found = 0;
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        for (let at = node.data.indexOf('https://' + host); at >= 0; at = node.data.indexOf('https://' + host, at + 1)) {
+          found++;
+          [at, at + 8 + host.length - 1].forEach((n, last) => {
+            const range = document.createRange();
+            range.setStart(node, n); range.setEnd(node, n + 1);
+            check(inside(range.getBoundingClientRect()), 'the ' + (last ? 'end' : 'start') + ' of the address is outside');
+          });
+        }
+      }
+      check(found > 0, 'the address is not in the question');
+    }
+    [$('editor-label'), ...$('editor-label').querySelectorAll('bdi')].forEach((el) => check(el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1, 'the path of the request is cut short: ' + el.textContent));
+    Editor.clearPrompt();
+  };
+  try {
+    Learn.leave(); Sidebar.selectTab('Collections'); Sidebar.setWidth(280);
+    for (const lang of ['en', 'ar']) {
+      I18n.set(lang);
+      for (const host of hosts) {
+        const request = normalizeRequest({ method: 'POST', url: 'https://' + host + '/a', body: { mode: 'graphql' }, auth: { type: 'oauth2', tokenUrl: 'https://' + host + '/token' } });
+        App.collections = [{ id: 'c_ask', name: 'Shop API', items: [{ type: 'request', id: 'r_ask', name: 'List', request, modifiedBy: 'mcp', previousHost: 'http://old.test:80' }] }];
+        Collections.render(); Editor.load(request, 'r_ask');
+        $('send-btn').click(); await look('send', host);
+        ReqUI.selectTab('Body'); $('gql-fetch').click(); await look('schema', host);
+        ReqUI.selectTab('Auth'); $('oauth-get').click(); await look('token', host);
+      }
+      App.req.url += '?x=1'; ReqUI.refreshAll(); App.touch();
+      Editor.guarded(() => {}); await look('discard');
+    }
+  } catch (e) { problems.push(where + ': ' + (e.stack || e)); } finally {
+    Editor.clearPrompt();
+    App.collections = kept.collections; App.expanded = kept.expanded;
+    Editor.load(normalizeRequest({}), null);
+    I18n.set('en'); Sidebar.setWidth(kept.width); Collections.render();
+    await Data.flush(); // as smokeRightToLeft
+  }
+  return problems;
+}
+
+// Runs inside the renderer: the environments window in a narrow panel, in both languages: nothing scrolls sideways and every box and button is inside it.
+async function smokeEnvironments() {
+  const problems = [], all = (sel) => [...document.querySelectorAll(sel)];
+  const kept = { envs: App.envs, activeEnv: App.activeEnv };
+  try {
+    for (const lang of ['en', 'ar']) {
+      const check = (ok, what) => { if (!ok) problems.push(lang + ': ' + what); };
+      I18n.set(lang);
+      App.envs = [{ id: 'e_fit', name: 'A very long English name that does not fit the list at all, whatever its width', vars: [
+        { key: 'host', value: 'http://a.test/?x=1', enabled: true },
+        { key: 'a-very-long-key-of-a-secret', value: 'abc.def/=', enabled: true, secret: true }] }];
+      App.activeEnv = 'e_fit'; Envs.reload();
+      Envs.openManager();
+      const row = all('.env-item')[1];
+      if (row) row.click();
+      const body = document.querySelector('.modal-body'), inner = body.getBoundingClientRect(), outer = document.querySelector('.modal').getBoundingClientRect();
+      const look = () => {
+        check(body.scrollWidth <= body.clientWidth, 'the window scrolls sideways, ' + body.scrollWidth + ' in ' + body.clientWidth);
+        const parts = all('.modal input, .modal button').filter((el) => el.offsetParent);
+        check(parts.length > 15 && all('.modal .kv-lock').length > 1 && all('.modal .kv-del').length > 1, 'the rows are not there');
+        parts.forEach((el) => {
+          const own = el.getBoundingClientRect(), edge = body.contains(el) ? inner : outer;
+          check(own.left >= edge.left && own.right <= edge.right, '"' + (el.textContent || el.placeholder || el.className) + '" is not all in the window: ' + [own.left, own.right].map(Math.round) + ' of ' + [edge.left, edge.right].map(Math.round));
+        });
+      };
+      look();
+      document.querySelector('.env-toolbar .btn.danger').click(); // it asks first, in a longer word
+      look();
+      document.querySelector('.modal-foot .btn.primary').click();
+    }
+  } catch (e) { problems.push(e.stack || String(e)); } finally {
+    all('.modal-foot .btn.primary').forEach((el) => el.click());
+    I18n.set('en');
+    App.envs = kept.envs; App.activeEnv = kept.activeEnv;
+    App.saveEnvs(); Envs.reload();
+    await Data.flush(); // as smokeRightToLeft
+  }
+  return problems;
 }
 
 // Runs inside the renderer: in Arabic the window is mirrored, what is technical still reads left to right, and nothing is cut off.
@@ -2199,16 +2304,14 @@ async function smokeRightToLeft(port, narrow) {
       const need = Math.max(...[...el.options].map((o) => pen.measureText(o.textContent).width)) + parseFloat(css(el).paddingLeft) + parseFloat(css(el).paddingRight) + 18; // 18: the arrow
       check(need <= el.clientWidth, where + ': the choices of ' + el.className + ' need ' + Math.round(need) + ' px of ' + el.clientWidth);
     });
-    all('[data-t]').filter((el) => el.offsetParent && /flex|grid/.test(css(el).display) && el.childNodes.length > 1 && css(el).whiteSpace !== 'pre').forEach((el) => check(false, where + ': the words of ' + (el.id || el.className) + ' are separate flex items'));
+    all('[data-t]').filter((el) => el.offsetParent && /flex|grid/.test(css(el).display) && el.childNodes.length > 1 && [...el.childNodes].some((n) => n.nodeType === 3 || n.tagName === 'BDI') && css(el).whiteSpace !== 'pre').forEach((el) => check(false, where + ': the words of ' + (el.id || el.className) + ' are separate flex items'));
     all('body *').filter((el) => el.offsetParent && el.matches(':lang(ar)') && css(el).letterSpacing !== 'normal').forEach((el) => check(false, where + ': letters are spaced in ' + (el.id || el.className)));
   };
   const ltr = (sel) => { const els = all(sel).filter((el) => el.offsetParent); check(els.length > 0, 'nothing to check: ' + sel); els.forEach((el) => check(css(el).direction === 'ltr', sel + ' runs ' + css(el).direction)); };
   const drag = (by) => {
-    const bar = $('sb-resizer'), from = box(bar).left + 2, was = box($('sidebar')).width;
+    const bar = $('sb-resizer'), was = box($('sidebar')).width, from = box($('sidebar'))[css(bar).direction === 'rtl' ? 'left' : 'right'];
     const send = (type, el, x) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 200 }));
-    send('mousedown', bar, box($('sidebar'))[css(bar).direction === 'rtl' ? 'left' : 'right']);
-    send('mousemove', document, box($('sidebar'))[css(bar).direction === 'rtl' ? 'left' : 'right'] + by);
-    send('mouseup', document, from + by);
+    send('mousedown', bar, from); send('mousemove', document, from + by); send('mouseup', document, from + by);
     return Math.round(box($('sidebar')).width - was);
   };
   try {
@@ -2243,12 +2346,25 @@ async function smokeRightToLeft(port, narrow) {
       if (tab === 'Vars') ltr('.vx-name, .vx-expr');
     });
     App.req.body.mode = 'graphql'; ReqUI.refreshAll(); ReqUI.selectTab('Body'); fits('GraphQL'); ltr('#gql-query, #gql-vars, #gql-opname');
+    const asked = App.req.url;
+    App.req.url = 'http://127.0.0.1:' + port + '/graphql'; ReqUI.refreshAll(); ReqUI.selectTab('Body');
+    $('gql-fetch').click(); await until(() => !!one('.gql-tlink'), 'the schema');
+    one('.gql-tlink').click();
+    const inBox = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect().right; };
+    ['.gql-crumb', '.gql-head', '.gql-list > .gql-desc'].forEach((sel) => { const el = one(sel); check(!!el && inBox(el) > box(one('#gql-search')).right - 25, 'the explorer: ' + sel + ' does not start on the right'); });
+    check(box(one('.gql-crumb')).left > box(one('.gql-crumb-cur')).right, 'the path of the explorer does not run to the left');
+    ltr('.gql-sig');
+    App.req.url = asked; ReqUI.refreshAll();
     App.req.body.mode = 'formdata'; ReqUI.refreshAll(); fits('form-data');
     ltr('#url-input, #method-select, #resp-status, #resp-time, #resp-size, .var-item, pre.code');
     const tabOf = (n) => $('resp-tabs').children[n];
     tabOf(1).click(); fits('response headers'); ltr('#resp-content td');
+    const whole = () => all('#resp-content th').forEach((th) => check(th.scrollWidth <= th.clientWidth && box(th).height < 32, 'the heading "' + th.textContent + '" is broken inside a word'));
+    whole();
     check(box(one('#resp-content th')).left > box(all('#resp-content th')[1]).left, 'the header names are not to the right of their values');
-    tabOf(2).click(); fits('cookies'); tabOf(0).click();
+    tabOf(2).click(); fits('cookies');
+    check(all('#resp-content th').length === 7, 'no cookies to look at');
+    whole(); tabOf(0).click();
     const seg = all('#resp-content .seg');
     check(css(seg[0]).borderTopRightRadius === '4px' && css(seg[0]).borderTopLeftRadius === '0px' && css(seg[seg.length - 1]).borderTopLeftRadius === '4px', 'the joined buttons are not mirrored');
 
@@ -2260,18 +2376,11 @@ async function smokeRightToLeft(port, narrow) {
     check(Math.abs(start(name('r_rtl')).left - box(name('r_rtl')).left) < 1, 'a long English name loses its beginning');
     check(Math.abs(start(name('c_rtl')).right - box(name('c_rtl')).right) < 1, 'an Arabic name does not start on the right');
     check(Math.abs(start(name('r_short')).right - box(name('r_short')).right) < 1, 'a short English name is not next to its method');
+    check(/^\u2066\u2068?http.*\u2069$/.test(name('r_short').title), 'the title of a request does not keep its address left to right: ' + name('r_short').title);
     check(css($('url-input')).textAlign === 'right', 'the address does not start where the page\'s lines start');
     const chevron = one('.tree-row[data-id="f_rtl"] .tree-chev');
     check(new DOMMatrix(css(chevron).transform).a === -1, 'the arrow of a closed folder is not mirrored');
     [...$('editor-label').querySelectorAll('bdi')].forEach((part) => check(css(part).textOverflow === 'ellipsis', 'a part of the request\'s path is not shortened by itself'));
-
-    // the longest line above the address: the path, the MCP notice, a question and its two buttons
-    App.collections[0].items[1].modifiedBy = 'mcp'; App.collections[0].items[1].previousHost = 'http://old.test:80';
-    Sidebar.setWidth(280); Editor.refresh(); $('send-btn').click();
-    await until(() => all('#editor-prompt .btn').length === 2, 'the question about an MCP change');
-    const pane = box($('main-col'));
-    [...$('editor-bar').children, ...all('#editor-prompt .btn')].filter((el) => el.offsetParent).forEach((el) => check(box(el).left >= pane.left && box(el).right <= pane.right, 'the line above the address runs off the edge: ' + (el.id || el.textContent)));
-    Editor.clearPrompt(); Sidebar.setWidth(200);
 
     const button = one('.tree-row[data-id="r_rtl"] .tree-menu');
     button.click();
@@ -2301,6 +2410,7 @@ async function smokeRightToLeft(port, narrow) {
     check(css(one('.env-name')).direction === 'ltr', 'an English environment name runs right to left');
     one('.modal-foot .btn').click();
     Sidebar.selectTab('History'); fits('history'); ltr('.hist-url');
+    ['.hist-url', '.hist-row'].forEach((sel) => check(/^\u2066\u2068?http.*\u2069$/.test(one(sel).title), 'the title of an entry does not keep its address left to right: ' + one(sel).title));
     Sidebar.selectTab('Learn'); fits('the lesson');
     Sidebar.selectTab('Collections');
 

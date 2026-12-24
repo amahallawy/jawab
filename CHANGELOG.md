@@ -19,6 +19,12 @@ All notable changes to Jawab are recorded here. The format follows
 - **Exporting a collection with an Arabic name, or one in any other non-Latin
   script, suggests a file name with those letters.** They became `_` before.
   (#126)
+- **A long server name no longer pushes buttons off the screen.** In a narrow
+  window or VS Code panel, the question about a request changed by an AI tool
+  keeps its buttons in view, and the whole address can be read. (#127)
+- **The environments window fits a narrow window or VS Code panel.** Its
+  boxes and buttons ran past the edge, and you had to scroll sideways to reach
+  them. (#127)
 
 ## [0.8.0] — 2026-12-24
 

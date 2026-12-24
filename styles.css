@@ -11,7 +11,7 @@
 }
 /* What Arabic needs beyond start and end. --letters goes in front of the code font, which draws Arabic letters stretched or not at all. */
 :root[lang="ar"] { --letters: "Jawab Arabic",; --forward: -1; --scope-column: 128px; }
-@media (max-width: 660px) { :root[lang="ar"] { --env-list: 150px; --secret-key: 60px; --secret-value: 60px; } } /* the environments fit a narrow panel */
+@media (max-width: 660px) { :root { --env-list: 150px; --secret-key: 60px; --secret-value: 60px; } } /* the environments fit a narrow panel */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); display: flex; flex-direction: column; overflow: hidden; }
@@ -138,8 +138,10 @@ option { background: var(--bg-2); }
 .gql-list { flex: 1; min-height: 0; overflow: auto; }
 .gql-head { margin: 8px 0 3px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
 .gql-field { padding: 2px 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; } .gql-field.deprecated .gql-fname { text-decoration: line-through; }
+.gql-sig { display: block; }
 .gql-args { color: var(--muted); }
 .gql-desc { font-family: var(--sans); font-size: 11.5px; margin-block: 0 2px; margin-inline: 10px 0; }
+.gql-desc:lang(ar) { text-align: -webkit-match-parent; }
 .gql-suggest { position: absolute; inset-inline-start: 10px; bottom: 10px; z-index: 5; min-width: 220px; max-width: 80%; max-height: 190px; overflow: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); font-family: var(--mono); font-size: 12px; }
 .gql-sug { padding: 3px 8px; cursor: pointer; white-space: nowrap; } .gql-sug.on, .gql-sug:hover { background: #263349; }
 
@@ -174,6 +176,7 @@ option { background: var(--bg-2); }
 .grid { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12.5px; }
 .grid th { text-align: start; position: sticky; top: 0; background: var(--bg-3); font-family: var(--sans); font-weight: 600; }
 .grid th, .grid td { padding: 4px 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.grid:lang(ar) th { overflow-wrap: normal; } /* the letters of a word are never parted: the table scrolls in its own box instead */
 .grid td:first-child { color: #9cdcfe; white-space: nowrap; }
 
 /* modal / toast */
@@ -195,6 +198,7 @@ option { background: var(--bg-2); }
 .env-detail { flex: 1; min-width: 0; }
 .env-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
 .env-toolbar { display: flex; gap: 8px; margin-bottom: 12px; } .env-name { flex: 1; }
+@media (max-width: 660px) { .env-toolbar { flex-wrap: wrap; } .env-name { flex-basis: 100%; } } /* the buttons get a line of their own, so that Delete stays in place when it asks to be pressed again */
 .env-detail .kv { margin-top: 10px; }
 #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); background: #101113; border: 1px solid var(--border); padding: 8px 16px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 20; max-width: 80vw; }
 #toast.show { opacity: 1; transform: translateX(-50%); } #toast.subtle { color: var(--muted); padding: 5px 12px; font-size: 12px; } #toast.error { border-color: var(--warn); }
@@ -210,7 +214,6 @@ option { background: var(--bg-2); }
   #url-input { flex: 1 0 calc(100% - 100px); }
   .tabs { flex-wrap: wrap; padding: 0 8px; }
   .tab { padding-inline: 5px; }
-  #editor-bar:lang(ar) { flex-wrap: wrap; }
   .kv-row { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 28px; }
   .kv.typed .kv-row { grid-template-columns: 22px minmax(50px, 1fr) minmax(60px, 1.2fr) 76px 28px; }
   .kv-row.auto { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 40px; }
@@ -261,6 +264,7 @@ option { background: var(--bg-2); }
 
 /* editor bar + save dialog */
 #editor-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px 0; min-height: 24px; font-size: 12px; }
+#editor-bar:has(#editor-prompt:not([hidden])) { flex-wrap: wrap; } /* a question takes a line of its own rather than squeeze the path of the request */
 #editor-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The path of a saved request in Arabic: each name is an element of its own, and a long one loses its own end. */
 #editor-label:has(> bdi) { display: flex; white-space: pre; }
@@ -268,8 +272,9 @@ option { background: var(--bg-2); }
 #dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: 0 0 8px; }
 .kv-row.mcp-mod { box-shadow: inset calc(3px * var(--forward)) 0 0 var(--warn); }
 .mcp-banner { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 3px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; }
-#editor-prompt { display: inline-flex; align-items: center; gap: 8px; color: var(--warn); }
-#editor-prompt .btn { padding: 2px 10px; }
+#editor-prompt { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--warn); overflow-wrap: anywhere; } /* a long server name breaks: the buttons stay in the window */
+@container editor (max-width: 560px) { #editor-prompt { flex-wrap: wrap; } #editor-prompt > :first-child { flex-basis: 100%; } } /* the question, then both buttons */
+#editor-prompt .btn { padding: 2px 10px; overflow-wrap: normal; }
 .pick-tree { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-input); }
 .pick-row { display: block; width: 100%; text-align: start; background: none; border: 0; padding: 4px 8px; cursor: pointer; }
 .pick-row:hover { background: var(--bg-3); } .pick-row.sel { background: #263349; outline: 1px solid var(--accent-2); outline-offset: -1px; }

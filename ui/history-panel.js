@@ -20,10 +20,11 @@ var HistoryUI = (function () {
 
   function buildRow(e) {
     var r = e.request, ok = e.status !== null && e.status !== undefined;
-    var row = h('div', { class: 'hist-row', attrs: { 'data-id': e.id }, title: r.url || '' },
+    var address = r.url ? T('common.address', { address: r.url }) : '';
+    var row = h('div', { class: 'hist-row', attrs: { 'data-id': e.id }, title: address },
       h('span', { class: 'tree-method m-' + r.method, text: r.method === 'DELETE' ? 'DEL' : r.method === 'OPTIONS' ? 'OPT' : r.method }),
       e.source === 'mcp' ? h('span', { class: 'mcp-tag', text: 'MCP', title: T('history.mcpTitle') }) : null,
-      h('span', { class: 'hist-url', dir: r.url ? 'ltr' : null, text: r.url || T('history.noUrl') }),
+      h('span', { class: 'hist-url', dir: r.url ? 'ltr' : null, text: r.url || T('history.noUrl'), title: address }),
       h('span', { class: 'hist-meta' },
         h('span', { class: 'hist-status ' + (ok ? statusClass(e.status) : 'serr'), text: ok ? String(e.status) : T('history.err'), title: ok || !e.error ? '' : T('common.detail', { detail: asDetail(e.error) }) }),
         h('span', { class: 'muted', dir: 'ltr', text: e.timeMs + ' ms' })),

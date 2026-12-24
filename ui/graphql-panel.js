@@ -97,16 +97,18 @@ var GqlUI = (function () {
   }
 
   function fieldRow(s, owner, f, isRoot) {
-    var row = h('div', { class: 'gql-field' + (f.deprecated ? ' deprecated' : ''), dir: 'ltr', attrs: { 'data-field': f.name } },
+    var row = h('div', { class: 'gql-field' + (f.deprecated ? ' deprecated' : ''), attrs: { 'data-field': f.name } }, signature(
       h('button', {
         class: 'gql-fname', text: f.name, title: isRoot ? T('graphql.insertSkeleton', { name: f.name }) : T('graphql.insert', { name: f.name }),
         onclick: function () { if (isRoot) insertSkeleton(owner, f.name); else insertText(f.name); }
       }),
       f.args && f.args.length ? h('span', { class: 'gql-args', text: '(' + f.args.map(function (a) { return a.name + ': ' + a.type; }).join(', ') + ')' }) : null,
-      ': ', typeNode(s, f.type, f.named));
-    if (f.description) row.appendChild(h('div', { class: 'gql-desc muted', dir: 'auto', text: f.description }));
+      ': ', typeNode(s, f.type, f.named)), describe(f));
     return row;
   }
+  /** A field as the schema writes it, left to right in either language. */
+  function signature() { return h.apply(null, ['span', { class: 'gql-sig', dir: 'ltr' }].concat(Array.prototype.slice.call(arguments))); }
+  function describe(item) { return item.description ? h('div', { class: 'gql-desc muted', dir: 'auto', text: item.description }) : null; }
 
   function renderCrumbs() {
     if (!els.crumbs) return;
@@ -114,7 +116,7 @@ var GqlUI = (function () {
     els.crumbs.appendChild(h('button', { class: 'gql-crumb', text: T('graphql.root'), onclick: function () { ui.path = []; ui.search = ''; if (els.search) els.search.value = ''; renderCrumbs(); renderList(); } }));
     ui.path.forEach(function (name, i) {
       els.crumbs.appendChild(h('span', { class: 'muted', text: ' › ' }));
-      if (i === ui.path.length - 1) els.crumbs.appendChild(h('span', { class: 'gql-crumb-cur', text: name }));
+      if (i === ui.path.length - 1) els.crumbs.appendChild(h('span', { class: 'gql-crumb-cur', dir: 'ltr', text: name }));
       else els.crumbs.appendChild(h('button', { class: 'gql-crumb', text: name, onclick: function () { ui.path = ui.path.slice(0, i + 1); renderCrumbs(); renderList(); } }));
     });
   }
@@ -141,22 +143,21 @@ var GqlUI = (function () {
     if (!t) { els.list.appendChild(h('div', { class: 'empty-note', text: T('graphql.typeMissing', { name: name }) })); return; }
     var kind = t.kind.toLowerCase().replace('_', ' '); // the schema's own word
     els.list.appendChild(h('div', { class: 'gql-head', text: T('graphql.kindHead', { name: t.name, kind: asDetail(kind) }) }));
-    if (t.description) els.list.appendChild(h('div', { class: 'gql-desc muted', dir: 'auto', text: t.description }));
+    if (t.description) els.list.appendChild(describe(t));
     t.fields.filter(function (f) { return match(f.name); }).forEach(function (f) { els.list.appendChild(fieldRow(s, t.name, f, false)); });
     t.inputFields.filter(function (f) { return match(f.name); }).forEach(function (f) {
-      els.list.appendChild(h('div', { class: 'gql-field', dir: 'ltr' },
+      els.list.appendChild(h('div', { class: 'gql-field' }, signature(
         h('button', { class: 'gql-fname', text: f.name, title: T('graphql.insert', { name: f.name }), onclick: function () { insertText(f.name); } }),
-        ': ', typeNode(s, f.type, f.named), f.description ? h('div', { class: 'gql-desc muted', dir: 'auto', text: f.description }) : null));
+        ': ', typeNode(s, f.type, f.named)), describe(f)));
     });
     t.enumValues.filter(function (v) { return match(v.name); }).forEach(function (v) {
-      els.list.appendChild(h('div', { class: 'gql-field', dir: 'ltr' },
-        h('button', { class: 'gql-fname', text: v.name, title: T('graphql.insert', { name: v.name }), onclick: function () { insertText(v.name); } }),
-        v.description ? h('div', { class: 'gql-desc muted', dir: 'auto', text: v.description }) : null));
+      els.list.appendChild(h('div', { class: 'gql-field' }, signature(
+        h('button', { class: 'gql-fname', text: v.name, title: T('graphql.insert', { name: v.name }), onclick: function () { insertText(v.name); } })), describe(v)));
     });
     if (t.possibleTypes.length) {
       var isUnion = t.kind === 'UNION';
       els.list.appendChild(h('div', { class: 'gql-head', text: isUnion ? T('graphql.unionMembers') : T('graphql.implementedBy') }));
-      t.possibleTypes.filter(match).forEach(function (n) { els.list.appendChild(h('div', { class: 'gql-field', dir: 'ltr' }, typeNode(s, n, n))); });
+      t.possibleTypes.filter(match).forEach(function (n) { els.list.appendChild(h('div', { class: 'gql-field' }, signature(typeNode(s, n, n)))); });
     }
   }
 
@@ -172,7 +173,7 @@ var GqlUI = (function () {
       type: 'text', id: 'gql-search', dir: 'auto', class: 'gql-search', placeholder: T('graphql.searchFields'), value: ui.search, spellcheck: false, autocomplete: 'off',
       oninput: function (e) { ui.search = e.target.value; renderList(); }
     });
-    els.crumbs = h('div', { id: 'gql-crumbs', dir: 'ltr', class: 'gql-crumbs' });
+    els.crumbs = h('div', { id: 'gql-crumbs', class: 'gql-crumbs' });
     els.list = h('div', { id: 'gql-list', class: 'gql-list' });
     els.explorer.appendChild(els.search);
     els.explorer.appendChild(els.crumbs);

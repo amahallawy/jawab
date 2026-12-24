@@ -297,7 +297,7 @@ var Collections = (function () {
       row.appendChild(input);
       setTimeout(function () { input.focus(); input.select(); }, 0);
     } else {
-      row.appendChild(h('span', { class: 'tree-name', dir: 'auto', text: node.name, title: isCont ? node.name : node.request.url || node.name }));
+      row.appendChild(h('span', { class: 'tree-name', dir: 'auto', text: node.name, title: isCont || !node.request.url ? node.name : T('common.address', { address: node.request.url }) }));
       if (kind === 'collection' || kind === 'folder') row.appendChild(h('span', { class: 'tree-count', text: String(countRequests(node)) }));
     }
     row.appendChild(h('button', {
