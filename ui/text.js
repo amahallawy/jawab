@@ -863,6 +863,7 @@
   };
 
   var PLACE = /(\{\{[^{}]*\}\}|\{\w+\})/;
+  // eslint-disable-next-line no-control-regex -- the information separators are the characters meant
   var LINE_ENDS = /[\n\r\u001c-\u001e\u0085\u2028\u2029]/g;
   var ORDER_CONTROLS = /[\u202a-\u202e\u2066-\u2069]/g;
   var messages = new WeakSet();
