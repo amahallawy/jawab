@@ -1417,7 +1417,42 @@ async function smokeLearnOffline(wc) {
       document.querySelectorAll('#req-tabs .tab').forEach((t) => wide(t, 20, t.textContent + ' tab'));
       [...document.querySelectorAll('#req-tabs .tab')].find((t) => t.textContent.startsWith('Params')).click();
       document.querySelectorAll('#req-panels .panel:not([hidden]) .kv-row input[type=text]').forEach((el, i) => wide(el, 60, 'Params box ' + (i + 1)));
-      $('learn-close').click();
+      // step 5 with its longest words, after the 401: the Token box and Do it for me are both in view without scrolling
+      for (const lang of ['en', 'ar']) {
+        App.learn.lang = lang;
+        $('learn-step-token').click();
+        await waitFor(() => Learn.current() === 'token', 'step 5');
+        Learn.onResult('token', buildSpec(App.req), { ok: true, status: 401 });
+        [...document.querySelectorAll('#req-tabs .tab')].find((t) => t.textContent.startsWith('Auth')).click();
+        $('auth-type').value = 'bearer'; $('auth-type').dispatchEvent(new Event('change', { bubbles: true }));
+        const inside = (el, box, what) => { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); check(r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1, what + ' (' + lang + ') at 552 px: ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' in ' + Math.round(b.top) + '-' + Math.round(b.bottom)); };
+        inside([...document.querySelectorAll('#req-panels .panel:not([hidden]) input')].find((el) => el.offsetParent), $('req-panels'), 'Token box');
+        inside($('learn-do'), $('learn-card'), 'Do it for me');
+        inside($('req-pane'), $('split'), 'request pane');
+        Editor.load(normalizeRequest({}), null);
+      }
+      App.learn.lang = 'en'; Learn.render();
+      // Jawab reopened in mid-lesson: the request is back without its card. Untouched, it is replaced without a question; changed, Jawab asks.
+      const step = LESSON.steps[2], origin = (await window.api.practiceStart()).origin;
+      Editor.load(lessonRequest(step, origin, false), null);
+      $('learn-step-create').click();
+      await waitFor(() => Learn.current() === 'create' || !!$('replace-btn'), 'a step over an untouched lesson request');
+      check(!$('replace-btn'), 'asked to replace an untouched lesson request');
+      Editor.load(lessonRequest(step, origin, false), null);
+      $('url-input').value += '23'; $('url-input').dispatchEvent(new Event('input', { bubbles: true }));
+      $('learn-step-create').click();
+      await waitFor(() => !!$('replace-btn') || Learn.current() === 'create', 'a step over a changed lesson request');
+      check(!!$('replace-btn'), 'a changed lesson request was replaced without asking');
+      // Enter in the address sends; while the request is out, a second Enter does not cancel it
+      $('replace-cancel').click();
+      Editor.load(lessonRequest(LESSON.steps[0], origin, false), null);
+      const enter = () => $('url-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      enter();
+      check($('send-btn').textContent === 'Cancel', 'Enter in the address did not send');
+      enter();
+      await waitFor(() => $('send-btn').textContent === 'Send', 'the answer to Enter');
+      check($('resp-pane').textContent.includes('200'), 'Enter in the address twice: ' + $('resp-pane').textContent.slice(0, 60));
+      Editor.load(normalizeRequest({}), null);
     `);
     win.setMinimumSize(...least);
     win.setContentSize(...size);

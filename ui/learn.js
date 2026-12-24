@@ -31,9 +31,14 @@ var Learn = (function () {
     return { question: words.replaceAsk, verb: words.replace, cancel: words.cancel, lang: lang, dir: lang === 'ar' ? 'rtl' : 'ltr' };
   }
 
+  /** Does the editor hold a step's request exactly as the lesson wrote it? True after Jawab is reopened in mid-lesson: the request comes back, its card does not. */
+  function asWritten(origin) {
+    return LESSON.steps.some(function (s) { return Editor.holds(lessonRequest(s, origin, false)) || Editor.holds(lessonRequest(s, origin, true)); });
+  }
+
   /** Puts a step's request over what the editor holds: straight away only while that is still the lesson's own. */
-  function overEditor(go) {
-    if (active && !Editor.isDirty() && onPractice()) go(); else Editor.replaceable(go, promptWords());
+  function overEditor(origin, go) {
+    if ((active && !Editor.isDirty() && onPractice()) || asWritten(origin)) go(); else Editor.replaceable(go, promptWords());
   }
 
   function load(step, origin, solved) {
@@ -66,7 +71,7 @@ var Learn = (function () {
       if (mine !== clicks) return;
       trying = false;
       if (failed) { failed = null; renderCard(); } // it started: a Replace prompt may come next, and Cancel must not leave the failure up
-      overEditor(function () { load(step, server.origin, false); });
+      overEditor(server.origin, function () { load(step, server.origin, false); });
     }, function () {
       if (mine !== clicks) return;
       trying = false;
@@ -80,7 +85,7 @@ var Learn = (function () {
 
   function doIt() {
     var step = stepById(active.id), origin = origins[active.id];
-    overEditor(function () { load(step, origin, true); });
+    overEditor(origin, function () { load(step, origin, true); });
   }
 
   function next() {
@@ -162,6 +167,7 @@ var Learn = (function () {
     else if (result) message = result === 'hint' ? text.hint : words.elsewhere;
     card.result.setAttribute('aria-live', quiet ? 'off' : 'polite'); // set before the words change
     say(card.result, message, lang);
+    card.el.classList.toggle('hinted', !failed && result === 'hint'); // a narrow editor then shows the hint alone: it repeats what to do
     card.result.classList.toggle('warn-text', !!message && !finished && result !== 'filled');
     card.result.classList.toggle('success-text', !!message && finished); // styles.css draws the check mark, so it is not read out
     var was = document.activeElement; // read before any button is hidden: hiding the focused one blurs it at once

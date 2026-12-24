@@ -188,7 +188,8 @@ option { background: var(--bg-2); }
   #reqline { flex-wrap: wrap; }
   #method-select { width: 92px; }
   #url-input { flex: 1 0 calc(100% - 100px); }
-  .tabs { flex-wrap: wrap; }
+  .tabs { flex-wrap: wrap; padding: 0 8px; }
+  .tab { padding-inline: 5px; }
   .kv-row { grid-template-columns: 22px minmax(60px, 1fr) minmax(60px, 1.4fr) 28px; }
 }
 #sidebar { flex: 0 0 280px; min-width: 200px; display: flex; flex-direction: column; background: var(--bg-2); border-right: 1px solid var(--border); }
@@ -269,6 +270,13 @@ option { background: var(--bg-2); }
 #learn-card .warn-text { color: var(--warn); }
 #learn-card .success-text { color: var(--ok); }
 #learn-card .success-text::before { content: "\2713" / ""; margin-inline-end: 6px; font-weight: 700; } /* the empty text after / keeps it from being read out */
+/* A narrow editor: the card gives up the task once a hint repeats it, and the request pane has room for the Auth tab's Token box. A short one scrolls. */
+@container editor (max-width: 560px) {
+  #learn-card.hinted #learn-card-text { display: none; }
+  #learn-card:not([hidden]) ~ #split { overflow-y: auto; }
+  #learn-card:not([hidden]) ~ #split #req-pane { min-height: 176px; }
+  #learn-card:not([hidden]) ~ #split #resp-pane { min-height: 170px; }
+}
 .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 .learn-card-actions { display: flex; gap: 8px; }
 .learn-card-actions .btn:not([hidden]) { margin-block-start: 8px; padding-block: 3px; }
