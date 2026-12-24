@@ -46,6 +46,7 @@
     openFeedback: function () { return call('openFeedback'); },
     appInfo: function () { return call('appInfo'); }, // the version only: VS Code updates the extension itself
     practiceStart: function () { return call('practiceStart'); },
+    setLanguage: function (lang) { return call('setLanguage', lang); }, // for the desktop menu: the extension has none
     onStoreChanged: function (cb) { storeListeners.push(cb); },
     onOpenRequest: function (cb) {
       openListener = cb;

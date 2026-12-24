@@ -6,6 +6,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Jawab in Arabic, with a language menu in the top bar.** Choose English or
+  العربية; the choice is saved. Until you choose, Jawab starts in Arabic on an
+  Arabic system and in English otherwise. In Arabic the interface and the
+  desktop app's menu use Arabic words; API terms such as Headers, Body and
+  JSON stay in English. (#127)
+
 ### Fixed
 
 - **Exporting a collection with an Arabic name, or one in any other non-Latin

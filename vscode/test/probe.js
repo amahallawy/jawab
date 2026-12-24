@@ -31,6 +31,9 @@
     try {
       out.ready = await waitFor(function () { return typeof App !== 'undefined' && App.ready === true; }, 15000);
       if (!out.ready) throw new Error('the interface did not finish starting');
+      // The first language follows VS Code's: the checks below read English words. The call that names it must be accepted.
+      App.setLang('en');
+      await window.api.setLanguage('en');
       out.styled = window.getComputedStyle(document.getElementById('topbar')).display !== 'block'; // styles.css applied (the bar is a flex row)
       // The suite opens a saved request through the Collections view's command; wait for it to land in the editor.
       out.opened = await waitFor(function () { return (document.getElementById('url-input').value || '').indexOf('/users?page=1') >= 0; }, 15000);

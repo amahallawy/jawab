@@ -115,4 +115,10 @@
       if (name === 'text') setText(el, msg); else setProp(el, name, msg);
     });
   });
+
+  // Before the first paint, so that the window does not change direction while the data is read: the copy of the choice that
+  // App.setLang keeps (Store, ui/state.js, is not loaded yet), else the system's language. App.init has the last word.
+  var kept = null;
+  try { kept = JSON.parse(localStorage.getItem('apitester.lang')); } catch (e) { console.warn('The saved language could not be read:', e.message); }
+  set(UIText.pickLang(kept, navigator.language));
 })();

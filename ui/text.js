@@ -59,6 +59,27 @@
       'topbar.copyCurl': 'Copy as cURL',
       'topbar.feedback': 'Feedback',
       'topbar.feedbackTitle': "Report a problem or suggest something. Opens Jawab's issue page on GitHub in your browser.",
+      'topbar.language': 'Language / اللغة',
+      // Desktop menu and file dialog (main.js). The English words of the items with a role are Electron's own.
+      'menu.edit': 'Edit',
+      'menu.view': 'View',
+      'menu.help': 'Help',
+      'menu.undo': 'Undo',
+      'menu.redo': 'Redo',
+      'menu.cut': 'Cut',
+      'menu.copy': 'Copy',
+      'menu.paste': 'Paste',
+      'menu.selectAll': 'Select All',
+      'menu.reload': 'Reload',
+      'menu.devTools': 'Toggle Developer Tools',
+      'menu.zoomIn': 'Zoom In',
+      'menu.zoomOut': 'Zoom Out',
+      'menu.actualSize': 'Actual Size',
+      'menu.checkUpdates': 'Check for Updates',
+      'menu.checkAutomatically': 'Check for Updates Automatically',
+      'menu.feedback': 'Send Feedback',
+      'menu.allFiles': 'All files',
+      'menu.json': 'JSON',
       // Sidebar
       'sidebar.searchPlaceholder': 'Search name, URL or method',
       'sidebar.collections': 'Collections',
@@ -418,6 +439,27 @@
       'topbar.copyCurl': 'نسخ كأمر cURL',
       'topbar.feedback': 'ملاحظاتك',
       'topbar.feedbackTitle': 'أبلغ عن مشكلة أو اقترح فكرة. تُفتح صفحة ملاحظات Jawab على GitHub في متصفحك.',
+      'topbar.language': 'Language / اللغة',
+      // Desktop menu and file dialog (main.js). The English words of the items with a role are Electron's own.
+      'menu.edit': 'تحرير',
+      'menu.view': 'عرض',
+      'menu.help': 'مساعدة',
+      'menu.undo': 'تراجع',
+      'menu.redo': 'إعادة',
+      'menu.cut': 'قص',
+      'menu.copy': 'نسخ',
+      'menu.paste': 'لصق',
+      'menu.selectAll': 'تحديد الكل',
+      'menu.reload': 'إعادة التحميل',
+      'menu.devTools': 'إظهار أدوات المطوّر أو إخفاؤها',
+      'menu.zoomIn': 'تكبير',
+      'menu.zoomOut': 'تصغير',
+      'menu.actualSize': 'الحجم الفعلي',
+      'menu.checkUpdates': 'التحقق من وجود تحديثات',
+      'menu.checkAutomatically': 'التحقق من وجود تحديثات تلقائيًا',
+      'menu.feedback': 'أرسل ملاحظاتك',
+      'menu.allFiles': 'كل الملفات',
+      'menu.json': 'JSON',
       // Sidebar
       'sidebar.searchPlaceholder': 'ابحث بالاسم أو URL أو الطريقة',
       'sidebar.collections': 'المجموعات',
@@ -524,7 +566,7 @@
       'data.reloadFailed': 'تعذّرت إعادة تحميل {name}: {why}',
       'data.reloadFailedLost': 'تعذّرت إعادة تحميل {name}، ولم يُحفظ آخر تغيير أجريته في {name}: {why}',
       'data.saveFailed': 'تعذّر حفظ {name}: {why}',
-      'data.updated': 'حدّث برنامج آخر البيانات',
+      'data.updated': 'تم تحديث البيانات من خارج التطبيق',
       // Editor bar
       'editor.unsavedChanges': 'تغييرات غير محفوظة',
       'editor.unsavedRequest': 'طلب غير محفوظ',
@@ -918,10 +960,16 @@
     }).join('');
   }
 
+  /** The interface's language: a saved choice ('en' or 'ar'), else Arabic for an Arabic system, else English. */
+  function pickLang(saved, system) {
+    if (saved === 'en' || saved === 'ar') return saved;
+    return /^ar\b/i.test(system) ? 'ar' : 'en';
+  }
+
   /** The key of the text for a send that failed with this code. */
   function errorKey(code) {
     return own(ERROR_KEYS, code) || 'error.other';
   }
 
-  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, errorKey: errorKey, API_TERMS: API_TERMS };
+  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, errorKey: errorKey, pickLang: pickLang, API_TERMS: API_TERMS };
 });

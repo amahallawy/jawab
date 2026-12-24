@@ -36,8 +36,37 @@ test('call() refuses anything that is not a bridge call', async () => {
   for (const name of ['dispose', 'startWatcher', 'constructor', '__proto__', 'toString', '']) {
     await assert.rejects(h.call(name), /Unknown bridge call/, name);
   }
-  assert.deepStrictEqual([...API].sort(), ['appInfo', 'cancelRequest', 'openFeedback', 'openTextFile', 'pickFile', 'practiceStart', 'saveFile', 'sendRequest', 'storeRead', 'storeWrite', 'updateCheck', 'updateDownload', 'updateInstall']);
+  assert.deepStrictEqual([...API].sort(), ['appInfo', 'cancelRequest', 'openFeedback', 'openTextFile', 'pickFile', 'practiceStart', 'saveFile', 'sendRequest', 'setLanguage', 'storeRead', 'storeWrite', 'updateCheck', 'updateDownload', 'updateInstall']);
   h.dispose();
+});
+
+test('setLanguage tells the host app en or ar, and nothing else gets through', async () => {
+  const told = [];
+  const h = hostIn(tmpDir(), { onLanguage: (lang) => told.push(lang) });
+  await h.call('setLanguage', 'ar');
+  assert.deepStrictEqual(told, ['ar']);
+  await h.call('setLanguage', 'en');
+  assert.deepStrictEqual(told, ['ar', 'en']);
+  for (const bad of ['fr', '', 'AR', 'ar ', null, undefined, 1, { lang: 'ar' }, ['ar'], Object('ar')]) {
+    await assert.rejects(h.call('setLanguage', bad), /Invalid language/, String(bad));
+  }
+  await assert.rejects(h.call('setLanguage'), /Invalid language/);
+  assert.deepStrictEqual(told, ['ar', 'en']);
+  h.dispose();
+  const plainHost = hostIn(tmpDir()); // a host with no menu to change (VS Code) accepts it and does nothing
+  await plainHost.call('setLanguage', 'ar');
+  plainHost.dispose();
+});
+
+test('every bridge call is offered by the desktop preload and channels, and by the VS Code bridge', () => {
+  const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const preload = read('preload.js'), bridge = read('vscode/bridge.js'), main = read('main.js');
+  const updatesOnly = ['updateCheck', 'updateDownload', 'updateInstall']; // VS Code updates the extension itself
+  for (const name of API) {
+    assert.match(preload, new RegExp('\\b' + name + ': '), 'preload.js ' + name);
+    assert.match(main, new RegExp("'[a-z-]+': '" + name + "'"), 'main.js channel ' + name);
+    if (!updatesOnly.includes(name)) assert.match(bridge, new RegExp('\\b' + name + ': '), 'vscode/bridge.js ' + name);
+  }
 });
 
 test('sendRequest answers an invalid spec with an INVALID result and sends a valid one', async () => {

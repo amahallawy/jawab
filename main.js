@@ -1,11 +1,12 @@
 'use strict';
-/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI, UIText, I18n, T, setText, setProp, asDetail, h, toast, openModal -- window globals used by the smoke-test functions below, which run in the renderer */
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI, I18n, T, setText, setProp, asDetail, h, toast, openModal -- window globals used by the smoke-test functions below, which run in the renderer */
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createStore } = require('./lib/store');
 const { createHost, FEEDBACK_URL } = require('./lib/host');
 const { createUpdates, fileSettings } = require('./lib/updates');
+const UIText = require('./ui/text.js');
 
 const SMOKE = process.argv.includes('--smoke');
 const SCREENSHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
@@ -16,6 +17,8 @@ let dataDir = null;
 let updates = null; // the version and the in-app update (lib/updates.js)
 let smokeInstalled = false; // a smoke run's stand-in for "the installer was started"
 let smokeSaveName = null; // the file name a smoke run's last save dialog would have suggested
+let lang = 'en'; // the interface's language, as the page last said (lib/host.js setLanguage): the menu and the dialogs follow it
+const words = (key) => UIText.plain(lang, UIText.message(key));
 
 // Saved data stays in %APPDATA%\api-tester whatever the product name is (the installed app is called Jawab); the MCP server computes the same path (mcp/config.js).
 app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
@@ -98,7 +101,7 @@ const CHANNELS = {
   'send-request': 'sendRequest', 'cancel-request': 'cancelRequest', 'pick-file': 'pickFile', 'save-file': 'saveFile',
   'open-text-file': 'openTextFile', 'store-read': 'storeRead', 'store-write': 'storeWrite', 'open-feedback': 'openFeedback',
   'app-info': 'appInfo', 'update-check': 'updateCheck', 'update-download': 'updateDownload', 'update-install': 'updateInstall',
-  'practice-start': 'practiceStart',
+  'practice-start': 'practiceStart', 'set-language': 'setLanguage',
 };
 
 function registerIpc() {
@@ -107,7 +110,7 @@ function registerIpc() {
     dataDir,
     dialogs: {
       pickFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] })),
-      openTextFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] })),
+      openTextFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: words('menu.json'), extensions: ['json'] }, { name: words('menu.allFiles'), extensions: ['*'] }] })),
       saveFile: async (name) => {
         if (SMOKE) { smokeSaveName = name; return null; } // no dialog in a smoke run: note the suggested name, as if cancelled
         const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath;
@@ -118,6 +121,7 @@ function registerIpc() {
     },
     openExternal: (url) => (SMOKE ? Promise.resolve() : shell.openExternal(url)), // a smoke run must not open the browser
     updates,
+    onLanguage: (next) => { if (next !== lang) { lang = next; buildMenu(); } },
   });
   for (const [channel, method] of Object.entries(CHANNELS)) {
     ipcMain.handle(channel, (e, payload) => { trustedSender(e); return host.call(method, payload); });
@@ -131,15 +135,17 @@ function buildMenu() {
   const help = [{ label: 'Jawab ' + info.version, enabled: false }];
   if (info.canUpdate) {
     help.push(
-      { label: 'Check for Updates', click: () => { updates.check(true); } }, // the answer shows in the window
-      { label: 'Check for Updates Automatically', type: 'checkbox', checked: info.auto, click: (item) => { updates.setAuto(item.checked); } },
+      { label: words('menu.checkUpdates'), click: () => { updates.check(true); } }, // the answer shows in the window
+      { label: words('menu.checkAutomatically'), type: 'checkbox', checked: info.auto, click: (item) => { updates.setAuto(item.checked); } },
     );
   }
-  help.push({ type: 'separator' }, { label: 'Send Feedback', click: () => { shell.openExternal(FEEDBACK_URL); } });
+  help.push({ type: 'separator' }, { label: words('menu.feedback'), click: () => { shell.openExternal(FEEDBACK_URL); } });
+  // A role keeps what the item does and its shortcut; only the words are ours.
+  const item = (role, key, more) => Object.assign({ role, label: words('menu.' + key) }, more);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools', accelerator: 'F12' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },
-    { label: 'Help', submenu: help },
+    { label: words('menu.edit'), submenu: [item('undo', 'undo'), item('redo', 'redo'), { type: 'separator' }, item('cut', 'cut'), item('copy', 'copy'), item('paste', 'paste'), item('selectAll', 'selectAll')] },
+    { label: words('menu.view'), submenu: [item('reload', 'reload'), item('toggleDevTools', 'devTools', { accelerator: 'F12' }), { type: 'separator' }, item('zoomIn', 'zoomIn'), item('zoomOut', 'zoomOut'), item('resetZoom', 'actualSize')] },
+    { label: words('menu.help'), submenu: help },
   ]));
 }
 
@@ -224,6 +230,10 @@ function runSmoke(win) {
     const port = server.address().port;
     try {
       await new Promise((r) => setTimeout(r, 2000)); // let startup errors surface
+      // first: it needs the profile as new, and leaves the interface in English, which the checks after it expect
+      const chosen = await smokeLanguageChoice(wc);
+      if (chosen.problems.length) chosen.problems.forEach((p) => errors.push('language choice: ' + p));
+      else console.log('  Language choice checks: ' + chosen.notes.join('; '));
       const report = await wc.executeJavaScript(`(${smokeInPage.toString()})(${port})`);
       if (report.problems.length) report.problems.forEach((p) => errors.push('ui: ' + p));
       else console.log('  UI checks: ' + report.notes.join('; '));
@@ -305,7 +315,7 @@ async function smokeInPage(port) {
   try {
     for (let i = 0; i < 50 && !(window.App && App.ready); i++) await sleep(100);
     if (!(window.App && App.ready)) return { problems: ['app did not finish starting'], notes };
-    if (!window.api || ['sendRequest', 'cancelRequest', 'pickFile', 'saveFile', 'openTextFile', 'storeRead', 'storeWrite', 'onStoreChanged'].some((k) => typeof window.api[k] !== 'function')) problems.push('window.api incomplete');
+    if (!window.api || ['sendRequest', 'cancelRequest', 'pickFile', 'saveFile', 'openTextFile', 'storeRead', 'storeWrite', 'onStoreChanged', 'setLanguage'].some((k) => typeof window.api[k] !== 'function')) problems.push('window.api incomplete');
     ['resolveVars', 'parseQuery', 'parseCurl', 'formatJson', 'findNode', 'addEntry'].forEach((f) => { if (typeof window[f] !== 'function') problems.push('missing global ' + f); });
     for (const id of ['url-input', 'send-btn', 'method-select', 'resp-status', 'env-select', 'sidebar', 'dirty-dot', 'save-btn']) if (!$(id)) problems.push('missing #' + id);
     if (problems.length) return { problems, notes };
@@ -1784,6 +1794,96 @@ async function smokeUpdates(wc) {
       if (!fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) problems.push('app-update.yml is missing from the packaged app');
       else notes.push('packaged: electron-updater and app-update.yml present');
     }
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+// Runs in the main process, before every other check: the first language of a new profile, the choice made with the top
+// bar's menu, what is saved, the desktop menu and the top bar's fit. Ends with English chosen.
+async function smokeLanguageChoice(wc) {
+  const problems = [], notes = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const js = (code) => wc.executeJavaScript(code);
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const waitFor = async (code) => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(20)) { if (await js(code)) return true; } return false; };
+  const words = (lang, key) => UIText.plain(lang, UIText.message(key));
+  const menu = () => Menu.getApplicationMenu().items;
+  const menuIs = async (lang, what) => {
+    for (const end = Date.now() + 4000; Date.now() < end && menu()[0].label !== words(lang, 'menu.edit'); await sleep(20));
+    const got = menu().map((m) => m.label + ': ' + m.submenu.items.filter((i) => i.type !== 'separator' && !i.label.startsWith('Jawab ')).map((i) => i.label).join(', '));
+    const named = (top, names) => words(lang, 'menu.' + top) + ': ' + names.map((n) => words(lang, 'menu.' + n)).join(', ');
+    const want = [named('edit', ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll']), named('view', ['reload', 'devTools', 'zoomIn', 'zoomOut', 'actualSize']), named('help', ['checkUpdates', 'checkAutomatically', 'feedback'])];
+    check(JSON.stringify(got) === JSON.stringify(want), what + ': the desktop menu is ' + JSON.stringify(got));
+  };
+  const state = () => js(`(() => ({ chosen: App.lang, page: document.documentElement.lang, dir: document.documentElement.dir, i18n: I18n.lang(), menu: document.getElementById('lang-select').value, kept: localStorage.getItem('apitester.lang'), system: navigator.language, send: document.getElementById('send-btn').textContent }))()`);
+  const saved = async () => { await js('(async () => { App.saveWorkspace(); await Data.flush(); })()'); return JSON.parse(fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8')); };
+  const reload = async () => {
+    await js('Data.flush()');
+    const loaded = new Promise((r) => wc.once('did-finish-load', r));
+    wc.reload();
+    await loaded;
+    check(await waitFor('!!(window.App && App.ready)'), 'the app did not start again after a reload');
+  };
+  const choose = (lang) => js(`(() => { const s = document.getElementById('lang-select'); s.value = '${lang}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  try {
+    check(await waitFor('!!(window.App && App.ready)'), 'the app did not finish starting');
+    const first = await state();
+    const system = UIText.pickLang(null, first.system);
+    check(first.chosen === null && first.kept === null, 'a new profile has a choice: ' + JSON.stringify(first));
+    check(first.i18n === system && first.page === system && first.menu === system && first.dir === (system === 'ar' ? 'rtl' : 'ltr'), 'the first language is not the system\'s: ' + JSON.stringify(first));
+    await menuIs(system, 'at the first start'); // nobody has touched the language menu
+    await js(`App.learn.lang = 'ar'`);
+    const unchosen = await saved();
+    check(!('lang' in unchosen) && unchosen.learn.lang === 'ar', 'a language nobody chose was saved: ' + JSON.stringify({ lang: unchosen.lang, learn: unchosen.learn }));
+    notes.push('system ' + first.system + ' starts in ' + system + ', desktop menu too, nothing saved');
+
+    // the copy kept for the first paint does not outlive a workspace with no choice; an unknown saved value is no choice
+    await js(`localStorage.setItem('apitester.lang', '"${system === 'ar' ? 'en' : 'ar'}"')`);
+    await reload();
+    const stale = await state();
+    check(stale.chosen === null && stale.kept === null && stale.i18n === system, 'a stale copy counted as a choice: ' + JSON.stringify(stale));
+    await js('Data.flush()');
+    fs.writeFileSync(path.join(dataDir, 'workspace.json'), JSON.stringify(Object.assign(await saved(), { lang: 'fr' })));
+    await js(`Data.reload('workspace').then(() => App.init())`);
+    check((await js('App.lang')) === null && !('lang' in await saved()), 'an unknown saved language counted as a choice');
+
+    await choose('ar');
+    let now = await state();
+    check(now.chosen === 'ar' && now.i18n === 'ar' && now.dir === 'rtl' && now.kept === '"ar"' && now.send === words('ar', 'request.send'), 'after choosing Arabic: ' + JSON.stringify(now));
+    await menuIs('ar', 'after choosing Arabic');
+    check((await saved()).lang === 'ar', 'Arabic was not saved');
+    await reload();
+    now = await state();
+    check(now.chosen === 'ar' && now.i18n === 'ar' && now.menu === 'ar', 'Arabic after a reload: ' + JSON.stringify(now));
+    await menuIs('ar', 'Arabic after a reload');
+    const named = await js(`(() => { const s = document.getElementById('lang-select'); s.focus(); return { focus: document.activeElement === s, label: s.getAttribute('aria-label'), title: s.title, icon: !!s.parentElement.querySelector('svg[aria-hidden="true"]'), options: [...s.options].map((o) => o.lang + ':' + o.textContent) }; })()`);
+    check(named.focus && named.label === 'Language / اللغة' && named.title === named.label && named.icon && named.options.join() === 'en:English,ar:العربية', 'the language menu: ' + JSON.stringify(named));
+
+    // the top bar fits, in both languages, with a very long environment name, at the smallest window and at a narrow panel's width
+    const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
+    await js(`App.envs.push({ id: 'env_long', name: 'Staging ' + 'x'.repeat(200), vars: [] }); App.activeEnv = 'env_long'; Envs.reload();`);
+    win.setMinimumSize(400, 400);
+    for (const [width, height] of [[900, 600], [552, 636]]) {
+      win.setContentSize(width, height);
+      check(await waitFor(`Math.abs(window.innerWidth - ${width}) < 20`), 'the window did not get ' + width + ' px wide');
+      for (const lang of ['en', 'ar']) {
+        await choose(lang);
+        const out = await js(`(() => { const bar = document.getElementById('topbar'); return [...bar.children].filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -0.5 || r.right > window.innerWidth + 0.5); }).map((el) => el.id || el.className).concat(bar.scrollWidth > bar.clientWidth ? ['the bar scrolls'] : []); })()`);
+        check(!out.length, lang + ' at ' + width + ' px: outside the top bar: ' + out.join(', '));
+      }
+    }
+    win.setMinimumSize(...least);
+    win.setContentSize(...size);
+    await js(`App.envs = App.envs.filter((e) => e.id !== 'env_long'); App.activeEnv = ''; Envs.reload(); App.saveEnvs();`);
+
+    await choose('en');
+    now = await state();
+    check(now.chosen === 'en' && now.i18n === 'en' && now.dir === 'ltr' && now.send === 'Send', 'after choosing English: ' + JSON.stringify(now));
+    await menuIs('en', 'after choosing English');
+    check(menu()[0].label === 'Edit' && (await saved()).lang === 'en', 'English was not restored and saved');
+    notes.push('Arabic and English chosen, saved, kept over a reload; desktop menu follows; top bar fits at 900 and 552 px');
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
   }

@@ -39,6 +39,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px s
 .env-label { color: var(--muted); }
 #env-select { min-width: 170px; }
 .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.lang-pick { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.lang-pick svg { flex: 0 0 auto; inline-size: 16px; block-size: 16px; fill: none; stroke: currentcolor; }
 
 #reqline { display: flex; gap: 8px; padding: 10px 12px; background: var(--bg); }
 #method-select { width: 112px; font-weight: 700; }

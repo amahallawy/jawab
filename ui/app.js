@@ -123,8 +123,24 @@
     });
   }
 
+  /** The desktop menu is not on the page: the host is told the language. A host that cannot be told changes nothing here. */
+  function tellHost(lang) {
+    var failed = function (e) { console.warn('The host was not told the language:', (e && e.message) || e); };
+    try { window.api.setLanguage(lang).catch(failed); } catch (e) { failed(e); }
+  }
+
+  /** The language menu shows the language in use, chosen or not. */
+  function initLanguage() {
+    var menu = document.getElementById('lang-select');
+    function follow(lang) { menu.value = lang; tellHost(lang); }
+    follow(I18n.lang());
+    I18n.onChange(follow);
+    menu.addEventListener('change', function () { App.setLang(menu.value); });
+  }
+
   function start() {
     App.init();
+    initLanguage();
     ReqUI.init();
     Resp.init();
     Envs.init();

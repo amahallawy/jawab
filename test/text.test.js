@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey } = require('../ui/text.js');
+const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey, pickLang } = require('../ui/text.js');
 
 /** Adds entries under test keys and takes them out again when the test ends. */
 function add(t, lang, entries) {
@@ -139,6 +139,36 @@ test('errorKey() names the text for a send that failed', () => {
   for (const key of [...Object.values(rows), 'error.other']) assert.equal(TEXT.en[key], '{detail}', key);
 });
 
+test('a saved choice wins, then the system, then English', () => {
+  assert.equal(pickLang('en', 'ar-EG'), 'en');
+  assert.equal(pickLang('ar', 'en-US'), 'ar');
+  assert.equal(pickLang(null, 'ar-EG'), 'ar');
+  assert.equal(pickLang(null, 'AR'), 'ar');
+  assert.equal(pickLang(undefined, 'fr'), 'en');
+  assert.equal(pickLang(undefined, 'arn'), 'en'); // Mapudungun, not Arabic
+  assert.equal(pickLang(undefined, undefined), 'en');
+  for (const bad of ['fr', 5, {}, '', ['ar']]) assert.equal(pickLang(bad, 'ar'), 'ar');
+});
+
+// The English labels are the ones Electron showed for these menu items before they were named here.
+test('the desktop menu has its words in both languages', () => {
+  const english = {
+    edit: 'Edit', view: 'View', help: 'Help', undo: 'Undo', redo: 'Redo', cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'Select All',
+    reload: 'Reload', devTools: 'Toggle Developer Tools', zoomIn: 'Zoom In', zoomOut: 'Zoom Out', actualSize: 'Actual Size',
+    checkUpdates: 'Check for Updates', checkAutomatically: 'Check for Updates Automatically', feedback: 'Send Feedback', allFiles: 'All files', json: 'JSON',
+  };
+  for (const [name, words] of Object.entries(english)) {
+    assert.equal(TEXT.en['menu.' + name], words, name);
+    assert.equal(typeof TEXT.ar['menu.' + name], 'string', name);
+    if (name !== 'json') assert.notEqual(TEXT.ar['menu.' + name], words, name);
+  }
+});
+
+test('the language menu is named in both languages at once', () => {
+  assert.equal(TEXT.en['topbar.language'], 'Language / اللغة');
+  assert.equal(TEXT.ar['topbar.language'], 'Language / اللغة');
+});
+
 test('English and Arabic have a list separator', () => {
   assert.equal(TEXT.en['list.separator'], ', ');
   assert.equal(TEXT.ar['list.separator'], '، ');
@@ -224,6 +254,7 @@ const LATIN = {
   'request.saveTitle': ['Ctrl+S'],
   'request.urlPlaceholder': ['https://api.example.com/path?query=1'],
   'response.start': ['Ctrl+Enter'],
+  'topbar.language': ['Language'], // said in both languages, so that someone in the wrong one finds it
   'topbar.feedbackTitle': ['Jawab', 'GitHub'],
   'topbar.toggleSidebar': ['Ctrl+B'],
   'topbar.versionTitle': ['Jawab'],
@@ -293,21 +324,24 @@ test('in the page it adds the one global UIText', () => {
   const before = Object.keys(window);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui', 'text.js'), 'utf8'), window);
   assert.deepEqual(Object.keys(window).filter((k) => !before.includes(k)), ['UIText']);
-  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey', 'API_TERMS']);
+  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey', 'pickLang', 'API_TERMS']);
 });
 
 test('every word of index.html has a key, with the same English', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const body = html.slice(html.indexOf('<body'), html.indexOf('<script'));
   const words = (s) => s !== 'Jawab' && /\p{L}/u.test(s.replace(/&#?\w+;/g, ''));
-  let seen = 0;
-  for (const [, , attributes, text] of body.matchAll(/<([a-z][\w-]*)\b([^>]*)>([^<]*)/g)) {
+  const own = { en: 'English', ar: 'العربية' }; // each language's own name, never translated
+  let seen = 0, names = 0;
+  for (const [, tag, attributes, text] of body.matchAll(/<([a-z][\w-]*)\b([^>]*)>([^<]*)/g)) {
     const attr = Object.fromEntries([...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
     for (const [name, value] of [['text', text.trim()], ['title', attr.title], ['placeholder', attr.placeholder], ['aria-label', attr['aria-label']]]) {
       const key = attr['data-t-' + name];
+      if (tag === 'option' && name === 'text' && own[attr.lang] === value && attr.value === attr.lang && key === undefined) { names++; continue; }
       if (key === undefined) assert.ok(!value || !words(value), 'no key for ' + name + ' "' + value + '"');
       else { seen++; assert.equal(TEXT.en[key], value, key); }
     }
   }
   assert.ok(seen > 20, 'only ' + seen + ' keys found');
+  assert.equal(names, 2, 'the language menu offers both languages by their own names');
 });
