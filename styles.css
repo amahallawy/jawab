@@ -41,6 +41,11 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px s
 .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
 .lang-pick { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .lang-pick svg { flex: 0 0 auto; inline-size: 16px; block-size: 16px; fill: none; stroke: currentcolor; }
+/* The smallest window (900 px with its frame) has no room to spare: without this the language menu takes a second row. */
+@media (min-width: 884px) and (max-width: 960px) {
+  #topbar { column-gap: 6px; }
+  #env-select { min-width: 140px; }
+}
 
 #reqline { display: flex; gap: 8px; padding: 10px 12px; background: var(--bg); }
 #method-select { width: 112px; font-weight: 700; }

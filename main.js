@@ -1817,6 +1817,8 @@ async function smokeLanguageChoice(wc) {
     const want = [named('edit', ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll']), named('view', ['reload', 'devTools', 'zoomIn', 'zoomOut', 'actualSize']), named('help', ['checkUpdates', 'checkAutomatically', 'feedback'])];
     check(JSON.stringify(got) === JSON.stringify(want), what + ': the desktop menu is ' + JSON.stringify(got));
   };
+  // what a menu item does, apart from its words: a change of language may change the labels only
+  const does = () => JSON.stringify(menu().flatMap((m) => m.submenu.items.map((i) => [i.role || null, i.accelerator || null, i.type, i.checked])));
   const state = () => js(`(() => ({ chosen: App.lang, page: document.documentElement.lang, dir: document.documentElement.dir, i18n: I18n.lang(), menu: document.getElementById('lang-select').value, kept: localStorage.getItem('apitester.lang'), system: navigator.language, send: document.getElementById('send-btn').textContent }))()`);
   const saved = async () => { await js('(async () => { App.saveWorkspace(); await Data.flush(); })()'); return JSON.parse(fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8')); };
   const reload = async () => {
@@ -1834,6 +1836,7 @@ async function smokeLanguageChoice(wc) {
     check(first.chosen === null && first.kept === null, 'a new profile has a choice: ' + JSON.stringify(first));
     check(first.i18n === system && first.page === system && first.menu === system && first.dir === (system === 'ar' ? 'rtl' : 'ltr'), 'the first language is not the system\'s: ' + JSON.stringify(first));
     await menuIs(system, 'at the first start'); // nobody has touched the language menu
+    const before = does();
     await js(`App.learn.lang = 'ar'`);
     const unchosen = await saved();
     check(!('lang' in unchosen) && unchosen.learn.lang === 'ar', 'a language nobody chose was saved: ' + JSON.stringify({ lang: unchosen.lang, learn: unchosen.learn }));
@@ -1853,6 +1856,7 @@ async function smokeLanguageChoice(wc) {
     let now = await state();
     check(now.chosen === 'ar' && now.i18n === 'ar' && now.dir === 'rtl' && now.kept === '"ar"' && now.send === words('ar', 'request.send'), 'after choosing Arabic: ' + JSON.stringify(now));
     await menuIs('ar', 'after choosing Arabic');
+    check(does() === before, 'the Arabic menu does other things: ' + does() + ' was ' + before);
     check((await saved()).lang === 'ar', 'Arabic was not saved');
     await reload();
     now = await state();
@@ -1863,6 +1867,23 @@ async function smokeLanguageChoice(wc) {
 
     // the top bar fits, in both languages, with a very long environment name, at the smallest window and at a narrow panel's width
     const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
+    // with no environments the bar stays on one row just above the smallest window too, and is as before from 961 px
+    const bar = () => js(`({ height: document.getElementById('topbar').offsetHeight, select: document.getElementById('env-select').offsetWidth, width: window.innerWidth })`);
+    const wide = async (width) => { win.setContentSize(width, 600); check(await waitFor(`Math.abs(window.innerWidth - ${width}) < 2`), 'the window did not get ' + width + ' px wide'); };
+    win.setMinimumSize(400, 400);
+    await wide(1200);
+    const oneRow = (await bar()).height;
+    for (const width of [884, 900, 960]) {
+      await wide(width);
+      for (const lang of ['en', 'ar']) {
+        await choose(lang);
+        const got = await bar();
+        check(got.height === oneRow, lang + ' at ' + width + ' px: the top bar is ' + got.height + ' px high, one row is ' + oneRow);
+      }
+    }
+    await wide(961);
+    check((await bar()).select >= 170, 'at 961 px the environment menu is narrower than before: ' + (await bar()).select);
+    await choose('en');
     await js(`App.envs.push({ id: 'env_long', name: 'Staging ' + 'x'.repeat(200), vars: [] }); App.activeEnv = 'env_long'; Envs.reload();`);
     win.setMinimumSize(400, 400);
     for (const [width, height] of [[900, 600], [552, 636]]) {
@@ -1883,6 +1904,34 @@ async function smokeLanguageChoice(wc) {
     check(now.chosen === 'en' && now.i18n === 'en' && now.dir === 'ltr' && now.send === 'Send', 'after choosing English: ' + JSON.stringify(now));
     await menuIs('en', 'after choosing English');
     check(menu()[0].label === 'Edit' && (await saved()).lang === 'en', 'English was not restored and saved');
+    check(does() === before, 'the menu back in English does other things: ' + does() + ' was ' + before);
+
+    // after a read, the copy follows the file: a choice made in the other host is there at the next start
+    const holds = async (what, lang, chosen) => {
+      await reload();
+      const got = await state();
+      check(got.chosen === chosen && got.i18n === lang && got.menu === lang && got.kept === '"' + lang + '"', what + ': ' + JSON.stringify(got));
+    };
+    await js(`localStorage.setItem('apitester.lang', '"ar"')`);
+    await holds("the file says 'en', the copy 'ar'", 'en', 'en');
+    await js(`(async () => { App.lang = 'ar'; App.saveWorkspace(); await Data.flush(); localStorage.removeItem('apitester.lang'); })()`);
+    await holds("the file says 'ar', there is no copy", 'ar', 'ar');
+    // a file that cannot be read says nothing about the choice: the copy stays in use, and is not saved as a choice
+    const other = system === 'ar' ? 'en' : 'ar';
+    await js(`(async () => { App.lang = null; App.saveWorkspace(); await Data.flush(); localStorage.setItem('apitester.lang', '"${other}"'); })()`);
+    const file = fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8');
+    ipcMain.removeHandler('store-read');
+    ipcMain.handle('store-read', (e, name) => { trustedSender(e); if (name === 'workspace') throw new Error('smoke: cannot read'); return host.call('storeRead', name); });
+    try {
+      await holds('an unreadable file and a copy unlike the system', other, null);
+      await js('(async () => { App.saveWorkspace(); await Data.flush(); })()');
+      check(fs.readFileSync(path.join(dataDir, 'workspace.json'), 'utf8') === file, 'the unreadable file was written');
+    } finally {
+      ipcMain.removeHandler('store-read');
+      ipcMain.handle('store-read', (e, name) => { trustedSender(e); return host.call('storeRead', name); });
+    }
+    await reload();
+    await choose('en');
     notes.push('Arabic and English chosen, saved, kept over a reload; desktop menu follows; top bar fits at 900 and 552 px');
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));

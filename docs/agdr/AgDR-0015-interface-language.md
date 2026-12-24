@@ -29,8 +29,10 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
   `ui/learn.js`).
 - **The first language follows the system, and is not saved** until someone
   uses the menu, so the first host opened does not decide for the other. The
-  choice is `lang` in `workspace.json`; a copy in `localStorage` is read
-  before the first paint, so the window does not flip while the data loads.
+  choice is `lang` in `workspace.json`. A copy in `localStorage`, which follows
+  the file after every successful read, is read as soon as the scripts run,
+  before the data is read, so the window does not flip when it arrives. If the
+  file cannot be read, the copy is used and is not saved as a choice.
 - **The page tells the host the language** with one bridge call,
   `setLanguage`, which accepts only `en` or `ar`. The desktop app rebuilds its
   menu; the VS Code extension has none and does nothing.

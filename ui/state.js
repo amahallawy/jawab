@@ -65,6 +65,8 @@ var Data = (function () {
     load: load,
     onConflict: null, // set by App: (name) => reload that document from disk and tell the user
     hasPending: function (name) { return !!pending[name]; },
+    /** True while a document could not be read: what it holds is not known, and it is not written. */
+    isBlocked: function (name) { return !!blocked[name]; },
     /** Drop any queued local write of `name` and read the document again from disk (main then expects its new rev). */
     reload: function (name) {
       clearTimeout(timers[name]); delete timers[name]; delete pending[name];
@@ -119,8 +121,12 @@ var App = {
     App.schemas = pruneSchemas(sch, SCHEMA_CAP, SCHEMA_MAX_BYTES);
 
     App.lang = ws.lang === 'en' || ws.lang === 'ar' ? ws.lang : null; // anything else counts as never chosen
-    if (!App.lang) Store.remove('lang');
-    I18n.set(UIText.pickLang(App.lang, navigator.language));
+    // The copy read before the data (ui/i18n.js) follows the file, so that a choice made in the other host is in place at
+    // the next start. A file that could not be read says nothing about the choice: the copy stays, and is used.
+    if (!Data.isBlocked('workspace')) {
+      if (App.lang) Store.set('lang', App.lang); else Store.remove('lang');
+    }
+    I18n.set(UIText.pickLang(App.lang || Store.get('lang'), navigator.language));
 
     App.learn = cleanLearn(ws.learn, /^ar\b/i.test(navigator.language) ? 'ar' : 'en');
 
