@@ -1,5 +1,5 @@
 'use strict';
-/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI, I18n, T, setText, setProp, asDetail, h, toast, openModal -- window globals used by the smoke-test functions below, which run in the renderer */
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI, I18n, T, setText, setProp, asDetail, h, toast, openModal, Store, Resp -- window globals used by the smoke-test functions below, which run in the renderer */
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -274,6 +274,9 @@ function runSmoke(win) {
       const panels = await wc.executeJavaScript(`(${smokePanelsLanguage.toString()})(${port})`);
       if (panels.problems.length) panels.problems.forEach((p) => errors.push('panels language: ' + p));
       else console.log('  Panel language checks: ' + panels.notes.join('; '));
+      const direction = await smokeDirection(wc, port);
+      if (direction.problems.length) direction.problems.forEach((p) => errors.push('direction: ' + p));
+      else console.log('  Direction checks: ' + direction.notes.join('; '));
       // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
       try {
         const dataDir = path.join(app.getPath('userData'), 'data');
@@ -2144,6 +2147,177 @@ async function smokePanelsLanguage(port) {
   } finally {
     if (window.I18n) I18n.set('en');
     Editor.load(normalizeRequest({}), null);
+    await Data.flush(); // nothing left to be written after the next check empties the data folder
+  }
+  return { problems, notes };
+}
+
+// Sets the smallest window, runs the page's checks of the layout from right to left, and gives the window its size back.
+async function smokeDirection(wc, port) {
+  const win = BrowserWindow.fromWebContents(wc), size = win.getContentSize(), least = win.getMinimumSize();
+  const resize = async (width, height) => {
+    win.setContentSize(width, height);
+    for (const end = Date.now() + 8000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) if (await wc.executeJavaScript(`Math.abs(window.innerWidth - ${width}) < 2`)) return [];
+    return ['the window did not get ' + width + ' px wide'];
+  };
+  try {
+    win.setMinimumSize(400, 400);
+    const small = await resize(900, 600);
+    const main = await wc.executeJavaScript(`(${smokeRightToLeft.toString()})(${port}, false)`);
+    const panel = await resize(600, 700);
+    const narrow = await wc.executeJavaScript(`(${smokeRightToLeft.toString()})(${port}, true)`);
+    return { problems: [...small, ...main.problems, ...panel, ...narrow.problems.map((p) => 'at 600 px: ' + p)], notes: [...main.notes, ...narrow.notes] };
+  } finally {
+    win.setMinimumSize(...least);
+    win.setContentSize(...size);
+  }
+}
+
+// Runs inside the renderer: in Arabic the window is mirrored, what is technical still reads left to right, and nothing is cut off.
+async function smokeRightToLeft(port, narrow) {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id), one = (sel) => document.querySelector(sel), all = (sel) => [...document.querySelectorAll(sel)];
+  const box = (el) => el.getBoundingClientRect(), css = (el) => window.getComputedStyle(el);
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const kept = { collections: App.collections, envs: App.envs, activeEnv: App.activeEnv, expanded: App.expanded, width: Store.get('sidebarPx', 280) };
+  const long = 'A very long English name that does not fit the sidebar at all, whatever its width';
+  let dialog = null;
+
+  /** Nothing scrolls sideways, sticks out of the window, has its words cut off, or falls apart into separate flex items. */
+  const fits = (where) => {
+    ['html', 'body', '#sidebar', '#main-col', '#split', '.tabs', '.panels', '.panel', '.sb-pane', '.tree', '.hist-list', '#resp-pane', '.resp-content', '.body-view', '.modal', '.modal-body', '.env-list'].flatMap(all)
+      .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1).forEach((el) => check(false, where + ': ' + (el.id || el.className || el.tagName) + ' scrolls sideways, ' + el.scrollWidth + ' in ' + el.clientWidth));
+    all('.btn, .tab, .badge, .status-badge, .mcp-banner, input[type=checkbox], select').filter((el) => el.offsetParent).forEach((el) => {
+      const r = box(el), what = where + ': "' + (el.textContent || el.className).slice(0, 30) + '"';
+      check(r.left >= -0.5 && r.right <= window.innerWidth + 0.5, what + ' is outside the window');
+      check(el.tagName === 'SELECT' || el.classList.contains('file-btn') || (el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 2), what + ' is cut off: ' + [el.scrollWidth, el.clientWidth, el.scrollHeight, el.clientHeight]);
+    });
+    all('.vx-scope, .vx-source, .kv-type').filter((el) => el.offsetParent).forEach((el) => {
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = css(el).font;
+      const need = Math.max(...[...el.options].map((o) => pen.measureText(o.textContent).width)) + parseFloat(css(el).paddingLeft) + parseFloat(css(el).paddingRight) + 18; // 18: the arrow
+      check(need <= el.clientWidth, where + ': the choices of ' + el.className + ' need ' + Math.round(need) + ' px of ' + el.clientWidth);
+    });
+    all('[data-t]').filter((el) => el.offsetParent && /flex|grid/.test(css(el).display) && el.childNodes.length > 1 && css(el).whiteSpace !== 'pre').forEach((el) => check(false, where + ': the words of ' + (el.id || el.className) + ' are separate flex items'));
+    all('body *').filter((el) => el.offsetParent && el.matches(':lang(ar)') && css(el).letterSpacing !== 'normal').forEach((el) => check(false, where + ': letters are spaced in ' + (el.id || el.className)));
+  };
+  const ltr = (sel) => { const els = all(sel).filter((el) => el.offsetParent); check(els.length > 0, 'nothing to check: ' + sel); els.forEach((el) => check(css(el).direction === 'ltr', sel + ' runs ' + css(el).direction)); };
+  const drag = (by) => {
+    const bar = $('sb-resizer'), from = box(bar).left + 2, was = box($('sidebar')).width;
+    const send = (type, el, x) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 200 }));
+    send('mousedown', bar, box($('sidebar'))[css(bar).direction === 'rtl' ? 'left' : 'right']);
+    send('mousemove', document, box($('sidebar'))[css(bar).direction === 'rtl' ? 'left' : 'right'] + by);
+    send('mouseup', document, from + by);
+    return Math.round(box($('sidebar')).width - was);
+  };
+  try {
+    Learn.leave(); Sidebar.selectTab('Collections');
+    const saved = (id, name) => ({ type: 'request', id, name, request: normalizeRequest({ url: 'http://127.0.0.1:' + port + '/a' }) });
+    App.collections = [{ id: 'c_rtl', name: 'متجر (تجربة)', items: [{ type: 'folder', id: 'f_rtl', name: long, items: [saved('r_deep', 'Deep')] }, saved('r_rtl', long), saved('r_short', 'List')] }];
+    App.expanded = { c_rtl: true };
+    App.envs = [{ id: 'e_rtl', name: long, vars: [{ key: 'token', value: 'x', enabled: true, secret: true }] }]; App.activeEnv = ''; Envs.reload();
+    I18n.set('ar');
+    Sidebar.setWidth(200);
+    Collections.render();
+    Editor.load(normalizeRequest({
+      method: 'POST', url: 'http://127.0.0.1:' + port + '/echo?x=1', headers: [{ key: 'X-A', value: '{a};', enabled: true }],
+      body: { mode: 'raw', rawType: 'json', raw: '{"a":1}' }, auth: { type: 'oauth2' },
+      extract: [{ variable: 'v', source: 'json', expr: '$.hello', scope: 'globals', enabled: true }, { variable: 'w', source: 'json', expr: '$.nope', scope: 'globals', enabled: true }]
+    }), 'r_rtl');
+    $('send-btn').click();
+    await until(() => /^200/.test($('resp-status').textContent) && $('send-btn').textContent === 'إرسال', 'the response');
+
+    Collections.render(); // marks the request that was just opened
+    check(box($('sidebar')).left >= box($('main-col')).right - 5, 'the sidebar is not on the right');
+    check(Math.round(box($('sidebar')).width) === 200, 'the sidebar is not 200 px wide: ' + box($('sidebar')).width);
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => {
+      ReqUI.selectTab(tab); fits('the ' + tab + ' tab');
+      if (tab === 'Params' || tab === 'Headers') {
+        const row = one('#' + tab.toLowerCase() + '-tab .kv-body .kv-row'), key = row.children[1], value = row.children[2].querySelector('input');
+        check(box(key).left >= box(value).right, tab + ': Key is not to the right of Value');
+        ltr('#' + tab.toLowerCase() + '-tab .kv-row input[type=text]');
+      }
+      if (tab === 'Body') ltr('#body-raw');
+      if (tab === 'Auth') ltr('#auth-tab .auth-fields input');
+      if (tab === 'Vars') ltr('.vx-name, .vx-expr');
+    });
+    App.req.body.mode = 'graphql'; ReqUI.refreshAll(); ReqUI.selectTab('Body'); fits('GraphQL'); ltr('#gql-query, #gql-vars, #gql-opname');
+    App.req.body.mode = 'formdata'; ReqUI.refreshAll(); fits('form-data');
+    ltr('#url-input, #method-select, #resp-status, #resp-time, #resp-size, .var-item, pre.code');
+    const tabOf = (n) => $('resp-tabs').children[n];
+    tabOf(1).click(); fits('response headers'); ltr('#resp-content td');
+    check(box(one('#resp-content th')).left > box(all('#resp-content th')[1]).left, 'the header names are not to the right of their values');
+    tabOf(2).click(); fits('cookies'); tabOf(0).click();
+    const seg = all('#resp-content .seg');
+    check(css(seg[0]).borderTopRightRadius === '4px' && css(seg[0]).borderTopLeftRadius === '0px' && css(seg[seg.length - 1]).borderTopLeftRadius === '4px', 'the joined buttons are not mirrored');
+
+    // names people typed: by their own content, starting at the side reading starts from, so a long one loses its end
+    const name = (id) => one('.tree-row[data-id="' + id + '"] .tree-name');
+    [['c_rtl', 'rtl'], ['f_rtl', 'ltr'], ['r_rtl', 'ltr'], ['r_short', 'ltr']].forEach(([id, dir]) => check(css(name(id)).direction === dir, id + ' runs ' + css(name(id)).direction));
+    check(css(one('.tree-row.active')).borderRightWidth === '2px' && css(one('.tree-row.active')).borderLeftWidth === '0px', 'the open request is marked on the wrong side');
+    const start = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+    check(Math.abs(start(name('r_rtl')).left - box(name('r_rtl')).left) < 1, 'a long English name loses its beginning');
+    check(Math.abs(start(name('c_rtl')).right - box(name('c_rtl')).right) < 1, 'an Arabic name does not start on the right');
+    check(Math.abs(start(name('r_short')).right - box(name('r_short')).right) < 1, 'a short English name is not next to its method');
+    check(css($('url-input')).textAlign === 'right', 'the address does not start where the page\'s lines start');
+    const chevron = one('.tree-row[data-id="f_rtl"] .tree-chev');
+    check(new DOMMatrix(css(chevron).transform).a === -1, 'the arrow of a closed folder is not mirrored');
+    [...$('editor-label').querySelectorAll('bdi')].forEach((part) => check(css(part).textOverflow === 'ellipsis', 'a part of the request\'s path is not shortened by itself'));
+
+    // the longest line above the address: the path, the MCP notice, a question and its two buttons
+    App.collections[0].items[1].modifiedBy = 'mcp'; App.collections[0].items[1].previousHost = 'http://old.test:80';
+    Sidebar.setWidth(280); Editor.refresh(); $('send-btn').click();
+    await until(() => all('#editor-prompt .btn').length === 2, 'the question about an MCP change');
+    const pane = box($('main-col'));
+    [...$('editor-bar').children, ...all('#editor-prompt .btn')].filter((el) => el.offsetParent).forEach((el) => check(box(el).left >= pane.left && box(el).right <= pane.right, 'the line above the address runs off the edge: ' + (el.id || el.textContent)));
+    Editor.clearPrompt(); Sidebar.setWidth(200);
+
+    const button = one('.tree-row[data-id="r_rtl"] .tree-menu');
+    button.click();
+    const menu = one('.ctx-menu');
+    check(Math.abs(box(menu).left - box(button).left) < 1 && box(menu).left >= 0 && box(menu).right <= window.innerWidth && box(menu).bottom <= window.innerHeight, 'the menu of a row: ' + JSON.stringify([box(menu), box(button)]));
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+    if (!narrow) {
+      check(drag(-60) === 60, 'dragging to the left did not make the sidebar 60 px wider');
+      I18n.set('en');
+      const wider = box($('sidebar')).width;
+      check(drag(-60) === -60, 'in English, dragging to the left did not make the sidebar 60 px narrower, from ' + wider);
+      button.click();
+      check(Math.abs(box(one('.ctx-menu')).right - box(button).right) < 1 || box(one('.ctx-menu')).left === 4, 'in English the menu of a row moved');
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      I18n.set('ar');
+    }
+
+    dialog = Collections.openSaveDialog();
+    fits('the save dialog');
+    const folder = one('.pick-row[data-id="f_rtl"]'), arrow = folder.querySelector('.tree-chev');
+    check(!!arrow && new DOMMatrix(css(arrow).transform).a === -1 && parseFloat(css(folder).paddingRight) > parseFloat(css(folder).paddingLeft), 'a folder in the save dialog is not mirrored');
+    dialog.close(); dialog = null;
+    Envs.openManager();
+    all('.env-item')[1].click();
+    fits('the environments');
+    check(css(one('.env-name')).direction === 'ltr', 'an English environment name runs right to left');
+    one('.modal-foot .btn').click();
+    Sidebar.selectTab('History'); fits('history'); ltr('.hist-url');
+    Sidebar.selectTab('Learn'); fits('the lesson');
+    Sidebar.selectTab('Collections');
+
+    Resp.showError({ ok: false, code: 'ECONNREFUSED', error: 'connect ECONNREFUSED 127.0.0.1:1', timeMs: 5 });
+    const detail = one('.error-title bdi');
+    check(!!detail && css(detail).display === 'block' && css(detail).direction === 'ltr' && Math.abs(box(detail).right - box(detail.parentElement).right) < 1, 'the English cause is not on a line of its own');
+    fits('an error');
+    notes.push(narrow ? 'fits a 600 px panel' : 'mirrored at 900x600 with a 200 px sidebar, technical text left to right');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    if (dialog) dialog.close();
+    I18n.set('en');
+    App.collections = kept.collections; App.envs = kept.envs; App.activeEnv = kept.activeEnv; App.expanded = kept.expanded;
+    Envs.reload(); Sidebar.setWidth(kept.width); Store.set('sidebarPx', kept.width);
+    Editor.load(normalizeRequest({}), null);
+    Collections.render(); Resp.showEmpty();
     await Data.flush(); // nothing left to be written after the next check empties the data folder
   }
   return { problems, notes };

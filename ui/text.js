@@ -603,16 +603,16 @@
       'mcp.tokenAnyway': 'الحصول على Token جديد رغم ذلك',
       'mcp.varWas': '{name} (القيمة السابقة: {value})',
       'mcp.varWasEmpty': '{name} (القيمة السابقة: فارغة)',
-      // Request line
+      // Request line. The hints of a box or button that runs left to right are isolated, right to left; those of the GraphQL fields too.
       'request.method': 'طريقة HTTP',
-      'request.urlPlaceholder': 'https://api.example.com/path?query=1  (استخدم {{variables}})',
+      'request.urlPlaceholder': 'https://api.example.com/path?query=1  \u2067(استخدم {{variables}})\u2069',
       'request.send': 'إرسال',
       'request.saveTitle': 'حفظ (Ctrl+S)',
       'request.saveAs': 'حفظ باسم',
       'request.saveAsTitle': 'حفظ باسم (Ctrl+Shift+S)',
-      'request.enterUrl': 'أدخل URL',
+      'request.enterUrl': '\u2067أدخل URL\u2069',
       'request.enterUrlFirst': 'أدخل URL أولًا',
-      'request.resolvedUrl': 'URL بعد وضع قيم المتغيرات: {url}',
+      'request.resolvedUrl': '\u2067URL بعد وضع قيم المتغيرات: {url}\u2069',
       'request.bodyProblem': 'خطأ في Body: {detail}', // what stops a send, from lib/
       // Tabs of the request and of the response
       'tab.auth': 'Auth',
@@ -677,7 +677,7 @@
       'oauth.tokenUrlExample': 'https://auth.example.com/oauth/token',
       // Request settings
       'settings.followRedirects': 'متابعة إعادة التوجيه',
-      'settings.timeout': 'مهلة الطلب (ms، 0 = بدون مهلة)',
+      'settings.timeout': 'مهلة الطلب (\u2066ms\u2069، 0 = بدون مهلة)',
       'settings.timeoutInvalid': 'أدخل المهلة بوحدة ms من 0 إلى {limit} (0 = بدون مهلة). ما زالت المهلة المستخدمة \u2066{current} ms\u2069.',
       'settings.timeoutLongest': 'أطول مهلة ممكنة هي \u2066{limit} ms\u2069 (ساعة واحدة)، وستُستخدم هذه المهلة.',
       // Key and value rows
@@ -716,15 +716,15 @@
       'graphql.fetching': 'جارٍ جلب Schema…',
       'graphql.httpError': 'رمز الحالة {status} - {why}',
       'graphql.implementedBy': 'أنواع تنفّذ هذا النوع',
-      'graphql.insert': 'إدراج «{name}»',
-      'graphql.insertSkeleton': 'إدراج هيكل جاهز للحقل «{name}»',
+      'graphql.insert': '\u2067إدراج «{name}»\u2069',
+      'graphql.insertSkeleton': '\u2067إدراج هيكل جاهز للحقل «{name}»\u2069',
       'graphql.kindHead': '{name} · {kind}',
       'graphql.noMatchingRoot': 'لا توجد حقول رئيسية مطابقة.',
       'graphql.noRoot': 'لا توجد حقول رئيسية في Schema.',
       'graphql.noSchema': 'لا يوجد Schema لعنوان URL هذا',
       'graphql.noSchemaYet': 'لا يوجد Schema لعنوان URL هذا بعد. زر «جلب Schema» يرسل Query من نوع introspection مع Headers وAuth الحالية.',
       'graphql.notJson': 'رمز الحالة {status} - الرد ليس بصيغة JSON',
-      'graphql.open': 'فتح «{name}»',
+      'graphql.open': '\u2067فتح «{name}»\u2069',
       'graphql.operationName': 'اسم العملية (اختياري)',
       'graphql.queryExample': 'query {\n  ...\n}',
       'graphql.root': 'الرئيسية',

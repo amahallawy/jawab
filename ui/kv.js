@@ -50,7 +50,7 @@ function createKV(initialRows, opts) {
       clear(valueCell);
       if (opts.typed && r.type === 'file') {
         valueCell.appendChild(h('button', {
-          class: 'btn file-btn', title: r.path || T('kv.chooseFileTitle'),
+          class: 'btn file-btn', title: r.path || T('kv.chooseFileTitle'), dir: r.path ? 'ltr' : null,
           text: r.path ? basename(r.path) : T('kv.chooseFile'),
           onclick: function () {
             window.api.pickFile().then(function (f) {
@@ -62,7 +62,7 @@ function createKV(initialRows, opts) {
         }));
       } else {
         valueCell.appendChild(h('input', {
-          type: opts.secrets && r.secret && !revealed ? 'password' : 'text', value: r.value || '', placeholder: T('common.value'), spellcheck: false, autocomplete: 'off',
+          type: opts.secrets && r.secret && !revealed ? 'password' : 'text', value: r.value || '', placeholder: T('common.value'), dir: 'ltr', spellcheck: false, autocomplete: 'off',
           oninput: function (e) { r.value = e.target.value; afterEdit(); }
         }));
       }
@@ -73,7 +73,7 @@ function createKV(initialRows, opts) {
       onchange: function (e) { reviewed(); r.enabled = e.target.checked; rowEl.classList.toggle('off', !r.enabled); changed(); }
     });
     var keyIn = h('input', {
-      type: 'text', value: r.key || '', placeholder: T('common.key'), spellcheck: false,
+      type: 'text', value: r.key || '', placeholder: T('common.key'), dir: 'ltr', spellcheck: false,
       oninput: function (e) { r.key = e.target.value; afterEdit(); }
     });
     if (opts.secrets && r.modifiedBy === 'mcp') {

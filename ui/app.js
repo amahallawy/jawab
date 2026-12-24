@@ -63,7 +63,7 @@
   }
 
   function onImportCurl() {
-    var ta = h('textarea', { id: 'curl-input', class: 'editor', rows: 12, spellcheck: false, placeholder: T('curl.example') });
+    var ta = h('textarea', { id: 'curl-input', dir: 'ltr', class: 'editor', rows: 12, spellcheck: false, placeholder: T('curl.example') });
     var err = h('div', { class: 'form-error', id: 'curl-error' });
     var dlg = openModal({
       title: T('topbar.importCurl'), wide: true,

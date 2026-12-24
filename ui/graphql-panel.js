@@ -97,14 +97,14 @@ var GqlUI = (function () {
   }
 
   function fieldRow(s, owner, f, isRoot) {
-    var row = h('div', { class: 'gql-field' + (f.deprecated ? ' deprecated' : ''), attrs: { 'data-field': f.name } },
+    var row = h('div', { class: 'gql-field' + (f.deprecated ? ' deprecated' : ''), dir: 'ltr', attrs: { 'data-field': f.name } },
       h('button', {
         class: 'gql-fname', text: f.name, title: isRoot ? T('graphql.insertSkeleton', { name: f.name }) : T('graphql.insert', { name: f.name }),
         onclick: function () { if (isRoot) insertSkeleton(owner, f.name); else insertText(f.name); }
       }),
       f.args && f.args.length ? h('span', { class: 'gql-args', text: '(' + f.args.map(function (a) { return a.name + ': ' + a.type; }).join(', ') + ')' }) : null,
       ': ', typeNode(s, f.type, f.named));
-    if (f.description) row.appendChild(h('div', { class: 'gql-desc muted', text: f.description }));
+    if (f.description) row.appendChild(h('div', { class: 'gql-desc muted', dir: 'auto', text: f.description }));
     return row;
   }
 
@@ -141,22 +141,22 @@ var GqlUI = (function () {
     if (!t) { els.list.appendChild(h('div', { class: 'empty-note', text: T('graphql.typeMissing', { name: name }) })); return; }
     var kind = t.kind.toLowerCase().replace('_', ' '); // the schema's own word
     els.list.appendChild(h('div', { class: 'gql-head', text: T('graphql.kindHead', { name: t.name, kind: asDetail(kind) }) }));
-    if (t.description) els.list.appendChild(h('div', { class: 'gql-desc muted', text: t.description }));
+    if (t.description) els.list.appendChild(h('div', { class: 'gql-desc muted', dir: 'auto', text: t.description }));
     t.fields.filter(function (f) { return match(f.name); }).forEach(function (f) { els.list.appendChild(fieldRow(s, t.name, f, false)); });
     t.inputFields.filter(function (f) { return match(f.name); }).forEach(function (f) {
-      els.list.appendChild(h('div', { class: 'gql-field' },
+      els.list.appendChild(h('div', { class: 'gql-field', dir: 'ltr' },
         h('button', { class: 'gql-fname', text: f.name, title: T('graphql.insert', { name: f.name }), onclick: function () { insertText(f.name); } }),
-        ': ', typeNode(s, f.type, f.named), f.description ? h('div', { class: 'gql-desc muted', text: f.description }) : null));
+        ': ', typeNode(s, f.type, f.named), f.description ? h('div', { class: 'gql-desc muted', dir: 'auto', text: f.description }) : null));
     });
     t.enumValues.filter(function (v) { return match(v.name); }).forEach(function (v) {
-      els.list.appendChild(h('div', { class: 'gql-field' },
+      els.list.appendChild(h('div', { class: 'gql-field', dir: 'ltr' },
         h('button', { class: 'gql-fname', text: v.name, title: T('graphql.insert', { name: v.name }), onclick: function () { insertText(v.name); } }),
-        v.description ? h('div', { class: 'gql-desc muted', text: v.description }) : null));
+        v.description ? h('div', { class: 'gql-desc muted', dir: 'auto', text: v.description }) : null));
     });
     if (t.possibleTypes.length) {
       var isUnion = t.kind === 'UNION';
       els.list.appendChild(h('div', { class: 'gql-head', text: isUnion ? T('graphql.unionMembers') : T('graphql.implementedBy') }));
-      t.possibleTypes.filter(match).forEach(function (n) { els.list.appendChild(h('div', { class: 'gql-field' }, typeNode(s, n, n))); });
+      t.possibleTypes.filter(match).forEach(function (n) { els.list.appendChild(h('div', { class: 'gql-field', dir: 'ltr' }, typeNode(s, n, n))); });
     }
   }
 
@@ -169,10 +169,10 @@ var GqlUI = (function () {
       return;
     }
     els.search = h('input', {
-      type: 'text', id: 'gql-search', class: 'gql-search', placeholder: T('graphql.searchFields'), value: ui.search, spellcheck: false, autocomplete: 'off',
+      type: 'text', id: 'gql-search', dir: 'auto', class: 'gql-search', placeholder: T('graphql.searchFields'), value: ui.search, spellcheck: false, autocomplete: 'off',
       oninput: function (e) { ui.search = e.target.value; renderList(); }
     });
-    els.crumbs = h('div', { id: 'gql-crumbs', class: 'gql-crumbs' });
+    els.crumbs = h('div', { id: 'gql-crumbs', dir: 'ltr', class: 'gql-crumbs' });
     els.list = h('div', { id: 'gql-list', class: 'gql-list' });
     els.explorer.appendChild(els.search);
     els.explorer.appendChild(els.crumbs);
@@ -189,7 +189,7 @@ var GqlUI = (function () {
     clear(els.pop);
     ac.items.forEach(function (it, i) {
       els.pop.appendChild(h('div', {
-        class: 'gql-sug' + (i === ac.idx ? ' on' : ''), title: it.description || '',
+        class: 'gql-sug' + (i === ac.idx ? ' on' : ''), dir: 'ltr', title: it.description || '',
         onmousedown: function (e) { e.preventDefault(); accept(i); }
       }, h('span', { text: it.name }), h('span', { class: 'muted', text: ' ' + it.type })));
     });
@@ -239,18 +239,18 @@ var GqlUI = (function () {
       }
     });
     els.op = h('input', {
-      type: 'text', id: 'gql-opname', value: g.operationName, placeholder: T('graphql.operationName'), spellcheck: false, autocomplete: 'off',
+      type: 'text', id: 'gql-opname', dir: 'ltr', value: g.operationName, placeholder: T('graphql.operationName'), spellcheck: false, autocomplete: 'off',
       oninput: function (e) { g.operationName = e.target.value; App.touch(); }
     });
     els.query = h('textarea', {
-      id: 'gql-query', class: 'editor gql-query', spellcheck: false, value: g.query, placeholder: T('graphql.queryExample'),
+      id: 'gql-query', dir: 'ltr', class: 'editor gql-query', spellcheck: false, value: g.query, placeholder: T('graphql.queryExample'),
       oninput: function (e) { g.query = e.target.value; App.touch(); suggest(false); },
       onblur: closeSuggest, onclick: closeSuggest
     });
     els.query.addEventListener('keydown', onQueryKey); // registered before enableTabIndent so Tab can accept a suggestion
     enableTabIndent(els.query);
     els.vars = h('textarea', {
-      id: 'gql-vars', class: 'editor gql-vars', spellcheck: false, value: g.variables, placeholder: T('graphql.variablesExample'),
+      id: 'gql-vars', dir: 'ltr', class: 'editor gql-vars', spellcheck: false, value: g.variables, placeholder: T('graphql.variablesExample'),
       oninput: function (e) { g.variables = e.target.value; App.touch(); }
     });
     enableTabIndent(els.vars);

@@ -64,7 +64,8 @@ var Collections = (function () {
     menuEl.appendChild(del);
     document.body.appendChild(menuEl);
     var r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth, hgt = menuEl.offsetHeight;
-    menuEl.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.right - w)) + 'px';
+    var x = getComputedStyle(anchor).direction === 'rtl' ? r.left : r.right - w; // the button is at the end of its row: the menu opens back over the row
+    menuEl.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, x)) + 'px';
     menuEl.style.top = Math.max(4, Math.min(window.innerHeight - hgt - 4, r.bottom + 2)) + 'px';
     document.addEventListener('mousedown', onDocDown, true);
     document.addEventListener('keydown', onMenuKey, true);
@@ -279,12 +280,12 @@ var Collections = (function () {
     var renaming = renamingId === node.id;
     var row = h('div', {
       class: 'tree-row ' + kind + (App.linkedItemId === node.id ? ' active' : ''),
-      attrs: { 'data-id': node.id, 'data-kind': kind }, style: 'padding-left:' + (6 + depth * 14) + 'px',
+      attrs: { 'data-id': node.id, 'data-kind': kind }, style: 'padding-inline-start:' + (6 + depth * 14) + 'px',
       draggable: !renaming
     });
     row.appendChild(isCont ? h('span', { class: 'tree-chev', text: open ? '▾' : '▸' }) : methodTag(node.request));
     if (renaming) {
-      var input = h('input', { type: 'text', class: 'tree-rename', value: node.name, spellcheck: false });
+      var input = h('input', { type: 'text', dir: 'auto', class: 'tree-rename', value: node.name, spellcheck: false });
       var done = false;
       input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); done = true; commitRename(node.id, input.value); }
@@ -296,7 +297,7 @@ var Collections = (function () {
       row.appendChild(input);
       setTimeout(function () { input.focus(); input.select(); }, 0);
     } else {
-      row.appendChild(h('span', { class: 'tree-name', text: node.name, title: isCont ? node.name : node.request.url || node.name }));
+      row.appendChild(h('span', { class: 'tree-name', dir: 'auto', text: node.name, title: isCont ? node.name : node.request.url || node.name }));
       if (kind === 'collection' || kind === 'folder') row.appendChild(h('span', { class: 'tree-count', text: String(countRequests(node)) }));
     }
     row.appendChild(h('button', {
@@ -381,22 +382,21 @@ var Collections = (function () {
   function openSaveDialog() {
     // with no address the title is Jawab's own words, so they are suggested in the language in use; lib/ knows English only
     var suggested = String(App.req.url || '').trim() ? requestTitle(App.req) : App.req.method + ' ' + UIText.plain(I18n.lang(), T('name.newRequest'));
-    var nameIn = h('input', { type: 'text', id: 'save-name', value: suggested, spellcheck: false, autocomplete: 'off' });
+    var nameIn = h('input', { type: 'text', dir: 'auto', id: 'save-name', value: suggested, spellcheck: false, autocomplete: 'off' });
     var err = h('div', { class: 'form-error', id: 'save-error' });
     var pickEl = h('div', { class: 'pick-tree', id: 'save-tree' });
-    var newName = h('input', { type: 'text', id: 'save-newcol', placeholder: T('save.newCollectionPlaceholder'), spellcheck: false });
+    var newName = h('input', { type: 'text', dir: 'auto', id: 'save-newcol', placeholder: T('save.newCollectionPlaceholder'), spellcheck: false });
     var pendingNew = null; // created only when Save is pressed
     var selected = Store.get('lastSaveTarget', null);
     if (!selected || !findNode(App.collections, selected) || findNode(App.collections, selected).node.type === 'request') selected = App.collections.length ? App.collections[0].id : null;
     if (selected === null) { pendingNew = { id: newId('c'), name: UIText.plain(I18n.lang(), T('name.myCollection')), items: [] }; selected = pendingNew.id; newName.value = pendingNew.name; }
 
     function pickRow(node, depth, kindLabel) {
-      var mark = kindLabel === 'folder' ? '▸ ' : '';
       return h('button', {
-        class: 'pick-row' + (selected === node.id ? ' sel' : ''), style: 'padding-left:' + (8 + depth * 14) + 'px',
-        attrs: { 'data-id': node.id }, text: mark + node.name,
+        class: 'pick-row' + (selected === node.id ? ' sel' : ''), style: 'padding-inline-start:' + (8 + depth * 14) + 'px',
+        attrs: { 'data-id': node.id },
         onclick: function () { selected = node.id; renderPick(); }
-      });
+      }, kindLabel === 'folder' ? [h('span', { class: 'tree-chev', text: '▸' }), ' '] : null, h('bdi', { text: node.name }));
     }
     function pickItems(items, depth) {
       items.forEach(function (n) { if (n.type === 'folder') { pickEl.appendChild(pickRow(n, depth, 'folder')); pickItems(n.items, depth + 1); } });

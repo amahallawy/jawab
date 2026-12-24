@@ -33,7 +33,7 @@
   <div id="workbench">
     <aside id="sidebar">
       <div id="sb-tabs" class="tabs" role="tablist"></div>
-      <div class="sb-search"><input id="sb-search" type="text" spellcheck="false" autocomplete="off" data-t-placeholder="sidebar.searchPlaceholder" placeholder="Search name, URL or method"></div>
+      <div class="sb-search"><input id="sb-search" type="text" dir="auto" spellcheck="false" autocomplete="off" data-t-placeholder="sidebar.searchPlaceholder" placeholder="Search name, URL or method"></div>
       <div id="sb-collections" class="sb-pane"></div>
       <div id="sb-history" class="sb-pane" hidden></div>
       <div id="sb-learn" class="sb-pane" hidden></div>
@@ -48,8 +48,8 @@
       </div>
     <section id="learn-card" tabindex="-1" aria-labelledby="learn-card-title" hidden></section>
     <div id="reqline">
-      <select id="method-select" class="method" data-t-aria-label="request.method" aria-label="HTTP method"></select>
-      <input id="url-input" type="text" spellcheck="false" autocomplete="off" data-t-placeholder="request.urlPlaceholder" placeholder="https://api.example.com/path?query=1  (use {{variables}})">
+      <select id="method-select" class="method" dir="ltr" data-t-aria-label="request.method" aria-label="HTTP method"></select>
+      <input id="url-input" type="text" dir="ltr" spellcheck="false" autocomplete="off" data-t-placeholder="request.urlPlaceholder" placeholder="https://api.example.com/path?query=1  (use {{variables}})">
       <button id="send-btn" class="btn primary" data-t-text="request.send">Send</button>
       <button id="save-btn" class="btn" data-t-text="common.save" data-t-title="request.saveTitle" title="Save (Ctrl+S)">Save</button>
       <button id="saveas-btn" class="btn" data-t-text="request.saveAs" data-t-title="request.saveAsTitle" title="Save as (Ctrl+Shift+S)">Save as</button>

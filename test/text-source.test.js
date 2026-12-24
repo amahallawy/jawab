@@ -34,7 +34,7 @@ const ALLOWED = [
   { file: 'ui/collections.js', line: "return h('span', { class: 'tree-method m-' + m, text: m === 'DELETE' ? 'DEL' : m === 'OPTIONS' ? 'OPT' : m });", why: METHOD_NAMES },
   { file: 'ui/history-panel.js', line: "h('span', { class: 'tree-method m-' + r.method, text: r.method === 'DELETE' ? 'DEL' : r.method === 'OPTIONS' ? 'OPT' : r.method }),", why: METHOD_NAMES },
   { file: 'ui/history-panel.js', line: "e.source === 'mcp' ? h('span', { class: 'mcp-tag', text: 'MCP', title: T('history.mcpTitle') }) : null,", why: 'MCP is a protocol name' },
-  { file: 'ui/history-panel.js', line: "h('span', { class: 'muted', text: e.timeMs + ' ms' })),", why: UNIT },
+  { file: 'ui/history-panel.js', line: "h('span', { class: 'muted', dir: 'ltr', text: e.timeMs + ' ms' })),", why: UNIT },
   { file: 'ui/request-panel.js', line: "if (a.scope) fields.push({ key: 'scope', value: a.scope });", why: OAUTH_WIRE },
   { file: 'ui/request-panel.js', line: "if (a.clientAuth === 'basic') headers.push(['Authorization', 'Basic ' + b64(a.clientId + ':' + a.clientSecret)]);", why: OAUTH_WIRE },
   { file: 'ui/request-panel.js', line: "else { fields.push({ key: 'client_id', value: a.clientId }); fields.push({ key: 'client_secret', value: a.clientSecret }); }", why: OAUTH_WIRE },
@@ -200,4 +200,44 @@ test('a text that is counted in either language is given its number', () => {
     .flatMap((key) => line.split("T('" + key + "'").slice(1).map((rest) => ({ key, rest }))));
   assert.deepEqual(calls.filter(({ rest }) => !/^,\s*\{[^}]*\bn:/.test(rest)).map(({ key }) => key), []); // without one, every count would read as "other"
   assert.deepEqual(counted.filter((key) => !calls.some((call) => call.key === key)), []);
+});
+
+/**
+ * Styles that name a side of the screen. The interface runs both ways, so a style says start or end instead. A shorthand that
+ * lists four sides names left and right too, when they differ.
+ */
+const SIDES = [
+  /\b(?:margin|padding|border)-(?:left|right)\b/, /\btext-align\s*:\s*(?:left|right)\b/, /\bborder-(?:top|bottom)-(?:left|right)-radius\b/,
+  /(?:^|\s)(?:left|right)\s*:/, /\b(?:float|clear)\s*:\s*(?:left|right)\b/,
+];
+
+/** The values of a shorthand, with calc() and the like in one piece. */
+const values = (list) => list.trim().match(/(?:[^\s(]|\([^)]*\))+/g);
+function namesSide(declaration) {
+  if (SIDES.some((side) => side.test(declaration))) return true;
+  const [, name, list] = /^\s*(margin|padding|inset|border-width|border-radius)\s*:\s*([^/]+)/.exec(declaration) || [];
+  if (!name) return false;
+  const v = values(list);
+  if (name === 'border-radius') { const [a, b = a, c = a, d = b] = v; return a !== b || c !== d; }
+  return v.length === 4 && v[1] !== v[3];
+}
+/** Left out: the toast, which is centred, and both sides at once. Each is the same either way. */
+const sided = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(#toast \{[^}]*?)left: 50%/, '$1').replace(/left: 0; right: 0/g, '')
+  .split(/[{};]/).map((d) => d.trim()).filter(namesSide);
+
+test('a style that names a side is found', () => {
+  const bad = ['margin-left: 1px', 'border-right: 0', 'text-align: left', 'left: 4px', 'right: 0', 'border-top-left-radius: 1px', 'margin: 0 0 2px 10px', 'border-radius: 4px 0 0 4px', 'float: right'];
+  assert.deepEqual(bad.filter((d) => !sided('a { ' + d + '; }').length), []);
+  const good = ['margin: 1px 2px', 'margin: 3px 6px 3px 6px', 'padding-inline-start: 1px', 'border-radius: 4px', 'text-align: start', 'inset-inline: 0', 'left: 0; right: 0', 'inset: 0'];
+  assert.deepEqual(good.filter((d) => sided('a { ' + d + '; }').length), []);
+});
+
+test('the styles say start and end, not left and right', () => {
+  for (const file of ['styles.css', 'vscode/theme.css']) assert.deepEqual(sided(read(file)), [], file);
+});
+
+test('the interface code sets no style on one side', () => {
+  const found = fs.readdirSync(path.join(__dirname, '..', 'ui')).filter((f) => f.endsWith('.js') && f !== 'text.js')
+    .flatMap((f) => code('ui/' + f).filter((line) => /\b(?:padding|margin|border)(?:-left|-right|Left|Right)\b|text-align:\s*(?:left|right)/.test(line)).map((line) => f + ': ' + line));
+  assert.deepEqual(found, []);
 });
