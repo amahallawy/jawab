@@ -44,19 +44,19 @@ var Collections = (function () {
     if (!f) return;
     var kind = kindOf(f), timer = null;
     var entries = [];
-    if (kind !== 'request') entries.push(['New folder', function () { newFolder(id); }]);
-    entries.push(['Rename', function () { startRename(id); }]);
-    entries.push(['Duplicate', function () { duplicate(id); }]);
-    if (kind === 'collection') entries.push(['Export', function () { exportCollection(id); }]);
+    if (kind !== 'request') entries.push([T('collections.newFolder'), function () { newFolder(id); }]);
+    entries.push([T('collections.rename'), function () { startRename(id); }]);
+    entries.push([T('common.duplicate'), function () { duplicate(id); }]);
+    if (kind === 'collection') entries.push([T('collections.export'), function () { exportCollection(id); }]);
     menuEl = h('div', { class: 'ctx-menu', role: 'menu' });
     entries.forEach(function (en) {
       menuEl.appendChild(h('button', { class: 'ctx-item', role: 'menuitem', text: en[0], onclick: function () { closeMenu(); en[1](); } }));
     });
-    var del = h('button', { class: 'ctx-item danger', role: 'menuitem', text: 'Delete' });
+    var del = h('button', { class: 'ctx-item danger', role: 'menuitem', text: T('common.delete') });
     del.addEventListener('click', function () {
       if (!del.classList.contains('confirm')) {
-        del.classList.add('confirm'); del.textContent = 'Click again to confirm';
-        timer = setTimeout(function () { del.classList.remove('confirm'); del.textContent = 'Delete'; }, 3000);
+        del.classList.add('confirm'); setText(del, T('common.confirm'));
+        timer = setTimeout(function () { del.classList.remove('confirm'); setText(del, T('common.delete')); }, 3000);
         return;
       }
       clearTimeout(timer); closeMenu(); remove(id);
@@ -72,15 +72,15 @@ var Collections = (function () {
 
   /* ---------------------------------------------------------- actions */
   function newCollection() {
-    var c = { id: newId('c'), name: 'New collection', items: [] };
+    var c = { id: newId('c'), name: UIText.plain(I18n.lang(), T('name.newCollection')), items: [] };
     App.collections.push(c);
     setOpen(c.id, true);
     renamingId = c.id;
     changed();
   }
   function newFolder(parentId) {
-    var f = { type: 'folder', id: newId('f'), name: 'New folder', items: [] };
-    if (!insertNode(App.collections, parentId, f)) { if (tooDeep(App.collections, parentId, f)) toast(TOO_DEEP, 'error'); return; }
+    var f = { type: 'folder', id: newId('f'), name: UIText.plain(I18n.lang(), T('name.newFolder')), items: [] };
+    if (!insertNode(App.collections, parentId, f)) { if (tooDeep(App.collections, parentId, f)) toast(tooDeepText(), 'error'); return; }
     setOpen(parentId, true);
     renamingId = f.id;
     changed();
@@ -93,7 +93,7 @@ var Collections = (function () {
     changed();
   }
   function duplicate(id) {
-    var c = duplicateNode(App.collections, id);
+    var c = duplicateNode(App.collections, id, UIText.plain(I18n.lang(), T('name.copySuffix')));
     if (c) { reveal(c.id); changed(); }
   }
   function remove(id) {
@@ -101,28 +101,31 @@ var Collections = (function () {
     if (!node) return;
     pruneExpanded(); App.saveWorkspace();
     changed();
-    toast('Deleted "' + node.name + '"');
+    toast(T('collections.deleted', { name: node.name }));
   }
   function exportCollection(id) {
     var f = findNode(App.collections, id);
     if (!f) return;
-    var safe = f.node.name.replace(/[^\w.\- ]+/g, '_').trim() || 'collection';
+    // Letters, marks and digits of any script. U+200C and U+200D stay where they join or part letters (Persian, Indic scripts).
+    var safe = f.node.name.replace(/(?:(?!(?<=[\p{L}\p{M}])[\u200C\u200D](?=\p{L}))[^\p{L}\p{M}\p{N}_.\- ])+/gu, '_').trim();
+    // Without a letter or digit that shows (only marks, or fillers such as U+3164) the file would have no name to see.
+    if (!/(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}]/u.test(safe)) safe = 'collection';
     window.api.saveFile({ data: JSON.stringify(exportDoc(f.node), null, 2), encoding: 'utf8', defaultName: safe + '.json' }).then(function (r) {
-      if (r && r.saved) toast('Exported to ' + basename(r.path));
-    }, function (e) { toast('Export failed: ' + ((e && e.message) || e), 'error'); });
+      if (r && r.saved) toast(T('collections.exported', { file: basename(r.path) }));
+    }, function (e) { toast(T('collections.exportFailed', { why: asDetail((e && e.message) || e) }), 'error'); });
   }
   /* ---------------------------------------------------------- import */
-  var V1_ERROR = 'This is a Postman v1 collection. In Postman, export it as Collection v2.1 and import that.';
-  var NOT_RECOGNISED = 'Not a Jawab or Postman file.';
   var MAX_KEPT_NAMES = 10;
 
-  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
-  function line(text) { return h('div', { text: text, style: 'margin-top:8px' }); }
-  /** Names taken from the file as one line of text: each cut like the other names, at most MAX_KEPT_NAMES, then "and N more". */
+  function tooDeepText() { return T('common.detail', { detail: asDetail(TOO_DEEP) }); }
+  function line(content) { return h('div', { text: content, style: 'margin-top:8px' }); }
+  /** Names taken from the file, as a value of a text: each cut like the other names, at most MAX_KEPT_NAMES, then "and N more". */
   function nameList(names) {
-    return names.slice(0, MAX_KEPT_NAMES).map(shown).join(', ') + (names.length > MAX_KEPT_NAMES ? ', and ' + (names.length - MAX_KEPT_NAMES) + ' more' : '');
+    var kept = names.slice(0, MAX_KEPT_NAMES).map(shown);
+    return names.length > MAX_KEPT_NAMES ? T('import.namesMore', { names: kept, n: names.length - MAX_KEPT_NAMES }) : kept;
   }
-  function failed(message) { toast('Import failed: ' + message, 'error'); }
+  /** why: a message, or asDetail() of what lib/ or an exception said. */
+  function failed(why) { toast(T('import.failed', { why: why }), 'error'); }
 
   /** The environment was added to App.envs; make it active only when none is, save, and refresh what shows variables. True when it became active. */
   function addEnvironment(env) {
@@ -144,61 +147,62 @@ var Collections = (function () {
    */
   function activeLine(env, madeActive, withCount) {
     var name = shown(env.name);
-    var added = 'Environment "' + name + '" added' + (withCount ? ' (' + plural(env.vars.length, 'variable', 'variables') + ')' : '');
-    if (madeActive) return line(added + ' and made active.');
+    var values = { name: name, count: T('count.variables', { n: env.vars.length }) };
+    if (madeActive) return line(withCount ? T('import.envAddedCountActive', values) : T('import.envAddedActive', values));
     var active = App.env();
-    return line(added + '. "' + shown(active ? active.name : '') + '" is still the active environment: switch to "' + name + '" to use these values.');
+    values.active = shown(active ? active.name : '');
+    return line(withCount ? T('import.envAddedCount', values) : T('import.envAdded', values));
   }
   /** When the added environment became the active one, the Globals it now overrides (Jawab reads Globals first, the environment on top). */
   function overriddenLine(env, madeActive) {
     var names = madeActive ? overriddenGlobals(App.globals, env.vars) : [];
-    return names.length ? line('These Globals are now overridden by it: ' + nameList(names)) : null;
+    return names.length ? line(T('import.overridden', { names: nameList(names) })) : null;
   }
   /** The "Not imported" heading and its list, or nothing when there are no lines. */
   function notImported(lines) {
     if (!lines.length) return null;
     return h('div', { style: 'margin-top:12px' },
-      h('div', { class: 'env-title', text: 'Not imported' }),
-      h('ul', {}, lines.map(function (t) { return h('li', { text: t }); })));
+      h('div', { class: 'env-title', text: T('import.notImported') }),
+      h('ul', {}, lines.map(function (t) { return h('li', { text: T('common.detail', { detail: asDetail(t) }) }); })));
   }
   function showSummary(name, parts) {
-    openModal({ title: 'Imported "' + shown(name) + '" from Postman', content: h('div', {}, parts), actions: [{ label: 'OK', primary: true }] });
+    openModal({ title: T('import.fromPostman', { name: shown(name) }), content: h('div', {}, parts), actions: [{ label: T('common.ok'), primary: true }] });
   }
 
   function importJawab(doc) {
     var r = importDoc(doc);
-    if (!r.ok) { failed(r.error); return; }
+    if (!r.ok) { failed(asDetail(r.error)); return; }
     App.collections.push(r.collection);
     setOpen(r.collection.id, true);
     changed();
-    toast('Imported "' + shown(r.collection.name) + '" (' + plural(countRequests(r.collection), 'request', 'requests') + ')');
+    toast(T('import.imported', { name: shown(r.collection.name), count: T('count.requests', { n: countRequests(r.collection) }) }));
   }
   function importPostmanCollection(doc) {
     var r = convertPostmanCollection(doc);
-    if (!r.ok) { failed(r.error); return; }
+    if (!r.ok) { failed(asDetail(r.error)); return; }
     var c = r.collection, notes = summarizeNotes(r.notes);
     App.collections.push(c);
     setOpen(c.id, true);
     changed();
     var madeActive = r.environment ? addEnvironment(r.environment) : false;
     var active = App.env();
-    if (!notes.length && !r.environment && !active) { toast('Imported "' + shown(c.name) + '" (' + plural(r.counts.requests, 'request', 'requests') + ')'); return; }
+    if (!notes.length && !r.environment && !active) { toast(T('import.imported', { name: shown(c.name), count: T('count.requests', { n: r.counts.requests }) })); return; }
     showSummary(c.name, [
-      line(plural(r.counts.requests, 'request', 'requests') + ' in ' + plural(r.counts.folders, 'folder', 'folders')),
-      r.environment ? activeLine(r.environment, madeActive, true) : active ? line('Requests will use the active environment "' + shown(active.name) + '".') : null,
+      line(T('import.counts', { requests: T('count.requests', { n: r.counts.requests }), folders: T('count.folders', { n: r.counts.folders }) })),
+      r.environment ? activeLine(r.environment, madeActive, true) : active ? line(T('import.usesActive', { name: shown(active.name) })) : null,
       r.environment ? overriddenLine(r.environment, madeActive) : null,
       notImported(notes)
     ]);
   }
   function importPostmanEnvironment(doc) {
     var r = convertPostmanEnvironment(doc);
-    if (!r.ok) { failed(r.error); return; }
+    if (!r.ok) { failed(asDetail(r.error)); return; }
     var env = r.environment;
     if (r.scope === 'globals') { importPostmanGlobals(env); return; }
     var madeActive = addEnvironment(env);
-    var count = plural(env.vars.length, 'variable', 'variables');
+    var count = T('count.variables', { n: env.vars.length });
     showSummary(env.name, [
-      line(r.emptyValues ? count + ', ' + r.emptyValues + (r.emptyValues === 1 ? ' with an empty value' : ' with empty values') : count),
+      line(r.emptyValues ? T('import.emptyValues', { count: count, n: r.emptyValues }) : count),
       activeLine(env, madeActive, false),
       overriddenLine(env, madeActive)
     ]);
@@ -208,29 +212,29 @@ var Collections = (function () {
     App.globals = merged.rows;
     afterVariablesChanged();
     showSummary(env.name, [
-      line(plural(merged.added, 'variable', 'variables') + ' added to Globals'),
-      merged.kept.length ? line('Already in Globals and left as they were: ' + nameList(merged.kept)) : null
+      line(T('import.addedToGlobals', { n: merged.added })),
+      merged.kept.length ? line(T('import.keptGlobals', { names: nameList(merged.kept) })) : null
     ]);
   }
 
   /** Imports a file the person picked: {name, text}. Nothing in it is run, and none of its text is set as HTML. */
   function importFile(f) {
     var doc;
-    try { doc = JSON.parse(f.text); } catch (e) { failed(f.name + ' is not valid JSON'); return; }
+    try { doc = JSON.parse(f.text); } catch (e) { failed(T('import.notJson', { name: f.name })); return; }
     try {
       var kind = detectImport(doc);
       if (kind === 'jawab') importJawab(doc);
       else if (kind === 'postman-collection') importPostmanCollection(doc);
       else if (kind === 'postman-environment' || kind === 'postman-globals') importPostmanEnvironment(doc);
-      else failed(kind === 'postman-v1' ? V1_ERROR : NOT_RECOGNISED);
+      else failed(kind === 'postman-v1' ? T('import.postmanV1') : T('import.notRecognised'));
     } catch (e) {
-      failed((e && e.message) || e); // an unexpected exception must not abort silently
+      failed(asDetail((e && e.message) || e)); // an unexpected exception must not abort silently
     }
   }
   function importCollection() {
     window.api.openTextFile().then(function (f) {
       if (f) importFile(f);
-    }, function (e) { failed((e && e.message) || e); });
+    }, function (e) { failed(asDetail((e && e.message) || e)); });
   }
 
   /* ---------------------------------------------------------- drag and drop */
@@ -256,7 +260,7 @@ var Collections = (function () {
     }
     if (canMove(App.collections, dragId, parentId)) return { parentId: parentId, index: index, zone: zone };
     // too deep: still a place to drop, so that letting go there can say why nothing moved (a silent "no" looks like a broken drag)
-    return tooDeep(App.collections, parentId, d.node) && parentId !== dragId && !isDescendant(App.collections, dragId, parentId) ? { refused: TOO_DEEP } : null;
+    return tooDeep(App.collections, parentId, d.node) && parentId !== dragId && !isDescendant(App.collections, dragId, parentId) ? { refused: tooDeepText() } : null;
   }
   function clearDropMarks() {
     [].forEach.call(listEl.querySelectorAll('.drop-before, .drop-after, .drop-inside'), function (el) {
@@ -292,11 +296,11 @@ var Collections = (function () {
       row.appendChild(input);
       setTimeout(function () { input.focus(); input.select(); }, 0);
     } else {
-      row.appendChild(h('span', { class: 'tree-name', text: node.name, title: kind === 'request' ? node.request.url || node.name : node.name }));
+      row.appendChild(h('span', { class: 'tree-name', text: node.name, title: isCont ? node.name : node.request.url || node.name }));
       if (kind === 'collection' || kind === 'folder') row.appendChild(h('span', { class: 'tree-count', text: String(countRequests(node)) }));
     }
     row.appendChild(h('button', {
-      class: 'icon-btn tree-menu', text: '⋯', title: 'Actions',
+      class: 'icon-btn tree-menu', text: '⋯', title: T('collections.actions'),
       onclick: function (e) { e.stopPropagation(); openMenu(e.currentTarget, node.id); }
     }));
 
@@ -367,27 +371,30 @@ var Collections = (function () {
       if (isOpen(c.id)) renderItems(view.items, 1, listEl);
     });
     if (!shown) {
-      listEl.appendChild(h('div', { class: 'empty-note big', text: q ? 'No matches.' : 'No collections yet. Create one, import one, or save the current request.' },
-        q ? null : h('p', {}, h('button', { class: 'link-btn', id: 'learn-from-empty', text: 'New to APIs? Start the first lesson.', onclick: openLesson }))));
+      listEl.appendChild(h('div', { class: 'empty-note big', text: q ? T('common.noMatches') : T('collections.empty') },
+        q ? null : h('p', {}, h('button', { class: 'link-btn', id: 'learn-from-empty', text: T('collections.learnLink'), onclick: openLesson }))));
     }
   }
 
   /* ---------------------------------------------------------- save dialog */
   /** Modal: name + destination (collection / folder, or a new collection created on Save). */
   function openSaveDialog() {
-    var nameIn = h('input', { type: 'text', id: 'save-name', value: requestTitle(App.req), spellcheck: false, autocomplete: 'off' });
+    // with no address the title is Jawab's own words, so they are suggested in the language in use; lib/ knows English only
+    var suggested = String(App.req.url || '').trim() ? requestTitle(App.req) : App.req.method + ' ' + UIText.plain(I18n.lang(), T('name.newRequest'));
+    var nameIn = h('input', { type: 'text', id: 'save-name', value: suggested, spellcheck: false, autocomplete: 'off' });
     var err = h('div', { class: 'form-error', id: 'save-error' });
     var pickEl = h('div', { class: 'pick-tree', id: 'save-tree' });
-    var newName = h('input', { type: 'text', id: 'save-newcol', placeholder: 'New collection name', spellcheck: false });
+    var newName = h('input', { type: 'text', id: 'save-newcol', placeholder: T('save.newCollectionPlaceholder'), spellcheck: false });
     var pendingNew = null; // created only when Save is pressed
     var selected = Store.get('lastSaveTarget', null);
     if (!selected || !findNode(App.collections, selected) || findNode(App.collections, selected).node.type === 'request') selected = App.collections.length ? App.collections[0].id : null;
-    if (selected === null) { pendingNew = { id: newId('c'), name: 'My collection', items: [] }; selected = pendingNew.id; newName.value = pendingNew.name; }
+    if (selected === null) { pendingNew = { id: newId('c'), name: UIText.plain(I18n.lang(), T('name.myCollection')), items: [] }; selected = pendingNew.id; newName.value = pendingNew.name; }
 
     function pickRow(node, depth, kindLabel) {
+      var mark = kindLabel === 'folder' ? '▸ ' : '';
       return h('button', {
         class: 'pick-row' + (selected === node.id ? ' sel' : ''), style: 'padding-left:' + (8 + depth * 14) + 'px',
-        attrs: { 'data-id': node.id }, text: (kindLabel === 'folder' ? '▸ ' : '') + node.name,
+        attrs: { 'data-id': node.id }, text: mark + node.name,
         onclick: function () { selected = node.id; renderPick(); }
       });
     }
@@ -398,14 +405,14 @@ var Collections = (function () {
       clear(pickEl);
       App.collections.forEach(function (c) { pickEl.appendChild(pickRow(c, 0, 'collection')); pickItems(c.items, 1); });
       if (pendingNew) pickEl.appendChild(pickRow(pendingNew, 0, 'collection'));
-      if (!pickEl.firstChild) pickEl.appendChild(h('div', { class: 'empty-note', text: 'No collections yet.' }));
+      if (!pickEl.firstChild) pickEl.appendChild(h('div', { class: 'empty-note', text: T('save.noCollections') }));
     }
     renderPick();
 
     function createNew() {
       var n = newName.value.trim();
-      if (!n) { err.textContent = 'Enter a name for the new collection.'; return; }
-      err.textContent = '';
+      if (!n) { setText(err, T('save.needCollectionName')); return; }
+      setText(err, '');
       pendingNew = { id: pendingNew ? pendingNew.id : newId('c'), name: n.slice(0, 200), items: [] };
       selected = pendingNew.id;
       renderPick();
@@ -413,21 +420,21 @@ var Collections = (function () {
     newName.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); createNew(); } });
 
     var dlg = openModal({
-      title: 'Save request',
+      title: T('save.title'),
       content: h('div', { class: 'save-form' },
-        h('label', { class: 'field' }, h('span', { text: 'Request name' }), nameIn),
-        h('div', { class: 'field' }, h('span', { text: 'Save to' }), pickEl),
-        h('div', { class: 'pick-new' }, newName, h('button', { class: 'btn', id: 'save-newcol-btn', text: '+ Create collection', onclick: createNew })),
+        h('label', { class: 'field' }, h('span', { text: T('save.requestName') }), nameIn),
+        h('div', { class: 'field' }, h('span', { text: T('save.saveTo') }), pickEl),
+        h('div', { class: 'pick-new' }, newName, h('button', { class: 'btn', id: 'save-newcol-btn', text: T('save.createCollection'), onclick: createNew })),
         err),
-      actions: [{ label: 'Cancel' }, {
-        label: 'Save', primary: true, onClick: function () {
+      actions: [{ label: T('common.cancel') }, {
+        label: T('common.save'), primary: true, onClick: function () {
           var name = nameIn.value.trim();
-          if (!name) { err.textContent = 'Enter a request name.'; return false; }
+          if (!name) { setText(err, T('save.needRequestName')); return false; }
           if (pendingNew && newName.value.trim() && newName.value.trim() !== pendingNew.name) pendingNew.name = newName.value.trim().slice(0, 200);
-          if (selected === null || (!pendingNew || selected !== pendingNew.id) && !findNode(App.collections, selected)) { err.textContent = 'Choose where to save it.'; return false; }
+          if (selected === null || (!pendingNew || selected !== pendingNew.id) && !findNode(App.collections, selected)) { setText(err, T('save.chooseWhere')); return false; }
           if (pendingNew && selected === pendingNew.id) App.collections.push(pendingNew);
           var node = { type: 'request', id: newId('r'), name: name.slice(0, 200), request: JSON.parse(JSON.stringify(App.req)) };
-          if (!insertNode(App.collections, selected, node)) { err.textContent = tooDeep(App.collections, selected, node) ? TOO_DEEP : 'Could not save there.'; return false; }
+          if (!insertNode(App.collections, selected, node)) { setText(err, tooDeep(App.collections, selected, node) ? tooDeepText() : T('save.failed')); return false; }
           setOpen(selected, true);
           reveal(node.id);
           Store.set('lastSaveTarget', selected);
@@ -435,7 +442,7 @@ var Collections = (function () {
           Editor.clearHistoryMark(); // saved in the app: a loaded MCP history entry is reviewed
           App.saveWorkspace();
           changed();
-          toast('Saved "' + name + '"');
+          toast(T('common.saved', { name: name }));
         }
       }]
     });
@@ -451,8 +458,8 @@ var Collections = (function () {
     host = hostEl;
     listEl = h('div', { class: 'tree', id: 'collections-tree' });
     host.appendChild(h('div', { class: 'sb-actions' },
-      h('button', { class: 'btn', id: 'new-collection', text: '+ New collection', onclick: newCollection }),
-      h('button', { class: 'btn', id: 'import-collection', text: 'Import', onclick: importCollection })));
+      h('button', { class: 'btn', id: 'new-collection', text: T('collections.new'), onclick: newCollection }),
+      h('button', { class: 'btn', id: 'import-collection', text: T('common.import'), onclick: importCollection })));
     host.appendChild(listEl);
     render();
   }

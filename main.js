@@ -1,5 +1,5 @@
 'use strict';
-/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI -- window globals used by the smoke-test functions below, which run in the renderer */
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI, UIText, I18n, T, setText, setProp, asDetail, h, toast, openModal -- window globals used by the smoke-test functions below, which run in the renderer */
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,6 +15,7 @@ let host = null; // the bridge the interface talks to (lib/host.js): requests, d
 let dataDir = null;
 let updates = null; // the version and the in-app update (lib/updates.js)
 let smokeInstalled = false; // a smoke run's stand-in for "the installer was started"
+let smokeSaveName = null; // the file name a smoke run's last save dialog would have suggested
 
 // Saved data stays in %APPDATA%\api-tester whatever the product name is (the installed app is called Jawab); the MCP server computes the same path (mcp/config.js).
 app.setPath('userData', path.join(app.getPath('appData'), 'api-tester'));
@@ -107,7 +108,10 @@ function registerIpc() {
     dialogs: {
       pickFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] })),
       openTextFile: async () => first(await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] })),
-      saveFile: async (name) => { const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath; },
+      saveFile: async (name) => {
+        if (SMOKE) { smokeSaveName = name; return null; } // no dialog in a smoke run: note the suggested name, as if cancelled
+        const r = await dialog.showSaveDialog(mainWindow, { defaultPath: name }); return r.canceled || !r.filePath ? null : r.filePath;
+      },
     },
     onStoreChanged: (name) => {
       if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('store-changed', name);
@@ -192,6 +196,7 @@ function runSmoke(win) {
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
+        if (req.url === '/never') return; // no answer: the request stays out until it is cancelled
         if (req.url.split('?')[0] === '/graphql') { // tiny fake GraphQL endpoint: introspection fixture, otherwise echo the posted body
           res.setHeader('content-type', 'application/json');
           let j;
@@ -231,6 +236,9 @@ function runSmoke(win) {
       } else gql.notes.push('introspection sent as POST with the Bearer token and a JSON Content-Type');
       if (gql.problems.length) gql.problems.forEach((p) => errors.push('graphql: ' + p));
       else console.log('  GraphQL checks: ' + gql.notes.join('; '));
+      const exported = await smokeExportName(wc);
+      if (exported.problems.length) exported.problems.forEach((p) => errors.push('export: ' + p));
+      else console.log('  Export checks: ' + exported.notes.join('; '));
       const imp = await wc.executeJavaScript(`(${smokeImport.toString()})()`);
       if (imp.problems.length) imp.problems.forEach((p) => errors.push('import: ' + p));
       else console.log('  Import checks: ' + imp.notes.join('; '));
@@ -250,6 +258,12 @@ function runSmoke(win) {
       const upd = await smokeUpdates(wc);
       if (upd.problems.length) upd.problems.forEach((p) => errors.push('updates: ' + p));
       else console.log('  Update checks: ' + upd.notes.join('; '));
+      const language = await wc.executeJavaScript(`(${smokeLanguage.toString()})()`);
+      if (language.problems.length) language.problems.forEach((p) => errors.push('language: ' + p));
+      else console.log('  Language checks: ' + language.notes.join('; '));
+      const panels = await wc.executeJavaScript(`(${smokePanelsLanguage.toString()})(${port})`);
+      if (panels.problems.length) panels.problems.forEach((p) => errors.push('panels language: ' + p));
+      else console.log('  Panel language checks: ' + panels.notes.join('; '));
       // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
       try {
         const dataDir = path.join(app.getPath('userData'), 'data');
@@ -617,6 +631,34 @@ async function smokeGraphql(port) {
   return { problems, notes };
 }
 
+/** Smoke: exporting a collection with an Arabic name suggests that name. Leaves the collections as it found them. */
+async function smokeExportName(wc) {
+  const problems = [], notes = [];
+  const cases = [ // [collection name, suggested file name without .json]
+    ['مجموعة 1', 'مجموعة 1'],
+    ['می\u200Cخواهم', 'می\u200Cخواهم'], // a non-joiner between letters is part of the word
+    ['क्\u200Dष', 'क्\u200Dष'], // a joiner after a mark, before a letter
+    ['\u200Ca\u200C b\u200D', '_a_ b_'], // anywhere else a joiner is not
+    ['My API (v2)', 'My API _v2_'],
+    ['\u3164', 'collection'], // a letter that shows nothing
+    ['\u0301\u0302', 'collection'], // marks alone
+  ];
+  for (const [name, expected] of cases) {
+    smokeSaveName = null;
+    await wc.executeJavaScript(`(() => {
+      App.collections.push({ id: 'smoke_export', name: ${JSON.stringify(name)}, items: [] });
+      Collections.render();
+      document.querySelector('#collections-tree .tree-row[data-id="smoke_export"] .tree-menu').click();
+      [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent === 'Export').click();
+    })()`);
+    for (let i = 0; i < 40 && smokeSaveName === null; i++) await new Promise((r) => setTimeout(r, 50));
+    if (smokeSaveName !== expected + '.json') problems.push('suggested export name for ' + JSON.stringify(name) + ': ' + JSON.stringify(smokeSaveName));
+    await wc.executeJavaScript(`(() => { App.collections = App.collections.filter((c) => c.id !== 'smoke_export'); Collections.render(); })()`);
+  }
+  if (!problems.length) notes.push('a suggested file name keeps any script and is never invisible');
+  return { problems, notes };
+}
+
 // Runs inside the renderer, after smokeGraphql: Collections.importFile with small inline Postman documents (never files).
 // Puts App.envs, App.globals, App.activeEnv and App.collections back as it found them, so the steps after it see what they expect.
 async function smokeImport() {
@@ -914,6 +956,15 @@ async function smokeLearn() {
     open('send');
     await waitFor(() => $('replace-btn'), 'another prompt');
     check(described('the second prompt', 'replace-btn', 'replace-cancel') !== firstQuestion, 'two prompts share a question id');
+    // the interface language is not the lesson's: its three texts stay. This prompt was opened in English, so
+    // the Cancel that ask() made was given the same words again: only setText() takes its message away
+    const arCancel = UIText.TEXT.ar['common.cancel'];
+    UIText.TEXT.ar['common.cancel'] = 'إلغاء';
+    I18n.set('ar');
+    promptSays('en', 'interface switched to Arabic');
+    I18n.set('en');
+    promptSays('en', 'interface switched back to English');
+    if (arCancel === undefined) delete UIText.TEXT.ar['common.cancel']; else UIText.TEXT.ar['common.cancel'] = arCancel;
     // cleared by something else while it holds the focus: the address box takes it
     const clearedBy = async (what, action) => {
       open('send');
@@ -927,7 +978,7 @@ async function smokeLearn() {
     await clearedBy('an outside reload', async () => { await Data.flush(); await App.applyExternal('environments'); });
     await clearedBy('the MCP gate', () => {
       App.mcpFromHistory = 'smoke';
-      check(Editor.mcpGate('http://smoke.invalid/', 'url', 'Send', () => {}), 'the MCP gate did not ask');
+      check(Editor.mcpGate('http://smoke.invalid/', 'url', 'mcp.sendAnyway', () => {}), 'the MCP gate did not ask');
       described('the MCP prompt', 'mcp-confirm', 'mcp-confirm-cancel');
     });
     check($('editor-prompt').lang === '' && $('editor-prompt').dir === '', 'the MCP prompt kept the lesson language');
@@ -1502,7 +1553,7 @@ async function smokeExternal(wc, ext) {
       await Data.flush();
       window.__toasts = [];
       const orig = window.toast;
-      window.toast = function (m, k) { window.__toasts.push(String(m)); return orig.apply(this, arguments); };
+      window.toast = function (m, k) { const out = orig.apply(this, arguments); window.__toasts.push(document.getElementById('toast').textContent); return out; };
       const col = App.collections.find((c) => c.items.some((n) => n.type === 'request'));
       const req = col.items.find((n) => n.type === 'request');
       App.expanded[col.id] = true;
@@ -1678,7 +1729,7 @@ async function smokeExternal(wc, ext) {
       });
       await waitFor(`!!(App.collections[0] && JSON.stringify(App.collections).includes('"previousHost":"https://127.0.0.1:1"'))`, 3000);
       await js(`Editor.load(findNode(App.collections, window.__linked).node.request, window.__linked)`);
-      const gate = await js(`({ down: Editor.mcpGate('http://127.0.0.1:1/x', 'url', 'Send', function () {}), same: (Editor.clearPrompt(), Editor.mcpGate('https://127.0.0.1:1/x', 'url', 'Send', function () {})) })`);
+      const gate = await js(`({ down: Editor.mcpGate('http://127.0.0.1:1/x', 'url', 'mcp.sendAnyway', function () {}), same: (Editor.clearPrompt(), Editor.mcpGate('https://127.0.0.1:1/x', 'url', 'mcp.sendAnyway', function () {})) })`);
       await js(`Editor.clearPrompt()`);
       if (!gate.down || gate.same) problems.push('R2-hardening: https -> http on the same host did not ask / the unchanged scheme asked: ' + JSON.stringify(gate));
       else notes.push('R2-hardening scheme downgrade asks, same origin does not');
@@ -1738,6 +1789,227 @@ async function smokeUpdates(wc) {
     }
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer: text bound to a key is rewritten where it is when the language changes. Ends in English, TEXT.ar as found.
+async function smokeLanguage() {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const added = [];
+  const arabic = (key, text) => { added.push([key, UIText.TEXT.ar[key]]); UIText.TEXT.ar[key] = text; };
+  const made = [];
+  const put = (el) => { document.body.appendChild(el); made.push(el); return el; };
+  let dialog = null, listening = true;
+  try {
+    arabic('common.delete', 'حذف');
+    arabic('common.confirm', 'اضغط مرة أخرى للتأكيد');
+    const b = put(h('button', { text: T('common.delete'), title: T('common.close') }));
+    b.focus();
+    I18n.set('ar');
+    check(document.documentElement.dir === 'rtl' && document.documentElement.lang === 'ar' && I18n.lang() === 'ar', 'page direction');
+    check(b.textContent === 'حذف' && document.activeElement === b, 'rewritten in place, focus kept');
+    setText(b, T('common.confirm')); I18n.set('en');
+    check(b.textContent === 'Click again to confirm', 'the current words, not the first ones');
+    setText(b, 'x'); I18n.set('ar'); I18n.set('en');
+    check(b.textContent === 'x', 'a plain string drops the message');
+    check(document.documentElement.dir === 'ltr' && document.documentElement.lang === 'en', 'back to left to right');
+    notes.push('rewritten in place, focus kept');
+
+    UIText.TEXT.en['smoke.value'] = 'Saved {name}';
+    UIText.TEXT.en['smoke.fail'] = 'Failed: {why}';
+    arabic('smoke.value', 'حُفظ {name}');
+    arabic('smoke.fail', 'فشل: {why}');
+    const v = put(h('span', { text: T('smoke.value', { name: 'a.json' }) }));
+    const d = put(h('span', { text: T('smoke.fail', { why: asDetail('bad file') }) }));
+    const option = h('option', { value: 'o', text: T('smoke.value', { name: 'a.json' }) });
+    put(h('select', {}, option));
+    UIText.TEXT.en['smoke.same'] = 'Same';
+    const same = put(h('span', { text: T('smoke.same') })); // English only, so nothing changes
+    const node = same.firstChild;
+    const child = put(h('div', {}, T('common.delete')));
+    const both = put(h('div', { text: T('common.delete'), attrs: { 'aria-label': T('common.delete'), 'data-x': T('common.delete') } }, h('b', { text: 'kept' })));
+    const pic = put(h('img', { alt: T('common.delete') }));
+    const field = put(h('input', { placeholder: T('common.delete') }));
+    I18n.set('ar');
+    const value = v.querySelector('bdi');
+    check(!!value && value.textContent === 'a.json' && !value.hasAttribute('dir') && v.textContent === 'حُفظ a.json', 'a value in Arabic is isolated: ' + v.innerHTML);
+    const det = d.querySelector('bdi');
+    check(!!det && det.lang === 'en' && det.dir === 'ltr' && det.textContent === 'bad file', 'a detail in Arabic is English, left to right: ' + d.innerHTML);
+    check(option.childNodes.length === 1 && option.textContent === UIText.plain('ar', T('smoke.value', { name: 'a.json' })) && option.value === 'o', 'an option gets plain()');
+    check(same.firstChild === node, 'unchanged text keeps its node');
+    check(child.firstChild.tagName === 'SPAN' && child.textContent === 'حذف', 'a message as a child is a span');
+    check(both.textContent === 'حذفkept' && both.getAttribute('aria-label') === 'حذف' && both.getAttribute('data-x') === 'حذف', 'words beside other children, and attrs: ' + both.outerHTML);
+    check(pic.alt === 'حذف' && field.placeholder === 'حذف', 'alt and placeholder');
+    I18n.set('en');
+    check(v.childNodes.length === 1 && v.textContent === 'Saved a.json' && d.childNodes.length === 1 && d.textContent === 'Failed: bad file', 'English is one plain text node');
+    check(field.placeholder === 'Delete', 'placeholder back to English');
+    setProp(field, 'placeholder', 'typed'); I18n.set('ar'); I18n.set('en');
+    check(field.placeholder === 'typed', 'a plain string drops a property message');
+    const hostile = put(h('span', { text: T('smoke.value', { name: 'a\u2066\u2069\u202Eb' }) }));
+    I18n.set('ar');
+    const inside = hostile.querySelector('bdi');
+    check(!!inside && inside.textContent === 'a\u202Eb', 'a value keeps its isolate controls inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
+    I18n.set('en');
+    check(hostile.textContent === 'Saved a\u2066\u2069\u202Eb', 'in English a value is shown as it came: ' + JSON.stringify(hostile.textContent));
+    notes.push('values and English details isolated');
+
+    // whoever writes last wins: a direct write is not undone by a language change, for words and title apart
+    const w = put(h('button', { text: T('common.delete'), title: T('common.delete') }));
+    w.textContent = 'Cancel'; // other words: the same words again leave Chromium's text node, and look like no write at all
+    I18n.set('ar');
+    check(w.textContent === 'Cancel' && w.title === 'حذف', 'a direct text write was undone, or took the title with it: ' + w.outerHTML);
+    w.title = 'mine';
+    I18n.set('en');
+    check(w.textContent === 'Cancel' && w.title === 'mine', 'a direct title write was undone');
+
+    const s = put(h('button', { text: T('common.delete') }));
+    setText(s, 'Delete'); // the words it shows already: Chromium keeps the text node, so only setText can tell
+    I18n.set('ar');
+    check(s.textContent === 'Delete', 'setText with the same words did not drop the message');
+    I18n.set('en');
+
+    // a bare asDetail() is not words: it would show as [object Object]
+    const bad = asDetail('x');
+    [['setText', () => setText(s, bad)], ['setProp', () => setProp(s, 'title', bad)], ['toast', () => toast(bad)],
+      ['h text', () => h('span', { text: bad })], ['h title', () => h('span', { title: bad })],
+      ['h attrs', () => h('span', { attrs: { 'aria-label': bad } })], ['h child', () => h('span', {}, [bad])]].forEach(([what, make]) => {
+      let said = '';
+      try { make(); } catch (e) { said = e.message; }
+      check(said.includes('asDetail'), 'a bare asDetail() was taken by ' + what + ': ' + said);
+    });
+    notes.push('same words unbind, a bare detail is refused');
+
+    // the static words of index.html
+    const fb = document.getElementById('feedback'), method = document.getElementById('method-select'), url = document.getElementById('url-input');
+    const words = () => [fb.textContent, fb.title, method.getAttribute('aria-label'), url.placeholder].join('|');
+    const was = words();
+    arabic('topbar.feedback', 'ملاحظاتك');
+    arabic('topbar.feedbackTitle', 'عنوان');
+    arabic('request.method', 'طريقة');
+    arabic('request.urlPlaceholder', 'عنوان {{variables}}');
+    I18n.set('ar');
+    check(words() === 'ملاحظاتك|عنوان|طريقة|عنوان {{variables}}', 'index.html words did not change: ' + words());
+    I18n.set('en');
+    check(words() === was, 'index.html words came back different: ' + words());
+    notes.push('index.html words round trip');
+
+    let told = 0;
+    I18n.onChange(() => { if (listening) told++; });
+    dialog = openModal({ title: T('common.delete'), actions: [{ label: T('common.delete') }] });
+    toast(T('common.delete'));
+    I18n.set('ar');
+    I18n.set('ar');
+    const bar = document.getElementById('toast');
+    check(dialog.el.querySelector('.modal-head span').textContent === 'حذف' && dialog.el.querySelector('.modal-foot button').textContent === 'حذف', 'the open dialog');
+    check(bar.textContent === 'حذف', 'the toast');
+    check(told === 1, 'onChange told ' + told + ' times');
+    I18n.set('en');
+    check(bar.textContent === 'Delete' && dialog.el.querySelector('.modal-foot button').textContent === 'Delete', 'dialog and toast back');
+    const shown = bar.firstChild;
+    toast(T('common.delete'));
+    check(bar.firstChild !== shown, 'a repeated toast is written again, so it is heard again');
+    toast('plain');
+    check(bar.textContent === 'plain', 'a plain toast');
+    notes.push('open dialog and toast rewritten');
+    dialog.close();
+
+    // a toast that has faded out is still in the page as a live region: a language change must not write it again
+    const until = async (test) => { const end = Date.now() + 6000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); };
+    toast(T('common.delete'));
+    await until(() => bar.className === '');
+    check(bar.textContent === 'Delete', 'the toast lost its words before it had faded');
+    toast(T('common.confirm')); // a newer one, while the last is fading
+    await new Promise((r) => setTimeout(r, 400));
+    check(bar.textContent === 'Click again to confirm', 'a newer toast was cleared: "' + bar.textContent + '"');
+    await until(() => bar.textContent === '');
+    I18n.set('ar');
+    check(bar.textContent === '' && !bar.hasAttribute('data-t'), 'an expired toast changed on a switch: "' + bar.textContent + '"');
+    I18n.set('en');
+    notes.push('an expired toast stays as it is');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    listening = false;
+    added.reverse().forEach(([key, text]) => { if (text === undefined) delete UIText.TEXT.ar[key]; else UIText.TEXT.ar[key] = text; });
+    if (window.I18n) I18n.set('en');
+    delete UIText.TEXT.en['smoke.value'];
+    delete UIText.TEXT.en['smoke.fail'];
+    delete UIText.TEXT.en['smoke.same'];
+    if (dialog) dialog.close();
+    made.forEach((el) => el.remove());
+    document.getElementById('toast').className = '';
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer: the request and response panels keep their English words across a change to Arabic and back,
+// with a response on screen, with a send running and with an error shown. TEXT.ar is left as found.
+async function smokePanelsLanguage(port) {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const $ = (id) => document.getElementById(id);
+  const until = async (test, what) => { const end = Date.now() + 8000; while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); check(test(), 'timed out: ' + what); };
+  const added = [];
+  const arabic = (key, text) => { added.push([key, UIText.TEXT.ar[key]]); UIText.TEXT.ar[key] = text; };
+  const words = () => {
+    const out = [];
+    for (const root of ['reqline', 'req-pane', 'resp-pane', 'update-bar'].map($)) {
+      out.push(root.textContent);
+      for (const el of [root, ...root.querySelectorAll('*')]) {
+        for (const name of ['title', 'placeholder', 'alt', 'aria-label']) if (el.hasAttribute(name)) out.push(name + '=' + el.getAttribute(name));
+      }
+    }
+    return out;
+  };
+  const roundTrip = (what, arabicWords) => {
+    const before = words();
+    I18n.set('ar');
+    const there = words().join('\n');
+    check(arabicWords.every((w) => there.includes(w)), what + ': the Arabic words are not shown');
+    I18n.set('en');
+    const after = words();
+    const differs = before.findIndex((w, i) => w !== after[i]);
+    check(before.length === after.length && differs < 0, what + ': English came back different: "' + before[differs] + '" -> "' + after[differs] + '"');
+  };
+  const send = (url) => { $('url-input').value = url; $('url-input').dispatchEvent(new Event('input', { bubbles: true })); $('send-btn').click(); };
+  try {
+    arabic('request.send', 'إرسال');
+    arabic('common.cancel', 'إلغاء');
+    arabic('tab.body', 'المحتوى');
+    Learn.leave();
+    App.globals = [];
+    Editor.load(normalizeRequest({
+      method: 'POST', body: { mode: 'raw', rawType: 'json', raw: '{}' },
+      auth: { type: 'oauth2', tokenInfo: 'Token received (HTTP 200)' }
+    }), null);
+    const base = 'http://127.0.0.1:' + port;
+    send(base + '/echo?x=1');
+    await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'the response');
+    ['Params', 'Headers', 'Body', 'Auth', 'Vars', 'Settings'].forEach((tab) => { ReqUI.selectTab(tab); roundTrip('the ' + tab + ' tab with a response', ['إرسال', 'المحتوى']); });
+    ReqUI.selectTab('Params');
+    send(base + '/never');
+    check($('send-btn').textContent === 'Cancel', 'a send running: the button says ' + $('send-btn').textContent);
+    roundTrip('a send running', ['إلغاء']);
+    I18n.set('ar');
+    check($('send-btn').textContent === 'إلغاء', 'a send running, in Arabic: the button says ' + $('send-btn').textContent);
+    $('send-btn').click(); // cancels
+    await until(() => $('send-btn').textContent === 'إرسال', 'the button back to Send, in Arabic');
+    I18n.set('en');
+    check($('send-btn').textContent === 'Send', 'the button after the cancel: ' + $('send-btn').textContent);
+    check($('resp-status').textContent === 'Cancelled' && !!document.querySelector('#resp-content .error-box'), 'no error box after a cancel: ' + $('resp-status').textContent);
+    roundTrip('an error shown', ['إرسال']);
+    send(base + '/echo');
+    await until(() => /^200 OK/.test($('resp-status').textContent) && $('send-btn').textContent === 'Send', 'a send after the switches');
+    notes.push('request and response panels round trip, the Send button follows a running send');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    added.reverse().forEach(([key, text]) => { if (text === undefined) delete UIText.TEXT.ar[key]; else UIText.TEXT.ar[key] = text; });
+    if (window.I18n) I18n.set('en');
+    Editor.load(normalizeRequest({}), null);
+    await Data.flush(); // nothing left to be written after the next check empties the data folder
   }
   return { problems, notes };
 }

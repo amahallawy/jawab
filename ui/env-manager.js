@@ -8,9 +8,9 @@ var Envs = (function () {
   function renderSelect() {
     var sel = document.getElementById('env-select');
     clear(sel);
-    sel.appendChild(h('option', { value: '', text: 'No environment', selected: App.activeEnv === '' }));
+    sel.appendChild(h('option', { value: '', text: T('env.none'), selected: App.activeEnv === '' }));
     App.envs.forEach(function (e) {
-      sel.appendChild(h('option', { value: e.id, text: e.name || '(unnamed)', selected: App.activeEnv === e.id }));
+      sel.appendChild(h('option', { value: e.id, text: e.name || T('env.unnamed'), selected: App.activeEnv === e.id }));
     });
   }
 
@@ -32,19 +32,19 @@ var Envs = (function () {
     function renderList() {
       clear(list);
       list.appendChild(h('button', {
-        class: 'env-item' + (selected === GLOBALS ? ' active' : ''), text: 'Globals', title: 'Always applied; the active environment overrides these',
+        class: 'env-item' + (selected === GLOBALS ? ' active' : ''), text: T('env.globals'), title: T('env.globalsHint'),
         onclick: function () { selected = GLOBALS; renderList(); renderDetail(); }
       }));
       App.envs.forEach(function (e) {
         list.appendChild(h('button', {
           class: 'env-item' + (selected === e.id ? ' active' : '') + (App.activeEnv === e.id ? ' is-active-env' : ''),
-          text: e.name || '(unnamed)', onclick: function () { selected = e.id; renderList(); renderDetail(); }
+          text: e.name || T('env.unnamed'), onclick: function () { selected = e.id; renderList(); renderDetail(); }
         }));
       });
       list.appendChild(h('button', {
-        class: 'btn add-env', text: '+ New environment',
+        class: 'btn add-env', text: T('env.new'),
         onclick: function () {
-          var env = { id: uid(), name: 'New environment', vars: [] };
+          var env = { id: uid(), name: UIText.plain(I18n.lang(), T('name.newEnvironment')), vars: [] };
           App.envs.push(env); selected = env.id; afterChange(); renderList(); renderDetail();
         }
       }));
@@ -56,18 +56,18 @@ var Envs = (function () {
       var env = current();
       var vars = selected === GLOBALS ? App.globals : env.vars;
       if (selected === GLOBALS) {
-        detail.appendChild(h('div', { class: 'env-title', text: 'Globals' }));
-        detail.appendChild(h('div', { class: 'muted', text: 'Applied to every request. Variables with the same name in the active environment win.' }));
+        detail.appendChild(h('div', { class: 'env-title', text: T('env.globals') }));
+        detail.appendChild(h('div', { class: 'muted', text: T('env.globalsNote') }));
       } else {
         var nameIn = h('input', {
-          type: 'text', value: env.name, class: 'env-name', placeholder: 'Environment name', spellcheck: false,
-          oninput: function (e) { env.name = e.target.value; App.saveEnvs(); renderSelect(); var b = list.querySelector('.env-item.active'); if (b) b.textContent = env.name || '(unnamed)'; }
+          type: 'text', value: env.name, class: 'env-name', placeholder: T('env.namePlaceholder'), spellcheck: false,
+          oninput: function (e) { env.name = e.target.value; App.saveEnvs(); renderSelect(); var b = list.querySelector('.env-item.active'); if (b) setText(b, env.name || T('env.unnamed')); }
         });
-        var delBtn = h('button', { class: 'btn danger', text: 'Delete' });
+        var delBtn = h('button', { class: 'btn danger', text: T('common.delete') });
         delBtn.addEventListener('click', function () {
           if (!delBtn.classList.contains('confirm')) {
-            delBtn.classList.add('confirm'); delBtn.textContent = 'Click again to confirm';
-            deleteTimer = setTimeout(function () { delBtn.classList.remove('confirm'); delBtn.textContent = 'Delete'; }, 3000);
+            delBtn.classList.add('confirm'); setText(delBtn, T('common.confirm'));
+            deleteTimer = setTimeout(function () { delBtn.classList.remove('confirm'); setText(delBtn, T('common.delete')); }, 3000);
             return;
           }
           App.envs = App.envs.filter(function (e) { return e.id !== env.id; });
@@ -77,8 +77,8 @@ var Envs = (function () {
         });
         detail.appendChild(h('div', { class: 'env-toolbar' }, nameIn,
           h('button', {
-            class: 'btn', text: 'Duplicate', onclick: function () {
-              var copy = { id: uid(), name: env.name + ' copy', vars: env.vars.map(function (v) {
+            class: 'btn', text: T('common.duplicate'), onclick: function () {
+              var copy = { id: uid(), name: env.name + UIText.plain(I18n.lang(), T('name.copySuffix')), vars: env.vars.map(function (v) {
                 var c = { key: v.key, value: v.value, enabled: v.enabled !== false, secret: v.secret === true };
                 if (v.modifiedBy === 'mcp') { c.modifiedBy = 'mcp'; c.modifiedAt = v.modifiedAt; if (typeof v.previousValue === 'string') c.previousValue = v.previousValue; } // a copy does not launder an MCP change
                 return c;
@@ -99,9 +99,9 @@ var Envs = (function () {
       renderList(); renderDetail();
     };
     openModal({
-      title: 'Manage environments', wide: true,
+      title: T('env.manageTitle'), wide: true,
       content: h('div', { class: 'env-modal' }, list, detail),
-      actions: [{ label: 'Done', primary: true }],
+      actions: [{ label: T('common.done'), primary: true }],
       onClose: function () { clearTimeout(deleteTimer); refreshManager = null; App.saveEnvs(); renderSelect(); }
     });
   }

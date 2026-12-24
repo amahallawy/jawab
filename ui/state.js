@@ -30,7 +30,7 @@ var Data = (function () {
       if (r && r.conflict) { if (api.onConflict) api.onConflict(name); return false; } // someone else changed the file since we read it
       return true;
     }, function (e) {
-      toast('Could not save ' + name + ': ' + ((e && e.message) || e), 'error');
+      toast(T('data.saveFailed', { name: T('data.' + name), why: asDetail((e && e.message) || e) }), 'error');
       return false;
     });
   }
@@ -40,7 +40,7 @@ var Data = (function () {
     return Promise.all(NAMES.map(function (n) {
       return window.api.storeRead(n).then(function (v) { return v; }, function (e) {
         blocked[n] = true;
-        toast('Could not read ' + n + ': ' + ((e && e.message) || e) + ' (changes to it will not be saved)', 'error');
+        toast(T('data.readFailed', { name: T('data.' + n), why: asDetail((e && e.message) || e) }), 'error');
         return null;
       });
     })).then(function (vals) {
@@ -55,7 +55,7 @@ var Data = (function () {
         window.api.storeWrite('workspace', docs.workspace),
         window.api.storeWrite('environments', docs.environments)
       ]).then(function () { LEGACY.forEach(function (k) { Store.remove(k); }); }, function (e) {
-        toast('Migration from old storage failed: ' + ((e && e.message) || e), 'error');
+        toast(T('data.migrationFailed', { why: asDetail((e && e.message) || e) }), 'error');
       });
     });
   }
@@ -184,11 +184,12 @@ var App = {
         } else App.history = disk;
         HistoryUI.render();
       }
-      if (lostLocal && name !== 'history') toast('Changed outside the app \u2014 your last change to ' + name + ' was not saved', 'error');
-      else toast('Updated by an external tool', 'subtle');
+      if (lostLocal && name !== 'history') toast(T('data.changedOutside', { name: T('data.' + name) }), 'error');
+      else toast(T('data.updated'), 'subtle');
     }, function (e) {
       if (lostLocal) App.unsavedAfterFailedReload[name] = true; // say so again when the file can be read and replaces what is shown
-      toast('Could not reload ' + name + ': ' + ((e && e.message) || e) + (lostLocal ? ' Your last change to ' + name + ' was not saved.' : ''), 'error');
+      var values = { name: T('data.' + name), why: asDetail((e && e.message) || e) };
+      toast(lostLocal ? T('data.reloadFailedLost', values) : T('data.reloadFailed', values), 'error');
     });
   },
   applyCollectionsDoc: function (doc) {

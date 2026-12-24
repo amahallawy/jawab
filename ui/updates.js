@@ -5,7 +5,7 @@
 
   function key(s) { return s.status + ':' + (s.latest || ''); }
   function btn(label, primary, onClick) { return h('button', { class: 'btn' + (primary ? ' primary' : ''), text: label, onclick: onClick }); }
-  function later(s) { return btn('Later', false, function () { dismissed = key(s); bar.hidden = true; }); }
+  function later(s) { return btn(T('update.later'), false, function () { dismissed = key(s); bar.hidden = true; }); }
 
   function show(isError, text) {
     clear(bar);
@@ -15,11 +15,13 @@
     bar.hidden = false;
   }
 
+  function why(s) { return s.error ? asDetail(s.error) : T('update.unknownError'); }
+
   function call(name) {
     window.api[name]().then(function (r) {
       if (r && r.status) render(r, false);
-      else if (r && r.installing === false) toast('There is no downloaded update to install', 'error');
-    }, function (e) { toast('Update failed: ' + ((e && e.message) || e), 'error'); });
+      else if (r && r.installing === false) toast(T('update.nothingToInstall'), 'error');
+    }, function (e) { toast(T('update.failed', { why: asDetail((e && e.message) || e) }), 'error'); });
   }
 
   /** @param {object} s  the state from lib/updates.js  @param {boolean} pushed  it arrived as a change, not as the answer to a call */
@@ -31,17 +33,17 @@
     if (dismissed === key(s)) { bar.hidden = true; return; }
     var v = s.latest || '';
     if (s.status === 'available') {
-      show(false, 'Version ' + v + ' is available.', btn('Update', true, function () { call('updateDownload'); }), later(s));
+      show(false, T('update.available', { version: v }), btn(T('update.update'), true, function () { call('updateDownload'); }), later(s));
     } else if (s.status === 'downloading') {
-      show(false, 'Downloading version ' + v + '… ' + (s.percent || 0) + '%');
+      show(false, T('update.downloading', { version: v, percent: s.percent || 0 }));
     } else if (s.status === 'ready') {
-      show(false, 'Version ' + v + ' is downloaded. Restart Jawab to finish; it also installs when you close the app.', btn('Restart now', true, function () { call('updateInstall'); }), later(s));
+      show(false, T('update.ready', { version: v }), btn(T('update.restart'), true, function () { call('updateInstall'); }), later(s));
     } else if (s.status === 'error' && s.latest) {
-      show(true, 'The update could not be downloaded: ' + (s.error || 'unknown error'), btn('Try again', false, function () { call('updateCheck'); }), later(s));
+      show(true, T('update.downloadFailed', { why: why(s) }), btn(T('update.tryAgain'), false, function () { call('updateCheck'); }), later(s));
     } else {
       bar.hidden = true;
-      if (pushed && s.manual && s.status === 'none') toast('Jawab is up to date');
-      else if (pushed && s.manual && s.status === 'error') toast('Could not check for updates: ' + (s.error || 'unknown error'), 'error');
+      if (pushed && s.manual && s.status === 'none') toast(T('update.upToDate'));
+      else if (pushed && s.manual && s.status === 'error') toast(T('update.checkFailed', { why: why(s) }), 'error');
     }
   }
 
