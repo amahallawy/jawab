@@ -466,21 +466,25 @@
     });
   }
 
-  /** The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. */
+  /**
+   * The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. In Arabic each value and detail
+   * is to be isolated by whoever shows it, so they come without isolate controls of their own, which could end that isolation
+   * early.
+   */
   function parts(lang, msg) {
     var out = [];
     addMessage(out, lang, msg);
+    if (lang === 'ar') {
+      out.forEach(function (part) { if (part.kind !== 'own') part.text = part.text.replace(ISOLATE_CONTROLS, ''); });
+    }
     return out;
   }
 
-  /**
-   * The text of a message as one string, for attributes and <option>. In Arabic each value and detail is isolated, without
-   * any isolate controls of its own, which could otherwise end the isolation early.
-   */
+  /** The text of a message as one string, for attributes and <option>. In Arabic each value and detail is isolated. */
   function plain(lang, msg) {
     return parts(lang, msg).map(function (part) {
       if (lang !== 'ar' || part.kind === 'own') return part.text;
-      return '\u2068' + part.text.replace(ISOLATE_CONTROLS, '') + '\u2069';
+      return '\u2068' + part.text + '\u2069';
     }).join('');
   }
 

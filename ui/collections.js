@@ -106,7 +106,10 @@ var Collections = (function () {
   function exportCollection(id) {
     var f = findNode(App.collections, id);
     if (!f) return;
-    var safe = f.node.name.replace(/[^\p{L}\p{M}\p{N}_.\- ]+/gu, '_').trim() || 'collection';
+    // Letters, marks and digits of any script. U+200C and U+200D stay where they join or part letters (Persian, Indic scripts).
+    var safe = f.node.name.replace(/(?:(?!(?<=[\p{L}\p{M}])[\u200C\u200D](?=\p{L}))[^\p{L}\p{M}\p{N}_.\- ])+/gu, '_').trim();
+    // Without a letter or digit that shows (only marks, or fillers such as U+3164) the file would have no name to see.
+    if (!/(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}]/u.test(safe)) safe = 'collection';
     window.api.saveFile({ data: JSON.stringify(exportDoc(f.node), null, 2), encoding: 'utf8', defaultName: safe + '.json' }).then(function (r) {
       if (r && r.saved) toast(T('collections.exported', { file: basename(r.path) }));
     }, function (e) { toast(T('collections.exportFailed', { why: asDetail((e && e.message) || e) }), 'error'); });

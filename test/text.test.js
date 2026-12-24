@@ -105,6 +105,14 @@ test('a value cannot close or open an isolate in an Arabic sentence', (t) => {
   assert.equal(plain('en', msg), '[a\u2069\u202Eb\u2067c]');
 });
 
+test('in Arabic parts() gives other people\'s words without isolate controls, for every way of showing them', (t) => {
+  add(t, 'en', { 't.v': '[{v}] {why}' });
+  const msg = message('t.v', { v: 'a\u2069\u202E', why: detail('\u2066b\u2067c\u2068') });
+  const values = (lang) => parts(lang, msg).filter((p) => p.kind !== 'own').map((p) => p.text);
+  assert.deepEqual(values('ar'), ['a\u202E', 'bc']);
+  assert.deepEqual(values('en'), ['a\u2069\u202E', '\u2066b\u2067c\u2068']); // English is shown as it came
+});
+
 test('message() is frozen and isMessage() knows only its results', () => {
   const values = { n: 1 };
   const msg = message('t.n', values);

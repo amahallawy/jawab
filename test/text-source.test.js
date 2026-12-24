@@ -6,7 +6,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { TEXT } = require('../ui/text.js');
 
-/** The files whose words are all in ui/text.js. */
+/**
+ * The files whose words are all in ui/text.js.
+ *
+ * The check below reads one line at a time and looks for a quoted word where a line puts text in front of a person. Do not
+ * trust it for these shapes, which it cannot see: a table of labels ([['id', 'Label']], { id: 'Label' }), a word returned
+ * from a function, a child argument of h() (h('b', {}, 'Label')), and a word on a continuation line of a statement.
+ */
 const MOVED = fs.readdirSync(path.join(__dirname, '..', 'ui'))
   .filter((f) => f.endsWith('.js') && f !== 'text.js' && f !== 'learn.js') // the texts themselves; the lesson keeps its own
   .map((f) => 'ui/' + f);

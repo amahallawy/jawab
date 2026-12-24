@@ -23,8 +23,10 @@ Design: `docs/superpowers/specs/2026-12-23-arabic-interface-design.md`.
 - **Option A.** An element keeps its messages on itself and carries `data-t`;
   `I18n.set` rewrites the ones in the document (`ui/i18n.js`). No registry, so
   nothing to clean up.
-- **One text file**, `ui/text.js`, holds every interface word in both
-  languages, used by the page and by the tests.
+- **One text file**, `ui/text.js`, holds the interface's words, used by the
+  page and by the tests. The English ones are there; the Arabic ones arrive
+  with #127. The lessons keep their own text (`lib/lessons.js`,
+  `ui/learn.js`).
 - **The first language follows the system, and is not saved** until someone
   uses the menu, so the first host opened does not decide for the other.
 - **An element bound to a message is only written through `setText` or

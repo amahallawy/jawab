@@ -634,17 +634,28 @@ async function smokeGraphql(port) {
 /** Smoke: exporting a collection with an Arabic name suggests that name. Leaves the collections as it found them. */
 async function smokeExportName(wc) {
   const problems = [], notes = [];
-  smokeSaveName = null;
-  await wc.executeJavaScript(`(() => {
-    App.collections.push({ id: 'smoke_ar', name: 'مجموعة 1', items: [] });
-    Collections.render();
-    document.querySelector('#collections-tree .tree-row[data-id="smoke_ar"] .tree-menu').click();
-    [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent === 'Export').click();
-  })()`);
-  for (let i = 0; i < 40 && smokeSaveName === null; i++) await new Promise((r) => setTimeout(r, 50));
-  if (smokeSaveName !== 'مجموعة 1.json') problems.push('suggested export name: ' + smokeSaveName);
-  else notes.push('an Arabic collection name is kept in the file name');
-  await wc.executeJavaScript(`(() => { App.collections = App.collections.filter((c) => c.id !== 'smoke_ar'); Collections.render(); })()`);
+  const cases = [ // [collection name, suggested file name without .json]
+    ['مجموعة 1', 'مجموعة 1'],
+    ['می\u200Cخواهم', 'می\u200Cخواهم'], // a non-joiner between letters is part of the word
+    ['क्\u200Dष', 'क्\u200Dष'], // a joiner after a mark, before a letter
+    ['\u200Ca\u200C b\u200D', '_a_ b_'], // anywhere else a joiner is not
+    ['My API (v2)', 'My API _v2_'],
+    ['\u3164', 'collection'], // a letter that shows nothing
+    ['\u0301\u0302', 'collection'], // marks alone
+  ];
+  for (const [name, expected] of cases) {
+    smokeSaveName = null;
+    await wc.executeJavaScript(`(() => {
+      App.collections.push({ id: 'smoke_export', name: ${JSON.stringify(name)}, items: [] });
+      Collections.render();
+      document.querySelector('#collections-tree .tree-row[data-id="smoke_export"] .tree-menu').click();
+      [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent === 'Export').click();
+    })()`);
+    for (let i = 0; i < 40 && smokeSaveName === null; i++) await new Promise((r) => setTimeout(r, 50));
+    if (smokeSaveName !== expected + '.json') problems.push('suggested export name for ' + JSON.stringify(name) + ': ' + JSON.stringify(smokeSaveName));
+    await wc.executeJavaScript(`(() => { App.collections = App.collections.filter((c) => c.id !== 'smoke_export'); Collections.render(); })()`);
+  }
+  if (!problems.length) notes.push('a suggested file name keeps any script and is never invisible');
   return { problems, notes };
 }
 
@@ -1836,6 +1847,12 @@ async function smokeLanguage() {
     check(field.placeholder === 'Delete', 'placeholder back to English');
     setProp(field, 'placeholder', 'typed'); I18n.set('ar'); I18n.set('en');
     check(field.placeholder === 'typed', 'a plain string drops a property message');
+    const hostile = put(h('span', { text: T('smoke.value', { name: 'a\u2066\u2069\u202Eb' }) }));
+    I18n.set('ar');
+    const inside = hostile.querySelector('bdi');
+    check(!!inside && inside.textContent === 'a\u202Eb', 'a value keeps its isolate controls inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
+    I18n.set('en');
+    check(hostile.textContent === 'Saved a\u2066\u2069\u202Eb', 'in English a value is shown as it came: ' + JSON.stringify(hostile.textContent));
     notes.push('values and English details isolated');
 
     // whoever writes last wins: a direct write is not undone by a language change, for words and title apart
