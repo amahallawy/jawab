@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-24
+
 ### Added
 
 - **Jawab in Arabic, with a language menu in the top bar.** Choose English or
