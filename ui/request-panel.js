@@ -256,7 +256,7 @@ var ReqUI = (function () {
       oninput: function (e) {
         var r = readTimeout(e.target.value);
         if (r.ok) { s.timeoutMs = r.ms; App.touch(); }
-        setText(note, !r.ok ? T('settings.timeoutInvalid', { limit: limit, current: s.timeoutMs })
+        setText(note, !r.ok ? T('settings.timeoutInvalid', { limit: limit, current: { grouped: s.timeoutMs } })
           : r.clamped ? T('settings.timeoutLongest', { limit: limit }) : '');
       },
       onchange: function (e) { e.target.value = s.timeoutMs; } // on leaving the field, show what is in use

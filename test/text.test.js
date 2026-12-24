@@ -126,6 +126,13 @@ test('in Arabic a value cannot break the line of the sentence or turn its words 
   assert.equal(bare(plain('ar', message('t.v', { v: 'ba\u001C\u202Dse', why: 'x' }))), '[ba se] x');
 });
 
+test('a number to be grouped is grouped in Arabic and left as it is in English', (t) => {
+  add(t, 'en', { 't.g': '{current} ms' });
+  const msg = message('t.g', { current: { grouped: 3600000 } });
+  assert.equal(plain('en', msg), '3600000 ms');
+  assert.equal(plain('ar', msg), iso('3,600,000') + ' ms');
+});
+
 test('message() is frozen and isMessage() knows only its results', () => {
   const values = { n: 1 };
   const msg = message('t.n', values);

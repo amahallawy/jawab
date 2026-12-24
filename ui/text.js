@@ -921,6 +921,8 @@
     if (value !== null && typeof value === 'object') {
       if (Array.isArray(value.items)) return addList(out, lang, value.items, value.separator);
       if (typeof value.detail === 'string') return add(out, value.detail, 'detail');
+      // a number that Arabic writes with its thousands grouped, as the limit beside it; English writes it plain
+      if (typeof value.grouped === 'number') return add(out, lang === 'ar' ? value.grouped.toLocaleString('en-US') : String(value.grouped), 'value');
     }
     add(out, String(value), 'value');
   }

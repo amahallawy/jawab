@@ -48,6 +48,7 @@ input[dir], td[dir], #env-select, .file-btn, .tree-name, .hist-url { text-align:
 #update-bar.error .update-text { color: var(--warn); }
 .env-label { color: var(--muted); }
 #env-select { min-width: 170px; }
+#env-select:lang(ar) { max-width: 220px; } /* one long name must not push the language menu to a second row */
 .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
 .lang-pick { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .lang-pick svg { flex: 0 0 auto; inline-size: 16px; block-size: 16px; fill: none; stroke: currentcolor; }
@@ -99,10 +100,16 @@ option { background: var(--bg-2); }
 .file-btn { width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 4px 7px; }
 .auto-box { margin-top: 14px; }
 .auto-title { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+/* Arabic needs larger small print than English. In a row Jawab adds itself, only the fields are faded: the tag stays readable. */
+.auto-tag:lang(ar), .auto-title:lang(ar), .kv-head:lang(ar) { font-size: 12px; }
+.kv-head:lang(ar) { line-height: 15.4px; } /* as high as in English, so that what is scrolled stays where it is when the language changes */
+.kv-row.auto:lang(ar) { opacity: 1; }
+.kv-row.auto:lang(ar) > input { opacity: .6; }
 
 .radios { display: flex; gap: 18px; margin-bottom: 10px; flex-wrap: wrap; }
 .radio { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .body-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.body-bar:lang(ar) { flex-wrap: wrap; } /* a status beside the buttons takes a line of its own rather than be squeezed */
 .editor { width: 100%; min-height: 150px; font-family: var(--mono); font-size: 12.5px; resize: vertical; tab-size: 2; white-space: pre; overflow: auto; }
 #body-raw { height: 220px; }
 .empty-note { color: var(--muted); padding: 8px 0; }
@@ -142,6 +149,11 @@ option { background: var(--bg-2); }
 .gql-args { color: var(--muted); }
 .gql-desc { font-family: var(--sans); font-size: 11.5px; margin-block: 0 2px; margin-inline: 10px 0; }
 .gql-desc:lang(ar) { text-align: -webkit-match-parent; }
+/* A field's description sits under its signature, which reads left to right; a type's own description stays at the right. */
+.gql-field:lang(ar) { direction: ltr; }
+.gql-field .gql-desc:lang(ar) { margin-inline: 10px; }
+.gql-list:lang(ar) { padding-inline-end: 8px; } /* the signatures stay clear of the scrollbar */
+.gql-head:lang(ar) { font-size: 12px; }
 .gql-suggest { position: absolute; inset-inline-start: 10px; bottom: 10px; z-index: 5; min-width: 220px; max-width: 80%; max-height: 190px; overflow: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); font-family: var(--mono); font-size: 12px; }
 .gql-sug { padding: 3px 8px; cursor: pointer; white-space: nowrap; } .gql-sug.on, .gql-sug:hover { background: #263349; }
 
@@ -153,6 +165,7 @@ option { background: var(--bg-2); }
 .gql-badge { padding: 2px 8px; border-radius: 4px; background: #5c3a12; border: 1px solid var(--warn); color: #ffd199; font-weight: 600; font-size: 12px; }
 .vars-strip { margin: 0 12px 8px; padding: 4px 10px; border: 1px solid var(--border); background: var(--bg-2); border-radius: 4px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-family: var(--mono); font-size: 12px; }
 .vars-title { font-family: var(--sans); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.vars-title:lang(ar) { font-size: 12px; }
 .var-item { color: #8fd19e; } .var-item.err { color: var(--warn); }
 .warn { margin: 0 12px 8px; padding: 6px 10px; border: 1px solid #7a5a1a; background: #3a2f16; color: #f0c674; border-radius: 4px; }
 .resp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 10px; }
@@ -178,6 +191,7 @@ option { background: var(--bg-2); }
 .grid th, .grid td { padding: 4px 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .grid:lang(ar) th { overflow-wrap: normal; } /* the letters of a word are never parted: the table scrolls in its own box instead */
 .grid td:first-child { color: #9cdcfe; white-space: nowrap; }
+.grid.cookies:lang(ar) td:nth-child(5) { min-width: 12em; } /* Expires: the table scrolls before a date breaks into pieces */
 
 /* modal / toast */
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 10; }
@@ -253,6 +267,7 @@ option { background: var(--bg-2); }
 .tree-row:hover .tree-menu, .hist-row:hover .hist-del { visibility: visible; }
 .tree-rename { flex: 1; min-width: 0; padding: 1px 4px; }
 .hist-day { padding: 8px 10px 3px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.hist-day:lang(ar) { font-size: 12px; }
 .mcp-tag { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .4px; padding: 0 4px; border-radius: 3px; color: var(--info); border: 1px solid var(--border); background: var(--bg-3); }
 .hist-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
 .hist-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; flex: 0 0 auto; }

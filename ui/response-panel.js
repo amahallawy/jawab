@@ -230,7 +230,7 @@ var Resp = (function () {
       var yes = T('cookie.true'), no = T('cookie.false');
       return [c.name, c.value, c.domain, c.path, c.expires || (c.maxAge ? T('cookie.maxAge', { seconds: c.maxAge }) : T('cookie.session')), c.httpOnly ? yes : no, c.secure ? yes : no];
     });
-    els.content.appendChild(h('div', { class: 'scroll' }, table([T('common.name'), T('common.value'), T('cookie.domain'), T('cookie.path'), T('cookie.expires'), T('cookie.httpOnly'), T('cookie.secure')], rows)));
+    els.content.appendChild(h('div', { class: 'scroll' }, table([T('common.name'), T('common.value'), T('cookie.domain'), T('cookie.path'), T('cookie.expires'), T('cookie.httpOnly'), T('cookie.secure')], rows, 'cookies')));
   }
 
   return { init: build, reset: reset, resets: function () { return resets; }, showEmpty: showEmpty, showLoading: showLoading, showResult: showResult, showError: showError, setWarnings: setWarnings, setExtractions: setExtractions };
