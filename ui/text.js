@@ -14,7 +14,38 @@
   var TEXT = {
     en: {
       // General
-      'list.separator': ', '
+      'list.separator': ', ',
+      // Words used in more than one place
+      'common.cancel': 'Cancel',
+      'common.close': 'Close',
+      'common.confirm': 'Click again to confirm',
+      'common.delete': 'Delete',
+      'common.dragResize': 'Drag to resize',
+      'common.import': 'Import',
+      'common.save': 'Save',
+      // Top bar
+      'topbar.toggleSidebar': 'Toggle sidebar (Ctrl+B)',
+      'topbar.versionTitle': 'The version of Jawab you are running',
+      'topbar.environment': 'Environment',
+      'topbar.environmentTitle': 'Active environment (Globals always apply)',
+      'topbar.manage': 'Manage',
+      'topbar.importCurl': 'Import cURL',
+      'topbar.copyCurl': 'Copy as cURL',
+      'topbar.feedback': 'Feedback',
+      'topbar.feedbackTitle': "Report a problem or suggest something. Opens Jawab's issue page on GitHub in your browser.",
+      // Sidebar
+      'sidebar.searchPlaceholder': 'Search name, URL or method',
+      // Editor bar
+      'editor.unsavedChanges': 'Unsaved changes',
+      'editor.unsavedRequest': 'Unsaved request',
+      'editor.mcpBannerTitle': 'An MCP client created or changed this request. Check the URL, headers and auth, then save it in the app to clear this notice.',
+      // Request line
+      'request.method': 'HTTP method',
+      'request.urlPlaceholder': 'https://api.example.com/path?query=1  (use {{variables}})',
+      'request.send': 'Send',
+      'request.saveTitle': 'Save (Ctrl+S)',
+      'request.saveAs': 'Save as',
+      'request.saveAsTitle': 'Save as (Ctrl+Shift+S)'
     },
     ar: {
       // General

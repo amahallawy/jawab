@@ -1,5 +1,5 @@
 'use strict';
-/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI -- window globals used by the smoke-test functions below, which run in the renderer */
+/* global Sidebar, Data, Collections, Envs, ReqUI, summarizeNotes, exportDoc, countRequests, Learn, LEARN_TEXT, LESSON, normalizeRequest, HistoryUI, UIText, I18n, T, setText, setProp, asDetail, h, toast, openModal -- window globals used by the smoke-test functions below, which run in the renderer */
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -250,6 +250,9 @@ function runSmoke(win) {
       const upd = await smokeUpdates(wc);
       if (upd.problems.length) upd.problems.forEach((p) => errors.push('updates: ' + p));
       else console.log('  Update checks: ' + upd.notes.join('; '));
+      const language = await wc.executeJavaScript(`(${smokeLanguage.toString()})()`);
+      if (language.problems.length) language.problems.forEach((p) => errors.push('language: ' + p));
+      else console.log('  Language checks: ' + language.notes.join('; '));
       // Migration: old localStorage data + no files on disk -> files are created and the old keys removed.
       try {
         const dataDir = path.join(app.getPath('userData'), 'data');
@@ -1738,6 +1741,117 @@ async function smokeUpdates(wc) {
     }
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
+  }
+  return { problems, notes };
+}
+
+// Runs inside the renderer: text bound to a key is rewritten where it is when the language changes. Ends in English, TEXT.ar as found.
+async function smokeLanguage() {
+  const problems = [], notes = [];
+  const check = (ok, what) => { if (!ok) problems.push(what); };
+  const added = [];
+  const arabic = (key, text) => { added.push([key, UIText.TEXT.ar[key]]); UIText.TEXT.ar[key] = text; };
+  const made = [];
+  const put = (el) => { document.body.appendChild(el); made.push(el); return el; };
+  let dialog = null, listening = true;
+  try {
+    arabic('common.delete', 'حذف');
+    arabic('common.confirm', 'اضغط مرة أخرى للتأكيد');
+    const b = put(h('button', { text: T('common.delete'), title: T('common.close') }));
+    b.focus();
+    I18n.set('ar');
+    check(document.documentElement.dir === 'rtl' && document.documentElement.lang === 'ar' && I18n.lang() === 'ar', 'page direction');
+    check(b.textContent === 'حذف' && document.activeElement === b, 'rewritten in place, focus kept');
+    setText(b, T('common.confirm')); I18n.set('en');
+    check(b.textContent === 'Click again to confirm', 'the current words, not the first ones');
+    setText(b, 'x'); I18n.set('ar'); I18n.set('en');
+    check(b.textContent === 'x', 'a plain string drops the message');
+    check(document.documentElement.dir === 'ltr' && document.documentElement.lang === 'en', 'back to left to right');
+    notes.push('rewritten in place, focus kept');
+
+    UIText.TEXT.en['smoke.value'] = 'Saved {name}';
+    UIText.TEXT.en['smoke.fail'] = 'Failed: {why}';
+    arabic('smoke.value', 'حُفظ {name}');
+    arabic('smoke.fail', 'فشل: {why}');
+    const v = put(h('span', { text: T('smoke.value', { name: 'a.json' }) }));
+    const d = put(h('span', { text: T('smoke.fail', { why: asDetail('bad file') }) }));
+    const option = h('option', { value: 'o', text: T('smoke.value', { name: 'a.json' }) });
+    put(h('select', {}, option));
+    const same = put(h('span', { text: T('common.close') })); // no Arabic words here, so nothing changes
+    const node = same.firstChild;
+    const child = put(h('div', {}, T('common.delete')));
+    const both = put(h('div', { text: T('common.delete'), attrs: { 'aria-label': T('common.delete'), 'data-x': T('common.delete') } }, h('b', { text: 'kept' })));
+    const pic = put(h('img', { alt: T('common.delete') }));
+    const field = put(h('input', { placeholder: T('common.delete') }));
+    I18n.set('ar');
+    const value = v.querySelector('bdi');
+    check(!!value && value.textContent === 'a.json' && !value.hasAttribute('dir') && v.textContent === 'حُفظ a.json', 'a value in Arabic is isolated: ' + v.innerHTML);
+    const det = d.querySelector('bdi');
+    check(!!det && det.lang === 'en' && det.dir === 'ltr' && det.textContent === 'bad file', 'a detail in Arabic is English, left to right: ' + d.innerHTML);
+    check(option.childNodes.length === 1 && option.textContent === UIText.plain('ar', T('smoke.value', { name: 'a.json' })) && option.value === 'o', 'an option gets plain()');
+    check(same.firstChild === node, 'unchanged text keeps its node');
+    check(child.firstChild.tagName === 'SPAN' && child.textContent === 'حذف', 'a message as a child is a span');
+    check(both.textContent === 'حذفkept' && both.getAttribute('aria-label') === 'حذف' && both.getAttribute('data-x') === 'حذف', 'words beside other children, and attrs: ' + both.outerHTML);
+    check(pic.alt === 'حذف' && field.placeholder === 'حذف', 'alt and placeholder');
+    I18n.set('en');
+    check(v.childNodes.length === 1 && v.textContent === 'Saved a.json' && d.childNodes.length === 1 && d.textContent === 'Failed: bad file', 'English is one plain text node');
+    check(field.placeholder === 'Delete', 'placeholder back to English');
+    setProp(field, 'placeholder', 'typed'); I18n.set('ar'); I18n.set('en');
+    check(field.placeholder === 'typed', 'a plain string drops a property message');
+    notes.push('values and English details isolated');
+
+    // whoever writes last wins: a direct write is not undone by a language change, for words and title apart
+    const w = put(h('button', { text: T('common.delete'), title: T('common.delete') }));
+    w.textContent = 'Cancel'; // other words: the same words again leave Chromium's text node, and look like no write at all
+    I18n.set('ar');
+    check(w.textContent === 'Cancel' && w.title === 'حذف', 'a direct text write was undone, or took the title with it: ' + w.outerHTML);
+    w.title = 'mine';
+    I18n.set('en');
+    check(w.textContent === 'Cancel' && w.title === 'mine', 'a direct title write was undone');
+
+    // the static words of index.html
+    const fb = document.getElementById('feedback'), method = document.getElementById('method-select'), url = document.getElementById('url-input');
+    const words = () => [fb.textContent, fb.title, method.getAttribute('aria-label'), url.placeholder].join('|');
+    const was = words();
+    arabic('topbar.feedback', 'ملاحظاتك');
+    arabic('topbar.feedbackTitle', 'عنوان');
+    arabic('request.method', 'طريقة');
+    arabic('request.urlPlaceholder', 'عنوان {{variables}}');
+    I18n.set('ar');
+    check(words() === 'ملاحظاتك|عنوان|طريقة|عنوان {{variables}}', 'index.html words did not change: ' + words());
+    I18n.set('en');
+    check(words() === was, 'index.html words came back different: ' + words());
+    notes.push('index.html words round trip');
+
+    let told = 0;
+    I18n.onChange(() => { if (listening) told++; });
+    dialog = openModal({ title: T('common.delete'), actions: [{ label: T('common.delete') }] });
+    toast(T('common.delete'));
+    I18n.set('ar');
+    I18n.set('ar');
+    const bar = document.getElementById('toast');
+    check(dialog.el.querySelector('.modal-head span').textContent === 'حذف' && dialog.el.querySelector('.modal-foot button').textContent === 'حذف', 'the open dialog');
+    check(bar.textContent === 'حذف', 'the toast');
+    check(told === 1, 'onChange told ' + told + ' times');
+    I18n.set('en');
+    check(bar.textContent === 'Delete' && dialog.el.querySelector('.modal-foot button').textContent === 'Delete', 'dialog and toast back');
+    const shown = bar.firstChild;
+    toast(T('common.delete'));
+    check(bar.firstChild !== shown, 'a repeated toast is written again, so it is heard again');
+    toast('plain');
+    check(bar.textContent === 'plain', 'a plain toast');
+    notes.push('open dialog and toast rewritten');
+  } catch (e) {
+    problems.push('exception: ' + (e && e.stack || e));
+  } finally {
+    listening = false;
+    added.reverse().forEach(([key, text]) => { if (text === undefined) delete UIText.TEXT.ar[key]; else UIText.TEXT.ar[key] = text; });
+    if (window.I18n) I18n.set('en');
+    delete UIText.TEXT.en['smoke.value'];
+    delete UIText.TEXT.en['smoke.fail'];
+    if (dialog) dialog.close();
+    made.forEach((el) => el.remove());
+    document.getElementById('toast').className = '';
   }
   return { problems, notes };
 }

@@ -132,3 +132,19 @@ test('in the page it adds the one global UIText', () => {
   assert.deepEqual(Object.keys(window).filter((k) => !before.includes(k)), ['UIText']);
   assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain']);
 });
+
+test('every word of index.html has a key, with the same English', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const body = html.slice(html.indexOf('<body'), html.indexOf('<script'));
+  const words = (s) => s !== 'Jawab' && /\p{L}/u.test(s.replace(/&#?\w+;/g, ''));
+  let seen = 0;
+  for (const [, , attributes, text] of body.matchAll(/<([a-z][\w-]*)\b([^>]*)>([^<]*)/g)) {
+    const attr = Object.fromEntries([...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+    for (const [name, value] of [['text', text.trim()], ['title', attr.title], ['placeholder', attr.placeholder], ['aria-label', attr['aria-label']]]) {
+      const key = attr['data-t-' + name];
+      if (key === undefined) assert.ok(!value || !words(value), 'no key for ' + name + ' "' + value + '"');
+      else { seen++; assert.equal(TEXT.en[key], value, key); }
+    }
+  }
+  assert.ok(seen > 20, 'only ' + seen + ' keys found');
+});

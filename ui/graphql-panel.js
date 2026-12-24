@@ -28,14 +28,14 @@ var GqlUI = (function () {
   }
 
   /* ---------------------------------------------------------- text insertion */
-  function setText(ta, fn) { // fn(ta) edits the textarea; the model is updated through the normal input event
+  function editText(ta, fn) { // fn(ta) edits the textarea; the model is updated through the normal input event
     ac.suppress = true;
     try { fn(ta); ta.focus(); ta.dispatchEvent(new Event('input', { bubbles: true })); } finally { ac.suppress = false; }
     closeSuggest();
   }
   function insertText(text) {
     if (!els.query) return;
-    setText(els.query, function (ta) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); });
+    editText(els.query, function (ta) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); });
   }
   /** Insert a root-field skeleton at the cursor; into an empty editor it is wrapped in `query { }` / `mutation { }`. */
   function insertSkeleton(typeName, fieldName) {
@@ -45,7 +45,7 @@ var GqlUI = (function () {
     if (!sk) return;
     if (els.query.value.trim() === '') {
       var kw = typeName === s.mutationType ? 'mutation' : typeName === s.subscriptionType ? 'subscription' : 'query';
-      setText(els.query, function (ta) { ta.value = kw + ' {\n  ' + sk + '\n}'; ta.setSelectionRange(ta.value.length, ta.value.length); });
+      editText(els.query, function (ta) { ta.value = kw + ' {\n  ' + sk + '\n}'; ta.setSelectionRange(ta.value.length, ta.value.length); });
     } else insertText(sk);
   }
 
@@ -205,7 +205,7 @@ var GqlUI = (function () {
   function accept(i) {
     var it = ac.items[i], prefix = ac.prefix;
     if (!it) return;
-    setText(els.query, function (ta) { ta.setRangeText(it.name, ta.selectionStart - prefix.length, ta.selectionStart, 'end'); });
+    editText(els.query, function (ta) { ta.setRangeText(it.name, ta.selectionStart - prefix.length, ta.selectionStart, 'end'); });
   }
 
   function onQueryKey(e) {
