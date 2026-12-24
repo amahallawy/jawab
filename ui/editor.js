@@ -2,6 +2,7 @@
 var Editor = (function () {
   var dot, label, promptEl, banner;
   var questions = 0; // numbers each prompt's question, so that its buttons can name it
+  var lessonQuestion = false; // is the open prompt the lesson's Replace question? Only hidePrompt and replaceable write it
   var confirmed = {}; // gate signatures the user confirmed in this session (memory only: a restart asks again)
 
   function linked() { return App.linkedItemId ? findNode(App.collections, App.linkedItemId) : null; }
@@ -84,12 +85,11 @@ var Editor = (function () {
     return true;
   }
 
-  /** Takes the prompt down: what its own buttons do. lang and dir belong to a lesson prompt, so they go with it. */
+  /** Takes the prompt down: what its own buttons do. */
   function hidePrompt() {
     promptEl.hidden = true;
     clear(promptEl);
-    promptEl.removeAttribute('lang');
-    promptEl.removeAttribute('dir');
+    lessonQuestion = false;
   }
 
   /** As hidePrompt, for anything else that takes it down: the focus must not be left on the page body. */
@@ -99,20 +99,16 @@ var Editor = (function () {
     if (held) document.getElementById('url-input').focus();
   }
 
-  /** A lesson prompt is the one in the lesson's language. */
-  function lessonPrompt() { return promptEl.hasAttribute('lang'); }
-  function clearLessonPrompt() { if (lessonPrompt()) clearPrompt(); }
+  function clearLessonPrompt() { if (lessonQuestion) clearPrompt(); }
 
-  /** Writes a lesson prompt's words, {question, verb, cancel, lang, dir}, into the one that is open (if it is the lesson's). */
+  /** Writes a lesson question's words, {question, verb, cancel}, into the open prompt. */
   function wordPrompt(words) {
-    promptEl.lang = words.lang;
-    promptEl.dir = words.dir;
     var parts = promptEl.children;
     setText(parts[0], words.question); // not textContent: ask() may have bound these to messages
     setText(parts[1], words.verb);
     setText(parts[2], words.cancel);
   }
-  function relabelLessonPrompt(words) { if (lessonPrompt()) wordPrompt(words); }
+  function relabelLessonPrompt(words) { if (lessonQuestion) wordPrompt(words); }
 
   /** Inline, non-blocking question in the editor bar: `action` runs only if the button with id `<name>-btn` is pressed. */
   function ask(question, name, verb, action, onCancel) {
@@ -139,6 +135,7 @@ var Editor = (function () {
       var back = from.isConnected && from.offsetParent ? from : document.getElementById('url-input');
       back.focus();
     });
+    lessonQuestion = true;
     wordPrompt(words);
     document.getElementById('replace-cancel').focus(); // so that the question is noticed, and read out
   }

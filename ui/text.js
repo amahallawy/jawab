@@ -1,6 +1,6 @@
 /*
  * The words Jawab's interface shows, in English and Arabic, and how they are put together. The lesson's own words are in
- * lib/lessons.js. UMD-lite: Node gets the exports, the page gets one global, UIText.
+ * lib/lessons.js, and name the interface's buttons and tabs by key (fillNames). UMD-lite: Node gets the exports, the page gets one global, UIText.
  *
  * An entry is a string, or { zero?, one, two, few, many, other } chosen by the number in values.n. {name} is a place for a
  * value; {{name}} is one of Jawab's own variables and is always shown as written.
@@ -972,10 +972,21 @@
     return /^ar\b/i.test(system) ? 'ar' : 'en';
   }
 
+  /**
+   * A lesson text with each [[key]] replaced by that key's text, so that it names a button or tab by the words on screen. In
+   * Arabic, a name written in Arabic letters is set off in «». A key with no text throws.
+   */
+  function fillNames(lang, text) {
+    return text.replace(/\[\[([^[\]]+)\]\]/g, function (place, key) {
+      var name = find(lang, key).entry;
+      return lang === 'ar' && /[\u0621-\u064a]/.test(name) ? '«' + name + '»' : name;
+    });
+  }
+
   /** The key of the text for a send that failed with this code. */
   function errorKey(code) {
     return own(ERROR_KEYS, code) || 'error.other';
   }
 
-  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, errorKey: errorKey, pickLang: pickLang, API_TERMS: API_TERMS };
+  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, errorKey: errorKey, pickLang: pickLang, fillNames: fillNames, API_TERMS: API_TERMS };
 });

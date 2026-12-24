@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { LESSON, LEARN_TEXT, lessonRequest, checkStep, cleanLearn } = require('../lib/lessons');
 const { normalizeRequest, buildSpec } = require('../lib/request');
+const { TEXT, fillNames } = require('../ui/text.js');
+const ENGLISH_0_8_0 = require('./fixtures/lesson-en-0.8.0.json');
 
 const ORIGIN = 'http://127.0.0.1:47615';
 const IDS = ['send', 'filter', 'error', 'create', 'token'];
@@ -47,7 +49,7 @@ test('what the hints and explanations have to say', () => {
   assert.deepStrictEqual([LEARN_TEXT.en.done, LEARN_TEXT.ar.done], ['Done', 'اكتملت']);
   assert.match(LEARN_TEXT.en.replaceAsk, /Unsaved changes will be lost/);
   assert.match(LEARN_TEXT.ar.replaceAsk, /ستُفقد التغييرات غير المحفوظة/);
-  assert.deepStrictEqual([LEARN_TEXT.en.filled, LEARN_TEXT.ar.filled], ['Done for you. Now press Send.', 'عُدِّل الطلب. اضغط Send الآن.']);
+  assert.deepStrictEqual([LEARN_TEXT.en.filled, LEARN_TEXT.ar.filled], ['Done for you. Now press [[request.send]].', 'عُدِّل الطلب. اضغط [[request.send]] الآن.']);
   assert.deepStrictEqual([LEARN_TEXT.en.success, LEARN_TEXT.ar.success], ['Correct.', 'أحسنت.']);
   assert.strictEqual(LEARN_TEXT.ar.doIt, 'عدِّل الطلب بدلًا مني');
   assert.ok(step('send').text.ar.task.startsWith('الطلب (request) رسالة'));
@@ -56,7 +58,7 @@ test('what the hints and explanations have to say', () => {
   assert.strictEqual(step('error').text.ar.task.split('العنوان').length, 2);
   assert.ok(step('error').text.ar.explain.includes('رسالة الخطأ مفيدة لأنها تخبرك بسبب المشكلة.'));
   assert.ok(step('create').text.ar.explain.includes('يُستخدم POST لإرسال بيانات جديدة إلى الخادم.'));
-  assert.ok(step('token').text.ar.task.includes('واختر Bearer Token من قائمة Type'));
+  assert.ok(step('token').text.ar.task.includes('واختر [[auth.bearer]] من قائمة [[common.type]]'));
   const token = step('token').text;
   assert.match(token.en.hint, /only practice-token.*without the word Bearer/);
   assert.match(token.ar.hint, /practice-token فقط.*دون كلمة Bearer/);
@@ -166,27 +168,73 @@ test('trailing slash and Arabic digits', () => {
   assert.strictEqual(check('error', 404, { url: `${ORIGIN}/books/%E0%A4%A` }), 'hint');
 });
 
+/** Every text of the lesson in one language: [where, text]. */
+const lessonTexts = (lang) => [
+  ...LESSON.steps.flatMap((s) => Object.entries(s.text[lang]).map(([key, text]) => [`${s.id}.${key}`, text])),
+  ...Object.entries(LEARN_TEXT[lang]).map(([key, text]) => [`LEARN_TEXT.${key}`, text]),
+];
+const PLACE = /\[\[([^[\]]+)\]\]/g;
+
+test('lesson texts name only real buttons and tabs, by key', () => {
+  const used = new Set();
+  for (const lang of LANGS) {
+    for (const [where, text] of lessonTexts(lang)) {
+      for (const [, key] of text.matchAll(PLACE)) {
+        used.add(key);
+        for (const other of LANGS) assert.strictEqual(typeof TEXT[other][key], 'string', `${lang} ${where}: no ${other} text for ${key}`);
+      }
+      let rest = text.replace(PLACE, ' ');
+      assert.doesNotMatch(rest, /\[\[|\]\]/, `${lang} ${where}: a half written key`);
+      if (lang === 'en' && /\.title$/.test(where)) rest = rest.replace(/^Send\b/, ''); // the verb, not the button
+      rest = rest.replace(/\bType (?=author\b)/, ''); // the same: what to type, not the Type list
+      assert.doesNotMatch(rest, /\b(Send|Params|Body|Auth|Learn|Key|Value|Type)\b|\bToken\b|Bearer Token/, `${lang} ${where} names a control in its own words`);
+    }
+  }
+  assert.deepStrictEqual([...used].sort(), ['auth.bearer', 'auth.token', 'common.key', 'common.type', 'common.value', 'request.send', 'sidebar.learn', 'tab.auth', 'tab.body', 'tab.params']);
+});
+
+test('the English lesson reads exactly as before', () => {
+  const filled = (texts) => Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, fillNames('en', text)]));
+  assert.deepStrictEqual(Object.fromEntries(LESSON.steps.map((s) => [s.id, filled(s.text.en)])), ENGLISH_0_8_0.steps);
+  assert.deepStrictEqual(filled(LEARN_TEXT.en), ENGLISH_0_8_0.LEARN_TEXT);
+});
+
+test('the Arabic lesson uses the Arabic button', () => {
+  assert.match(fillNames('ar', step('send').text.ar.task), /اضغط زر «إرسال»/);
+  assert.match(step('send').text.ar.task, /^الطلب \(request\)/);
+  assert.ok(fillNames('ar', LEARN_TEXT.ar.elsewhere).includes('تبويب «تعلّم»'));
+  assert.ok(fillNames('ar', step('token').text.ar.task).includes('واختر Bearer Token من قائمة «النوع»'));
+  assert.ok(fillNames('ar', step('filter').text.ar.task).includes('تبويب Params تحت'));
+  assert.ok(fillNames('ar', step('filter').text.ar.task).includes('في خانة Key وكلمة Taha في خانة Value'));
+});
+
+test('the Arabic lesson puts the method on the right of the address', () => {
+  for (const key of ['task', 'hint']) {
+    assert.ok(step('create').text.ar[key].includes('على يمين العنوان'), key);
+    assert.ok(!step('create').text.ar[key].includes('يسار'), key);
+  }
+});
+
 test('saved progress is cleaned', () => {
-  const empty = (lang) => ({ lang, done: { 'first-api': [] } });
-  assert.deepStrictEqual(cleanLearn(null, 'ar'), empty('ar'));
-  assert.deepStrictEqual(cleanLearn(undefined, 'en'), empty('en'));
-  assert.deepStrictEqual(cleanLearn([], 'en'), empty('en'));
-  assert.deepStrictEqual(cleanLearn('x', 'fr'), empty('en'));
-  assert.deepStrictEqual(cleanLearn({ lang: 'fr' }, 'ar'), empty('ar'));
-  assert.deepStrictEqual(cleanLearn({ lang: 'en' }, 'ar'), empty('en'));
-  assert.deepStrictEqual(cleanLearn({ done: { 'first-api': 'send' } }, 'en'), empty('en'));
-  assert.deepStrictEqual(cleanLearn({ done: null }, 'en'), empty('en'));
+  const empty = { done: { 'first-api': [] } };
+  for (const raw of [null, undefined, [], 'x', { lang: 'ar' }, { done: { 'first-api': 'send' } }, { done: null }]) {
+    assert.deepStrictEqual(cleanLearn(raw), empty, JSON.stringify(raw));
+  }
   assert.deepStrictEqual(
-    cleanLearn({ lang: 'ar', done: { 'first-api': ['token', 'nope', 7, 'send', 'token'], other: ['x'] } }, 'en'),
-    { lang: 'ar', done: { 'first-api': ['send', 'token'] } });
+    cleanLearn({ done: { 'first-api': ['token', 'nope', 7, 'send', 'token'], other: ['x'] } }),
+    { done: { 'first-api': ['send', 'token'] } });
+});
+
+test('the saved lesson language is dropped, and its ticks are kept', () => {
+  assert.deepStrictEqual(cleanLearn({ lang: 'ar', done: { 'first-api': ['send'] } }), { done: { 'first-api': ['send'] } });
 });
 
 test('saved progress with odd prototypes', () => {
-  const bare = Object.assign(Object.create(null), { lang: 'ar' });
+  const bare = Object.create(null);
   bare.done = Object.assign(Object.create(null), { 'first-api': ['error'] });
-  assert.deepStrictEqual(cleanLearn(bare, 'en'), { lang: 'ar', done: { 'first-api': ['error'] } });
-  const inherited = Object.create({ lang: 'ar', done: { 'first-api': ['send'] } });
-  assert.deepStrictEqual(cleanLearn(inherited, 'en'), { lang: 'en', done: { 'first-api': [] } });
-  const parsed = JSON.parse('{"__proto__": {"lang": "ar"}, "done": {"__proto__": ["send"]}}');
-  assert.deepStrictEqual(cleanLearn(parsed, 'en'), { lang: 'en', done: { 'first-api': [] } });
+  assert.deepStrictEqual(cleanLearn(bare), { done: { 'first-api': ['error'] } });
+  const inherited = Object.create({ done: { 'first-api': ['send'] } });
+  assert.deepStrictEqual(cleanLearn(inherited), { done: { 'first-api': [] } });
+  const parsed = JSON.parse('{"done": {"__proto__": ["send"]}}');
+  assert.deepStrictEqual(cleanLearn(parsed), { done: { 'first-api': [] } });
 });
