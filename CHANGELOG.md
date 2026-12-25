@@ -13,6 +13,16 @@ All notable changes to Jawab are recorded here. The format follows
   also refuses a new variable name that holds invisible control characters, and
   leaves direction controls out of the other names it stores. (#142)
 
+### Fixed
+
+- **Dialogs, saved requests and history can be used with the keyboard alone.**
+  Tab stays out of the page behind an open dialog. In Collections and History,
+  Tab reaches the list and then the row's button, the arrow keys, Home and End
+  walk the rows, and Enter or Space opens one; Right and Left open and close a
+  folder (the other way round in Arabic). The actions menu takes the arrow keys
+  and Escape. The focus stays in place when a list is redrawn, and the question
+  about unsaved changes takes it. (#143)
+
 ## [0.9.0] — 2026-12-24
 
 ### Added

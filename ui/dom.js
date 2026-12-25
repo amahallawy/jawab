@@ -86,31 +86,46 @@ function enableTabIndent(ta) {
   });
 }
 
-/** Modal dialog. Returns {el, close}. content: Node; title and label: string or message; actions: [{label, primary, onClick -> return false to stay open}] */
+/** While a dialog is open, the page behind it (and a dialog under it) takes no focus and no clicks. */
+function guardModals() {
+  var root = document.getElementById('modal-root'), open = [].slice.call(root.children);
+  [].forEach.call(document.body.children, function (el) { if (el !== root && el.id !== 'toast') el.inert = open.length > 0; });
+  open.forEach(function (overlay, i) { overlay.inert = i < open.length - 1; });
+}
+var modalCount = 0; // numbers each dialog's title, so that the dialog can be named by it
+
+/** Modal dialog. The caller may focus something in it; until then the dialog itself has the focus. Returns {el, close}. content: Node; title and label: string or message; actions: [{label, primary, onClick -> return false to stay open}] */
 function openModal(opts) {
   var root = document.getElementById('modal-root');
-  var prevFocus = document.activeElement;
+  var under = root.lastElementChild; // a dialog that opens another and then closes: the focus goes back to where the first came from
+  var backTo = [document.activeElement].concat(under ? under.backTo : []);
   var closed = false;
   function close() {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey, true);
+    var held = overlay.contains(document.activeElement) || document.activeElement === document.body;
     overlay.remove();
+    guardModals();
     if (opts.onClose) opts.onClose();
-    if (prevFocus && prevFocus.focus) prevFocus.focus();
+    if (held) backTo.some(function (el) { if (el && el !== document.body && el.isConnected) el.focus(); return el !== document.body && document.activeElement === el; });
   }
   function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+  var titleId = 'modal-title-' + (++modalCount);
   var footer = h('div', { class: 'modal-foot' }, (opts.actions || []).map(function (a) {
     return h('button', {
       class: 'btn' + (a.primary ? ' primary' : ''), text: a.label,
       onclick: function () { if (!a.onClick || a.onClick() !== false) close(); }
     });
   }));
-  var box = h('div', { class: 'modal' + (opts.wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' },
-    h('div', { class: 'modal-head' }, h('span', { text: opts.title }), h('button', { class: 'icon-btn', text: '\u00d7', title: T('common.close'), onclick: close })),
+  var box = h('div', { class: 'modal' + (opts.wide ? ' wide' : ''), role: 'dialog', tabIndex: -1, 'aria-modal': 'true', 'aria-labelledby': titleId },
+    h('div', { class: 'modal-head' }, h('span', { id: titleId, text: opts.title }), h('button', { class: 'icon-btn', text: '\u00d7', title: T('common.close'), onclick: close })),
     h('div', { class: 'modal-body' }, opts.content), footer);
   var overlay = h('div', { class: 'overlay', onmousedown: function (e) { if (e.target === overlay) close(); } }, box);
+  overlay.backTo = backTo;
   root.appendChild(overlay);
+  guardModals();
+  box.focus();
   document.addEventListener('keydown', onKey, true);
   return { el: box, close: close };
 }

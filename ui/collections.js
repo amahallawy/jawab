@@ -1,6 +1,6 @@
 /* Collections tab: tree, per-row menu, inline rename, drag and drop, save dialog, import / export. */
 var Collections = (function () {
-  var host, listEl, query = '', renamingId = null, menuEl = null, dragId = null;
+  var host, listEl, rows, query = '', renamingId = null, menuEl = null, dragId = null;
 
   /* ---------------------------------------------------------- helpers */
   function changed() {
@@ -31,17 +31,28 @@ var Collections = (function () {
   /* ---------------------------------------------------------- context menu */
   function closeMenu() {
     if (!menuEl) return;
+    var held = menuEl.contains(document.activeElement);
     menuEl.remove(); menuEl = null;
+    if (held) rows.focus(true); // back to the row's button, before whatever was chosen redraws the list
     document.removeEventListener('mousedown', onDocDown, true);
     document.removeEventListener('keydown', onMenuKey, true);
   }
   function onDocDown(e) { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }
-  function onMenuKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); } }
+  function onMenuKey(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); return; }
+    if (e.key === 'Tab') { closeMenu(); return; } // and on from the row's button
+    var items = [].slice.call(menuEl.children), i = items.indexOf(document.activeElement), n = items.length;
+    var to = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i <= 0 ? n : i) - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (to >= 0) items[to].focus();
+    else if (!(e.key === 'Enter' && e.repeat)) return; // Enter held down must not choose, let alone confirm Delete
+    e.preventDefault(); e.stopPropagation();
+  }
 
   function openMenu(anchor, id) {
     closeMenu();
     var f = findNode(App.collections, id);
     if (!f) return;
+    rows.select(id);
     var kind = kindOf(f), timer = null;
     var entries = [];
     if (kind !== 'request') entries.push([T('collections.newFolder'), function () { newFolder(id); }]);
@@ -69,6 +80,7 @@ var Collections = (function () {
     menuEl.style.top = Math.max(4, Math.min(window.innerHeight - hgt - 4, r.bottom + 2)) + 'px';
     document.addEventListener('mousedown', onDocDown, true);
     document.addEventListener('keydown', onMenuKey, true);
+    menuEl.firstChild.focus();
   }
 
   /* ---------------------------------------------------------- actions */
@@ -280,7 +292,7 @@ var Collections = (function () {
     var renaming = renamingId === node.id;
     var row = h('div', {
       class: 'tree-row ' + kind + (App.linkedItemId === node.id ? ' active' : ''),
-      attrs: { 'data-id': node.id, 'data-kind': kind }, style: 'padding-inline-start:' + (6 + depth * 14) + 'px',
+      attrs: Object.assign({ 'data-id': node.id, 'data-kind': kind, role: 'treeitem', 'aria-level': depth + 1, 'aria-selected': String(App.linkedItemId === node.id) }, isCont ? { 'aria-expanded': String(open) } : null), style: 'padding-inline-start:' + (6 + depth * 14) + 'px',
       draggable: !renaming
     });
     row.appendChild(isCont ? h('span', { class: 'tree-chev', text: open ? '▾' : '▸' }) : methodTag(node.request));
@@ -288,7 +300,7 @@ var Collections = (function () {
       var input = h('input', { type: 'text', dir: 'auto', class: 'tree-rename', value: node.name, spellcheck: false });
       var done = false;
       input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); done = true; commitRename(node.id, input.value); }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); done = true; commitRename(node.id, input.value); } // Tab too: the redrawn row would lose its place
         else if (e.key === 'Escape') { e.preventDefault(); done = true; renamingId = null; render(); }
         e.stopPropagation();
       });
@@ -301,7 +313,7 @@ var Collections = (function () {
       if (kind === 'collection' || kind === 'folder') row.appendChild(h('span', { class: 'tree-count', text: String(countRequests(node)) }));
     }
     row.appendChild(h('button', {
-      class: 'icon-btn tree-menu', text: '⋯', title: T('collections.actions'),
+      class: 'icon-btn tree-menu', text: '⋯', title: T('collections.actions'), 'aria-haspopup': 'menu',
       onclick: function (e) { e.stopPropagation(); openMenu(e.currentTarget, node.id); }
     }));
 
@@ -356,8 +368,8 @@ var Collections = (function () {
     });
   }
 
-  function render() {
-    if (!listEl) return;
+  function render() { if (listEl) rows.redraw(draw); }
+  function draw() {
     var q = query.trim();
     clear(listEl);
     var shown = 0;
@@ -395,7 +407,7 @@ var Collections = (function () {
       return h('button', {
         class: 'pick-row' + (selected === node.id ? ' sel' : ''), style: 'padding-inline-start:' + (8 + depth * 14) + 'px',
         attrs: { 'data-id': node.id },
-        onclick: function () { selected = node.id; renderPick(); }
+        onclick: function () { selected = node.id; renderPick(); pickEl.querySelector('.sel').focus(); }
       }, kindLabel === 'folder' ? [h('span', { class: 'tree-chev', text: '▸' }), ' '] : null, h('bdi', { text: UIText.withoutControls(node.name) }));
     }
     function pickItems(items, depth) {
@@ -461,6 +473,10 @@ var Collections = (function () {
       h('button', { class: 'btn', id: 'new-collection', text: T('collections.new'), onclick: newCollection }),
       h('button', { class: 'btn', id: 'import-collection', text: T('common.import'), onclick: importCollection })));
     host.appendChild(listEl);
+    rows = Rows.attach(listEl, T('sidebar.collections'), function (id, on) {
+      if (query.trim()) return false; // a search shows every folder open
+      setOpen(id, on); render();
+    });
     render();
   }
 
