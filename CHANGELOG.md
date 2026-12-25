@@ -22,6 +22,9 @@ All notable changes to Jawab are recorded here. The format follows
   folder (the other way round in Arabic). The actions menu takes the arrow keys
   and Escape. The focus stays in place when a list is redrawn, and the question
   about unsaved changes takes it. (#143)
+- **An AI tool that saves twice to the same new folder path no longer gets two
+  folders** when the path holds invisible direction controls or a very long
+  name. (#148)
 
 ## [0.9.0] — 2026-12-24
 
