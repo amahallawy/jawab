@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-25
+
 ### Security
 
 - **Names, values and addresses that Jawab lists or puts in a sentence are shown
@@ -25,6 +27,9 @@ All notable changes to Jawab are recorded here. The format follows
   folder (the other way round in Arabic). The actions menu takes the arrow keys
   and Escape. The focus stays in place when a list is redrawn, and the question
   about unsaved changes takes it. (#143)
+- A change made by another program while you type a new name no longer ends the
+  rename, and no longer stops later changes from showing. (#143)
+- Holding Enter down no longer confirms "Clear history" or a delete. (#143)
 - **An AI tool that saves twice to the same new folder path no longer gets two
   folders** when the path holds invisible direction controls or a very long
   name. (#148)
