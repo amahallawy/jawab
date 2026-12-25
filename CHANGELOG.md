@@ -18,6 +18,13 @@ All notable changes to Jawab are recorded here. The format follows
 
 ### Fixed
 
+- **Dialogs, saved requests and history can be used with the keyboard alone.**
+  Tab stays out of the page behind an open dialog. In Collections and History,
+  Tab reaches the list and then the row's button, the arrow keys, Home and End
+  walk the rows, and Enter or Space opens one; Right and Left open and close a
+  folder (the other way round in Arabic). The actions menu takes the arrow keys
+  and Escape. The focus stays in place when a list is redrawn, and the question
+  about unsaved changes takes it. (#143)
 - **An AI tool that saves twice to the same new folder path no longer gets two
   folders** when the path holds invisible direction controls or a very long
   name. (#148)

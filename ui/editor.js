@@ -120,21 +120,23 @@ var Editor = (function () {
     promptEl.hidden = false;
   }
 
+  /** Gives the focus back to what a question was asked from (see noteFocus), or to the address when that is gone. */
+  function returnTo(goBack) { if (!goBack()) document.getElementById('url-input').focus(); }
+
   /** Run action now, or ask (inline, non-blocking) when the linked request has unsaved edits. */
   function guarded(action) {
     if (!isDirty()) { clearPrompt(); action(); return; }
-    ask(T('editor.discardQuestion'), 'discard', T('editor.discard'), action);
+    var from = noteFocus();
+    ask(T('editor.discardQuestion'), 'discard', T('editor.discard'), function () { action(); returnTo(from); }, function () { returnTo(from); });
+    document.getElementById('discard-cancel').focus(); // so that the question is noticed, and read out
   }
 
   /** As guarded, for something nobody picked a request for (a lesson step): an unsaved request is protected too, unless it is blank. Asks in the words given. */
   function replaceable(action, words) {
     var blank = function () { return requestFingerprint(App.req) === requestFingerprint(normalizeRequest({})); }; // no address can still mean headers, a body or a token
     if (!isDirty() && (linked() || blank())) { clearPrompt(); action(); return; }
-    var from = document.activeElement;
-    ask(words.question, 'replace', words.verb, action, function () {
-      var back = from.isConnected && from.offsetParent ? from : document.getElementById('url-input');
-      back.focus();
-    });
+    var from = noteFocus();
+    ask(words.question, 'replace', words.verb, action, function () { returnTo(from); });
     lessonQuestion = true;
     wordPrompt(words);
     document.getElementById('replace-cancel').focus(); // so that the question is noticed, and read out

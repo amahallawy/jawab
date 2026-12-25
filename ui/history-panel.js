@@ -1,6 +1,6 @@
 /* History tab: newest-first list grouped by day. Rows load their snapshot into the editor as an unsaved request. */
 var HistoryUI = (function () {
-  var listEl, clearBtn, query = '', clearTimer = null;
+  var listEl, rows, clearBtn, query = '', clearTimer = null;
   var DAY_KEYS = { Today: 'history.today', Yesterday: 'history.yesterday' }; // lib/history.js names the days in English; other labels are dates
 
   function statusClass(s) { return s >= 500 ? 's5' : s >= 400 ? 's4' : s >= 300 ? 's3' : s >= 200 ? 's2' : 'serr'; }
@@ -21,7 +21,7 @@ var HistoryUI = (function () {
   function buildRow(e) {
     var r = e.request, ok = e.status !== null && e.status !== undefined;
     var address = r.url ? T('common.address', { address: r.url }) : '';
-    var row = h('div', { class: 'hist-row', attrs: { 'data-id': e.id }, title: address },
+    var row = h('div', { class: 'hist-row', attrs: { 'data-id': e.id, role: 'treeitem', 'aria-level': 1 }, title: address },
       h('span', { class: 'tree-method m-' + r.method, text: r.method === 'DELETE' ? 'DEL' : r.method === 'OPTIONS' ? 'OPT' : r.method }),
       e.source === 'mcp' ? h('span', { class: 'mcp-tag', text: 'MCP', title: T('history.mcpTitle') }) : null,
       h('span', { class: 'hist-url', dir: r.url ? 'ltr' : null, text: UIText.withoutControls(r.url) || T('history.noUrl'), title: address }),
@@ -29,7 +29,7 @@ var HistoryUI = (function () {
         h('span', { class: 'hist-status ' + (ok ? statusClass(e.status) : 'serr'), text: ok ? String(e.status) : T('history.err'), title: ok || !e.error ? '' : T('common.detail', { detail: asDetail(e.error) }) }),
         h('span', { class: 'muted', dir: 'ltr', text: e.timeMs + ' ms' })),
       h('button', {
-        class: 'icon-btn hist-del', text: '×', title: T('history.deleteEntry'),
+        class: 'icon-btn hist-del', text: '×', title: T('history.deleteEntry'), 'aria-label': T('history.deleteEntry'),
         onclick: function (ev) { ev.stopPropagation(); App.history = removeEntry(App.history, e.id); App.saveHistory(); render(); }
       }));
     row.addEventListener('click', function () {
@@ -38,8 +38,8 @@ var HistoryUI = (function () {
     return row;
   }
 
-  function render() {
-    if (!listEl) return;
+  function render() { if (listEl) rows.redraw(draw); }
+  function draw() {
     clear(listEl);
     var list = App.history.filter(function (e) { return historyMatches(e, query); });
     clearBtn.disabled = !App.history.length;
@@ -68,6 +68,7 @@ var HistoryUI = (function () {
     listEl = h('div', { class: 'hist-list', id: 'history-list' });
     hostEl.appendChild(h('div', { class: 'sb-actions' }, clearBtn));
     hostEl.appendChild(listEl);
+    rows = Rows.attach(listEl, T('sidebar.history'), function () { return false; });
     render();
   }
 

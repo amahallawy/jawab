@@ -196,6 +196,7 @@ option { background: var(--bg-2); }
 /* modal / toast */
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .modal { background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px; width: min(520px, 92vw); max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+.modal:focus { outline: none; } /* it has the focus only until something in it does */
 .modal.wide { width: min(900px, 94vw); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .modal-body { padding: 14px; overflow: auto; min-height: 0; }
@@ -264,8 +265,10 @@ option { background: var(--bg-2); }
 .tree-method { flex: 0 0 34px; font-size: 10px; font-weight: 700; font-family: var(--mono); text-align: start; }
 .tree-method.m-GET { color: #3fb950; } .tree-method.m-POST { color: #e8b339; } .tree-method.m-PUT { color: #4c9aff; }
 .tree-method.m-PATCH { color: #b48cf2; } .tree-method.m-DELETE { color: #f0524f; } .tree-method.m-HEAD { color: #2cc2b4; } .tree-method.m-OPTIONS { color: #e56fb4; }
-.tree-menu, .hist-del { visibility: hidden; font-size: 14px; padding: 0 5px; }
-.tree-row:hover .tree-menu, .hist-row:hover .hist-del { visibility: visible; }
+.tree-menu, .hist-del { opacity: 0; font-size: 14px; padding: 0 5px; } /* not hidden: Tab must be able to reach it */
+.tree-row:hover .tree-menu, .hist-row:hover .hist-del, .tree-row:focus-visible .tree-menu, .hist-row:focus-visible .hist-del, .tree-menu:focus-visible, .hist-del:focus-visible { opacity: 1; }
+.tree-row:focus, .hist-row:focus, .tree:focus, .hist-list:focus { outline: none; }
+.tree-row:focus-visible, .hist-row:focus-visible, .ctx-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .tree-rename { flex: 1; min-width: 0; padding: 1px 4px; }
 .hist-day { padding: 8px 10px 3px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
 .hist-day:lang(ar) { font-size: 12px; }
