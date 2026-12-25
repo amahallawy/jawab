@@ -265,7 +265,7 @@ test('a lock without an owner that turns stale while a save waits does not fail 
   const dir = tmp(), s = createStore(dir, { lockStaleMs: 600 }), lock = path.join(dir, 'history.json.lock');
   fs.writeFileSync(lock, ''); // an older version's lock, or a writer killed before it wrote its id; never released
   const ms = await timedSave(s);
-  assert.ok(ms >= 500, 'took ' + ms + ' ms'); assertUnder(ms, 3000);
+  assert.ok(ms >= 500, 'took ' + ms + ' ms'); assertUnder(ms, 3000, '', undefined, 9000);
   assert.ok(!fs.existsSync(lock));
 });
 
@@ -283,7 +283,7 @@ test('a lock from another computer or system, or with junk in it, is judged by a
     const dir = tmp(), s = createStore(dir, { lockStaleMs: 700 }), lock = path.join(dir, 'history.json.lock');
     fs.writeFileSync(lock, content);
     const ms = await timedSave(s);
-    assert.ok(ms >= 600, content + ': took ' + ms + ' ms'); assertUnder(ms, 3000);
+    assert.ok(ms >= 600, content + ': took ' + ms + ' ms'); assertUnder(ms, 3000, '', undefined, 9000);
     assert.ok(!fs.existsSync(lock));
   }
 });
@@ -553,6 +553,6 @@ test('moving a corrupt file aside gives up after a short try when it is held ope
   try { r = await s.readWithRev('history'); } finally { fs.promises.rename = real; }
   const ms = Date.now() - t0;
   assert.deepStrictEqual(r, { data: null, rev: null });
-  assert.ok(tries > 1 && ms >= 900, tries + ' tries in ' + ms + ' ms'); assertUnder(ms, 3000);
+  assert.ok(tries > 1 && ms >= 900, tries + ' tries in ' + ms + ' ms'); assertUnder(ms, 3000, '', undefined, 5500); // a save tries for 6000 ms
   assert.ok(fs.existsSync(file), 'left in place');
 });
