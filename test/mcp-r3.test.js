@@ -152,6 +152,34 @@ test('names of environments, collections, folders and requests are stored withou
   assert.deepStrictEqual([im.name, im.items[0].name, im.items[0].items[0].name], ['im', 'fo', 'q']);
 });
 
+test('creating folders by the same path again uses the folders already there', async () => {
+  const S = setup({});
+  await S.T.create_collection({ name: 'cd' });
+  const change = (fn) => { const doc = S.read('collections'); fn(doc.collections.find((c) => c.name === 'cd')); fs.writeFileSync(path.join(S.dataDir, 'collections.json'), JSON.stringify(doc)); };
+  const cd = () => S.read('collections').collections.find((c) => c.name === 'cd');
+  const save = (parent) => S.T.save_request({ parent, createFolders: true, name: 'r', request: { url: 'http://127.0.0.1:1/' } });
+  const long = 'x'.repeat(199) + ' yz'; // cut to 200 characters, the last of them a space
+  for (const parent of ['cd/n\u202Ew', 'cd/n\u202Ew', 'cd/N\u202EW', 'cd/ n\u2066w /in', 'cd/n\u202Ew/i\u202En', 'cd/' + long, 'cd/' + long]) await save(parent);
+  assert.deepStrictEqual(cd().items.map((n) => [n.name, n.items.map((x) => x.name)]), [['nw', ['r', 'r', 'r', 'in']], ['x'.repeat(199), ['r', 'r']]]);
+  assert.strictEqual(cd().items[0].items[3].items.length, 2);
+
+  // a stored name that still holds a control is matched as it is, and by the name it shows
+  change((c) => { c.items.push({ type: 'folder', id: 'f_old', name: 'o\u202Eld', items: [] }); });
+  await save('cd/o\u202Eld');
+  await save('cd/o\u2066ld');
+  await save('cd/o\u202Eld/s\u202Eub');
+  await save('cd/o\u202Eld/s\u202Eub');
+  const old = cd().items.find((n) => n.id === 'f_old');
+  assert.deepStrictEqual(old.items.map((n) => n.name), ['r', 'r', 'sub']);
+  assert.strictEqual(old.items[2].items.length, 2);
+
+  // two that show the same name: refused, and no third one is made
+  change((c) => { c.items.push({ type: 'folder', id: 'f_new', name: 'old', items: [] }); });
+  const count = cd().items.length;
+  await rejects(save('cd/o\u2066ld'), /ambiguous/);
+  assert.strictEqual(cd().items.length, count);
+});
+
 test('spaces and line ends around a new variable name are cut off, as set_variable does', async () => {
   const S = setup({});
   await S.T.create_environment({ name: 'N', variables: { 'ab\n': '1' } });

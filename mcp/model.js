@@ -81,21 +81,32 @@ const isContainer = T.isContainer;
 
 function describe(n) { return `${n.type || 'collection'} "${n.name}" (${n.id})`; }
 
-/** All nodes whose "A/B/C" path equals `p`; names may themselves contain "/". Tries exact, then case-insensitive. */
-function nodesAtPath(collections, p) {
+/** A name to show, of an environment, collection, folder or request: without controls of text direction. */
+const plainName = (v) => str(v).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim();
+/** The name a folder made for one part of a path gets. */
+const folderName = (part) => plainName(part).slice(0, 200).trim();
+
+/**
+ * All nodes whose "A/B/C" path equals `p`; names may themselves contain "/". Tries exact, then case-insensitive, then, with
+ * asCreated, by the names folders made for this path would have.
+ */
+function nodesAtPath(collections, p, asCreated) {
   const want = String(p).replace(/^\/+|\/+$/g, '').trim();
   if (!want) return [];
-  function walk(children, rest, fold) {
+  function walk(children, rest, key) {
     const out = [];
     for (const c of children) {
-      const name = fold ? c.name.toLowerCase() : c.name;
+      const name = key(c.name);
       if (rest === name) out.push(c);
-      else if (isContainer(c) && rest.startsWith(name + '/')) out.push(...walk(c.items, rest.slice(name.length + 1), fold));
+      else if (isContainer(c) && rest.startsWith(name + '/')) out.push(...walk(c.items, rest.slice(name.length + 1), key));
     }
     return out;
   }
-  const exact = walk(collections, want, false);
-  return exact.length ? exact : walk(collections, want.toLowerCase(), true);
+  const lower = (s) => s.toLowerCase(), created = (s) => folderName(s).toLowerCase();
+  let hits = walk(collections, want, (s) => s);
+  if (!hits.length) hits = walk(collections, lower(want), lower);
+  if (!hits.length && asCreated) hits = walk(collections, want.split('/').map(created).join('/'), created);
+  return hits;
 }
 
 /** Node by id, else by path. kinds: 'request' | 'container' | undefined (any). Throws ToolError when missing or ambiguous. */
@@ -107,12 +118,10 @@ function findItem(collections, ref, kinds) {
   if (kinds === 'request') hits = hits.filter((n) => n.type === 'request');
   else if (kinds === 'container') hits = hits.filter(isContainer);
   if (!hits.length) throw new ToolError(`No ${kinds === 'request' ? 'request' : kinds === 'container' ? 'collection or folder' : 'item'} found for "${r}". Use list_collections to see ids and paths.`);
-  if (hits.length > 1) throw new ToolError(`"${r}" is ambiguous: ${hits.map(describe).join('; ')}. Use an id.`);
+  if (hits.length > 1) throw ambiguous(r, hits);
   return hits[0];
 }
-
-/** A name to show, of an environment, collection, folder or request: without controls of text direction. */
-const plainName = (v) => str(v).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim();
+function ambiguous(ref, hits) { return new ToolError(`"${ref}" is ambiguous: ${hits.map(describe).join('; ')}. Use an id.`); }
 
 /** Collection/folder for `ref` (id or path). With createFolders, missing trailing folders are created (the collection itself must exist). */
 function resolveParent(collections, ref, createFolders) {
@@ -122,13 +131,16 @@ function resolveParent(collections, ref, createFolders) {
     if (!createFolders || !(e instanceof ToolError) || /ambiguous/.test(e.message)) throw e;
   }
   const parts = r.replace(/^\/+|\/+$/g, '').split('/').map((s) => s.trim()).filter(Boolean);
-  for (let k = parts.length - 1; k >= 1; k--) {
-    const hits = nodesAtPath(collections, parts.slice(0, k).join('/')).filter(isContainer);
-    if (hits.length === 1) {
+  for (let k = parts.length; k >= 1; k--) {
+    const hits = nodesAtPath(collections, parts.slice(0, k).join('/'), true).filter(isContainer);
+    if (k === parts.length) {
+      if (hits.length > 1) throw ambiguous(r, hits);
+      if (hits.length) return hits[0]; // an earlier call made it
+    } else if (hits.length === 1) {
       // built as one chain and inserted in one step, so a path that would nest too deeply (issue 47) creates nothing
       let top = null, cur = null;
       for (const name of parts.slice(k)) {
-        const shown = plainName(name).slice(0, 200);
+        const shown = folderName(name);
         if (!shown) throw new ToolError('folder needs a non-empty name');
         const f = { type: 'folder', id: T.newId('f'), name: shown, items: [] };
         if (cur) cur.items.push(f); else top = f;
