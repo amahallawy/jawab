@@ -6,6 +6,15 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Renaming a saved item: an untouched name box no longer puts the old name back
+  when another program renamed the item meanwhile, and a rename whose row is no
+  longer shown does not come back later. Keys used to choose a word in an input
+  method (Chinese, Japanese and others) no longer end a rename or save in the
+  save dialog. (#155)
+- The days in History are named groups for screen readers. (#155)
+
 ## [0.9.1] — 2026-12-25
 
 ### Security

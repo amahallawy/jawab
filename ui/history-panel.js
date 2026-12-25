@@ -47,9 +47,9 @@ var HistoryUI = (function () {
       listEl.appendChild(h('div', { class: 'empty-note big', text: query.trim() ? T('common.noMatches') : T('history.empty') }));
       return;
     }
-    groupByDay(list, Date.now()).forEach(function (g) {
-      listEl.appendChild(h('div', { class: 'hist-day', text: DAY_KEYS[g.label] ? T(DAY_KEYS[g.label]) : g.label }));
-      g.entries.forEach(function (e) { listEl.appendChild(buildRow(e)); });
+    groupByDay(list, Date.now()).forEach(function (g, i) { // a tree may hold rows and groups only, so the day is the name of its group
+      var day = h('div', { class: 'hist-day', id: 'hist-day-' + i, text: DAY_KEYS[g.label] ? T(DAY_KEYS[g.label]) : g.label, attrs: { 'aria-hidden': 'true' } });
+      listEl.appendChild(h('div', { attrs: { role: 'group', 'aria-labelledby': day.id } }, day, g.entries.map(buildRow)));
     });
   }
 

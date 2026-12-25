@@ -298,15 +298,17 @@ var Collections = (function () {
     row.appendChild(isCont ? h('span', { class: 'tree-chev', text: open ? '▾' : '▸' }) : methodTag(node.request));
     if (isRenaming) {
       var input = h('input', { type: 'text', dir: 'auto', class: 'tree-rename', value: node.name, spellcheck: false });
-      var before = renaming && renaming.id === node.id ? renaming : null, edit = renaming = { id: node.id, input: input, replaced: false };
-      if (before) input.value = before.input.value;
+      var before = renaming && renaming.id === node.id ? renaming : null, edit = renaming = { id: node.id, input: input, shown: input.value, replaced: false };
+      if (before && before.input.value !== before.shown) input.value = before.input.value; // typed in: goes on. If not, it shows the name as it is now
       var done = false;
+      function finish() { done = true; renaming = null; commitRename(node.id, input.value === edit.shown ? '' : input.value); } // untouched: nothing to save
       input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); done = true; renaming = null; commitRename(node.id, input.value); } // Tab too: the redrawn row would lose its place
+        if (e.isComposing) { /* the key belongs to an input method, which is still choosing a word */ }
+        else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); finish(); } // Tab too: the redrawn row would lose its place
         else if (e.key === 'Escape') { e.preventDefault(); done = true; renaming = null; renamingId = null; render(); }
         e.stopPropagation();
       });
-      input.addEventListener('blur', function () { if (!done && !edit.replaced) { done = true; renaming = null; commitRename(node.id, input.value); } });
+      input.addEventListener('blur', function () { if (!done && !edit.replaced) finish(); });
       input.addEventListener('click', function (e) { e.stopPropagation(); });
       row.appendChild(input);
       setTimeout(function () { input.focus(); if (before) input.setSelectionRange(before.input.selectionStart, before.input.selectionEnd); else input.select(); }, 0);
@@ -388,6 +390,7 @@ var Collections = (function () {
       listEl.appendChild(buildRow(c, 0, 'collection'));
       if (isOpen(c.id)) renderItems(view.items, 1, listEl);
     });
+    if (!renaming || renaming.replaced) renaming = renamingId = null; // its row is not shown any more: the rename is over
     if (!shown) {
       listEl.appendChild(h('div', { class: 'empty-note big', text: q ? T('common.noMatches') : T('collections.empty') },
         q ? null : h('p', {}, h('button', { class: 'link-btn', id: 'learn-from-empty', text: T('collections.learnLink'), onclick: openLesson }))));
@@ -435,7 +438,7 @@ var Collections = (function () {
       selected = pendingNew.id;
       renderPick();
     }
-    newName.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); createNew(); } });
+    newName.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); createNew(); } });
 
     var dlg = openModal({
       title: T('save.title'),
@@ -465,7 +468,7 @@ var Collections = (function () {
       }]
     });
     nameIn.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); dlg.el.querySelector('.btn.primary').click(); }
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); dlg.el.querySelector('.btn.primary').click(); }
     });
     nameIn.focus(); nameIn.select();
     return dlg;
