@@ -13,6 +13,12 @@ All notable changes to Jawab are recorded here. The format follows
   also refuses a new variable name that holds invisible control characters, and
   leaves direction controls out of the other names it stores. (#142)
 
+### Fixed
+
+- **An AI tool that saves twice to the same new folder path no longer gets two
+  folders** when the path holds invisible direction controls or a very long
+  name. (#148)
+
 ## [0.9.0] — 2026-12-24
 
 ### Added
