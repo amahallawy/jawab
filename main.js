@@ -2177,9 +2177,17 @@ async function smokeLanguage() {
     const hostile = put(h('span', { text: T('smoke.value', { name: 'a\u2066\u2069\u202Eb' }) }));
     I18n.set('ar');
     const inside = hostile.querySelector('bdi');
-    check(!!inside && inside.textContent === 'ab', 'a value keeps its controls of direction inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
+    check(!!inside && inside.textContent === 'ab', 'a value must lose its controls of direction inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
     I18n.set('en');
-    check(hostile.textContent === 'Saved ab', 'in English a value keeps its controls of direction: ' + JSON.stringify(hostile.textContent));
+    check(hostile.textContent === 'Saved ab', 'in English a value must lose its controls of direction: ' + JSON.stringify(hostile.textContent));
+    const listed = { envs: App.envs, collections: App.collections, history: App.history }, turned = 'a\u202Eb';
+    App.envs = [{ id: 'e_turned', name: turned, vars: [] }];
+    App.collections = [{ type: 'collection', id: 'c_turned', name: turned, items: [] }];
+    App.history = [{ id: 'h_turned', ts: 1, status: 200, timeMs: 1, sizeBytes: 0, request: { method: 'GET', url: 'http://h.test/' + turned } }];
+    Envs.reload(); Collections.render(); HistoryUI.render();
+    const texts = ['#env-select option[value="e_turned"]', '.tree-row[data-id="c_turned"] .tree-name', '.hist-row[data-id="h_turned"] .hist-url'].map((sel) => (document.querySelector(sel) || {}).textContent);
+    Object.assign(App, listed); Envs.reload(); Collections.render(); HistoryUI.render();
+    check(texts.join() === 'ab,ab,http://h.test/ab', 'a list must show names and addresses without controls of direction: ' + JSON.stringify(texts));
     notes.push('values and English details isolated');
 
     // whoever writes last wins: a direct write is not undone by a language change, for words and title apart

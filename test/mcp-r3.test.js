@@ -116,3 +116,33 @@ test('a new variable name cannot hold invisible control characters; one that is 
   await S.T.delete_variable({ environment: 'E', name: old });
   assert.ok(!S.read('environments').envs[0].vars.some((v) => v.key === old));
 });
+
+test('a Vars row cannot create a variable with invisible control characters in its name; the other rows still count', async (t) => {
+  const server = require('node:http').createServer((rq, rs) => { rs.setHeader('Content-Type', 'application/json'); rs.end('{"t":"v1"}'); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const old = 'a\u202Eb';
+  const S = setup({ cfg: { allowedHosts: ['127.0.0.1'] }, envs: { envs: [{ id: 'e1', name: 'E', vars: [{ key: old, value: '1', enabled: true }] }], globals: [], activeEnv: 'e1' } });
+  const row = (variable, scope) => ({ variable, source: 'json', expr: '$.t', scope });
+  const r = await S.T.send_request({ url: 'http://127.0.0.1:' + server.address().port + '/', extract: [row('x\u202Ey', 'environment'), row('g\u200Bx', 'globals'), row(old, 'environment'), row('fine', 'environment')] });
+  assert.deepStrictEqual(r.variablesSet.map((x) => x.ok), [false, false, true, true], JSON.stringify(r.variablesSet));
+  assert.match(r.variablesSet[0].error, /invisible control characters/);
+  const doc = S.read('environments');
+  assert.deepStrictEqual(doc.envs[0].vars.map((v) => [v.key, v.value]), [[old, 'v1'], ['fine', 'v1']]);
+  assert.deepStrictEqual(doc.globals, []);
+});
+
+test('names of environments, collections, folders and requests are stored without controls of direction', async () => {
+  const S = setup({});
+  const env = await S.T.create_environment({ name: 'x\u202Ey' });
+  assert.strictEqual(env.name, 'xy');
+  await S.T.create_collection({ name: 'c\u2066d\u2069' });
+  assert.strictEqual(S.read('collections').collections.pop().name, 'cd');
+  await rejects(S.T.create_collection({ name: '\u202E' }), /needs a non-empty name/);
+});
+
+test('spaces and line ends around a new variable name are cut off, as set_variable does', async () => {
+  const S = setup({});
+  await S.T.create_environment({ name: 'N', variables: { 'ab\n': '1' } });
+  assert.deepStrictEqual(S.read('environments').envs.find((e) => e.name === 'N').vars.map((v) => v.key), ['ab']);
+});

@@ -39,8 +39,17 @@ const ERROR_TEXT = { TIMEOUT: 'Request timed out', CANCELLED: 'Request cancelled
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const trunc = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 
+// Format and control characters, but not the two joiners that spelling needs (Persian, Indic scripts).
+const INVISIBLE = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const INVISIBLE_NAME = 'A variable name cannot contain invisible control characters';
+/** For a variable name that is about to be created: what the user reads must be what is there. */
+function refuseInvisible(name) {
+  if (INVISIBLE.test(name)) throw new ToolError(INVISIBLE_NAME);
+}
+
+/** A name to show, of an environment, collection, folder or request: without controls of text direction. */
 function cleanName(v, what) {
-  const n = String(v === undefined || v === null ? '' : v).trim();
+  const n = String(v === undefined || v === null ? '' : v).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim();
   if (!n) throw new ToolError(`${what} needs a non-empty name`);
   return n.slice(0, 200);
 }
@@ -324,6 +333,11 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
         const out = [];
         for (const r of results) { // one variable at a time: a write the guard refuses is reported for that variable only, the others still go through
           const e = envId ? doc.envs.find((x) => x.id === envId) : null;
+          const target = r.scope === 'globals' ? doc.globals : e ? e.vars : [];
+          if (r.ok && INVISIBLE.test(r.variable) && !target.some((x) => x && String(x.key || '').trim() === r.variable)) { // as set_variable: only an existing one
+            out.push({ variable: r.variable, scope: r.scope, value: '', ok: false, secret: false, error: INVISIBLE_NAME });
+            continue;
+          }
           const snap = clone({ envs: doc.envs, globals: doc.globals, activeEnv: doc.activeEnv });
           const [w] = X.writeExtractions([r], e ? e.vars : null, doc.globals);
           const list = w.scope === 'globals' ? doc.globals : e ? e.vars : [];
@@ -708,13 +722,6 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
   const newRowSecret = (key, flag) => !(flag === false && !M.isSecretVarName(key));
   const refuseMaskInside = (v) => { if (v !== MASK && v.includes(MASK)) throw new ToolError(`A value containing "${MASK}" is refused: send the real value, or exactly "${MASK}" to keep the stored one.`); };
 
-  // Format and control characters, but not the two joiners that spelling needs (Persian, Indic scripts).
-  const INVISIBLE = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]/u;
-  /** For a name that is about to be created: what the user reads must be what is there. */
-  function refuseInvisible(name) {
-    if (INVISIBLE.test(name)) throw new ToolError('A variable name cannot contain invisible control characters');
-  }
-
   async function create_environment(a) {
     const name = cleanName(a.name, 'environment');
     const given = Array.isArray(a.variables) ? a.variables : null;
@@ -725,7 +732,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
       if (row.value === MASK) row.value = ''; // nothing stored to keep for a brand-new environment
       return row;
     }).filter((r) => r.key.trim());
-    vars.forEach((r) => refuseInvisible(r.key));
+    vars.forEach((r) => { r.key = r.key.trim(); refuseInvisible(r.key); });
     return data.mutate('environments', async (doc) => {
       if (doc.envs.some((e) => String(e.name).toLowerCase() === name.toLowerCase())) throw new ToolError(`An environment named "${name}" already exists`);
       const before = clone(doc);

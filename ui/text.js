@@ -944,9 +944,14 @@
     });
   }
 
+  /** A name or address without controls of direction. Only for showing it; parts() does this for the values of a message. */
+  function withoutControls(text) {
+    return String(text === undefined || text === null ? '' : text).replace(ORDER_CONTROLS, '');
+  }
+
   /**
    * The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. Values and details come without
-   * controls of direction, which could reorder the words around them, such as the address in a question about sending. In
+   * controls of direction, so that the sentence reads in its own order. In
    * Arabic each is also to be isolated by whoever shows it, so line and paragraph ends, which would end that, become spaces.
    * This is for showing only.
    */
@@ -955,7 +960,7 @@
     addMessage(out, lang, msg);
     out.forEach(function (part) {
       if (part.kind === 'own') return;
-      part.text = part.text.replace(ORDER_CONTROLS, '');
+      part.text = withoutControls(part.text);
       if (lang === 'ar') part.text = part.text.replace(LINE_ENDS, ' ');
     });
     return out;
@@ -991,5 +996,5 @@
     return own(ERROR_KEYS, code) || 'error.other';
   }
 
-  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, errorKey: errorKey, pickLang: pickLang, fillNames: fillNames, API_TERMS: API_TERMS };
+  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, withoutControls: withoutControls, errorKey: errorKey, pickLang: pickLang, fillNames: fillNames, API_TERMS: API_TERMS };
 });

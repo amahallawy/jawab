@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey, pickLang, fillNames } = require('../ui/text.js');
+const { TEXT, API_TERMS, message, isMessage, detail, parts, plain, errorKey, pickLang, fillNames, withoutControls } = require('../ui/text.js');
 const LATIN = require('./latin.js');
 
 /** Adds entries under test keys and takes them out again when the test ends. */
@@ -55,7 +55,7 @@ test('a missing English key throws, a missing Arabic one falls back', (t) => {
   assert.throws(() => plain('ar', message('t.none')), /t\.none/);
   assert.equal(plain('ar', message('t.fail', { why: 'x' })), 'Import failed: ' + iso('x'));
   // The English entry is counted by English rules.
-  assert.equal(bare(plain('ar', message('t.n', { n: 1 }))), '1 request');
+  assert.equal(withoutControls(plain('ar', message('t.n', { n: 1 }))), '1 request');
 });
 
 test('inherited names are not texts or values', (t) => {
@@ -114,6 +114,12 @@ test('parts() gives other people\'s words without isolate controls, for every wa
   assert.deepEqual(values('en'), ['a', 'bc']);
 });
 
+test('withoutControls() is for a name on its own: without controls of direction, the rest as it is', () => {
+  assert.equal(withoutControls('j\u202Ak\u202Bl\u202Cm\u202Dn\u202Eo\u2066p\u2067q\u2068r\u2069s'), 'jklmnopqrs');
+  assert.equal(withoutControls('می\u200Cخواهم a\nb'), 'می\u200Cخواهم a\nb');
+  assert.equal(withoutControls(undefined), '');
+});
+
 test('a value cannot turn the words of the sentence round, nor in Arabic break its line', (t) => {
   add(t, 'en', { 't.v': '[{v}] {why}' });
   const lines = 'a\nb\rc\u001Cd\u001De\u001Ef\u0085g\u2028h\u2029i';
@@ -123,7 +129,7 @@ test('a value cannot turn the words of the sentence round, nor in Arabic break i
   assert.deepEqual(values('ar'), ['a b c d e f g h i', 'jklmnopqrs']);
   assert.equal(plain('ar', msg), '[' + iso('a b c d e f g h i') + '] ' + iso('jklmnopqrs'));
   assert.deepEqual(values('en'), [lines, 'jklmnopqrs']); // English has no isolates for a line end to break
-  assert.equal(bare(plain('ar', message('t.v', { v: 'ba\u001C\u202Dse', why: 'x' }))), '[ba se] x');
+  assert.equal(withoutControls(plain('ar', message('t.v', { v: 'ba\u001C\u202Dse', why: 'x' }))), '[ba se] x');
 });
 
 test('a number to be grouped is grouped in Arabic and left as it is in English', (t) => {
@@ -315,7 +321,7 @@ test('in the page it adds the one global UIText', () => {
   const before = Object.keys(window);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui', 'text.js'), 'utf8'), window);
   assert.deepEqual(Object.keys(window).filter((k) => !before.includes(k)), ['UIText']);
-  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'errorKey', 'pickLang', 'fillNames', 'API_TERMS']);
+  assert.deepEqual(Object.keys(window.UIText), ['TEXT', 'message', 'isMessage', 'detail', 'parts', 'plain', 'withoutControls', 'errorKey', 'pickLang', 'fillNames', 'API_TERMS']);
 });
 
 test('every word of index.html has a key, with the same English', () => {

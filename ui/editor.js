@@ -20,8 +20,8 @@ var Editor = (function () {
   /* The question and the notice name at most 5 variables, each in at most 80 characters: whatever wrote the names must not be
      able to push the address, or the buttons, out of the window. */
   function shortName(name) {
-    var chars = Array.from(name);
-    return chars.length > 80 ? chars.slice(0, 79).join('') + '\u2026' : name;
+    var chars = Array.from(UIText.withoutControls(name)); // first, so that the 80 are characters the user sees
+    return chars.length > 80 ? chars.slice(0, 79).join('') + '\u2026' : chars.join('');
   }
   function firstNames(list) { return list.length > 5 ? T('import.namesMore', { names: list.slice(0, 5), n: list.length - 5 }) : list; }
 
@@ -29,7 +29,7 @@ var Editor = (function () {
   function varNote(v) {
     var name = shortName(v.name);
     if (typeof v.previousValue !== 'string') return name;
-    return v.previousValue === '' ? T('mcp.varWasEmpty', { name: name }) : T('mcp.varWas', { name: name, value: v.previousValue.slice(0, 80) });
+    return v.previousValue === '' ? T('mcp.varWasEmpty', { name: name }) : T('mcp.varWas', { name: name, value: UIText.withoutControls(v.previousValue).slice(0, 80) });
   }
 
   /** Cheap UI sync; call after request edits and after any collection change. */

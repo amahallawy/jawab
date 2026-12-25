@@ -70,10 +70,10 @@ var Resp = (function () {
     if (els.vars.hidden) return;
     els.vars.appendChild(h('span', { class: 'vars-title', text: T('response.varsSet') }));
     results.forEach(function (r) {
-      var shown = r.value.length > 40 ? r.value.slice(0, 40) + '…' : r.value;
+      var value = UIText.withoutControls(r.value), shown = value.length > 40 ? value.slice(0, 40) + '…' : value;
       var scope = r.scope === 'globals' ? T('env.globals') : T('extract.environment');
       els.vars.appendChild(r.ok
-        ? h('span', { class: 'var-item', dir: 'ltr', title: T('response.varTitle', { scope: scope, name: r.variable, value: r.value }), text: r.variable + ' ← ' + shown })
+        ? h('span', { class: 'var-item', dir: 'ltr', title: T('response.varTitle', { scope: scope, name: r.variable, value: r.value }), text: UIText.withoutControls(r.variable) + ' ← ' + shown })
         : h('span', { class: 'var-item err', dir: 'ltr', title: T('common.detail', { detail: asDetail(r.error) }), text: T('response.varError', { name: r.variable || T('response.noName'), why: asDetail(r.error) }) }));
     });
   }
