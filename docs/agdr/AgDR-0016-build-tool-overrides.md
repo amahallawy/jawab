@@ -34,7 +34,7 @@ The stable releases in use still ask for the affected versions:
   "app-builder-lib": { "semver@7": "^7.8.6" },
   "minimatch@9 || 10": "11.0.12",
   "node-gyp@12": "^13.2.0",
-  "tar@7": "8.1.7"
+  "tar@7 || 8": "8.1.7"
 }
 ```
 
@@ -43,7 +43,8 @@ A key with a version applies only where that version is asked for, so
 
 `tar` and `minimatch` are named exactly. Both get a release every few days, and
 a range would have taken the ones published on the day of this change; these
-have been out for two weeks.
+have been out for two weeks. The lock file was made with `npm install
+--before=2026-12-12`, so the packages they bring are as old.
 
 `node-gyp` is there because of `tar`: version 8 no longer has the streaming
 form of `extract` that `node-gyp` 12 calls. `node-gyp` 13 is written for
