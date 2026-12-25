@@ -105,7 +105,8 @@ function nodesAtPath(collections, p, asCreated) {
   const lower = (s) => s.toLowerCase(), created = (s) => folderName(s).toLowerCase();
   let hits = walk(collections, want, (s) => s);
   if (!hits.length) hits = walk(collections, lower(want), lower);
-  if (!hits.length && asCreated) hits = walk(collections, want.split('/').map(created).join('/'), created);
+  const parts = want.split('/').map(created);
+  if (!hits.length && asCreated && parts.every(Boolean)) hits = walk(collections, parts.join('/'), created); // no folder is made with an empty name
   return hits;
 }
 
@@ -133,10 +134,9 @@ function resolveParent(collections, ref, createFolders) {
   const parts = r.replace(/^\/+|\/+$/g, '').split('/').map((s) => s.trim()).filter(Boolean);
   for (let k = parts.length; k >= 1; k--) {
     const hits = nodesAtPath(collections, parts.slice(0, k).join('/'), true).filter(isContainer);
-    if (k === parts.length) {
-      if (hits.length > 1) throw ambiguous(r, hits);
-      if (hits.length) return hits[0]; // an earlier call made it
-    } else if (hits.length === 1) {
+    if (hits.length > 1) throw ambiguous(parts.slice(0, k).join('/'), hits);
+    if (hits.length) {
+      if (k === parts.length) return hits[0]; // an earlier call made it
       // built as one chain and inserted in one step, so a path that would nest too deeply (issue 47) creates nothing
       let top = null, cur = null;
       for (const name of parts.slice(k)) {

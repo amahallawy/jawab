@@ -177,6 +177,10 @@ test('creating folders by the same path again uses the folders already there', a
   change((c) => { c.items.push({ type: 'folder', id: 'f_new', name: 'old', items: [] }); });
   const count = cd().items.length;
   await rejects(save('cd/o\u2066ld'), /ambiguous/);
+  await rejects(save('cd/o\u2066ld/below'), /ambiguous/);
+  change((c) => { c.items.push({ type: 'folder', id: 'f_none', name: '\u202E', items: [] }); });
+  await rejects(save('cd/\u2066'), /needs a non-empty name/);
+  change((c) => { c.items.pop(); });
   assert.strictEqual(cd().items.length, count);
 });
 
