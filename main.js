@@ -1925,6 +1925,7 @@ async function smokeKeyboard(wc) {
     }
   };
   // where the focus is: the id of a row, with " button" on its button, else an element's own id, its class or its tag
+  const composing = (key) => js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', isComposing: true, bubbles: true, cancelable: true })); 0`);
   const at = () => js(`(() => {
     const el = document.activeElement, row = el.closest('[role="treeitem"]');
     return row ? row.dataset.id + (el === row ? '' : ' ' + el.localName) : el.id || el.className || el.localName;
@@ -1943,7 +1944,7 @@ async function smokeKeyboard(wc) {
         App.setLang('${lang}'); Editor.load(normalizeRequest({}), null);
         App.collections = [{ id: 'k_c', name: 'Shop', items: [{ type: 'folder', id: 'k_f', name: 'Folder', items: [r('k_in')] }, r('k_1'), r('k_2')] }];
         App.expanded = {}; App.history = []; HistoryUI.render();
-        App.history = ['h_1', 'h_2', 'h_3'].map((id) => ({ id, ts: Date.now(), request: normalizeRequest({ url: 'http://127.0.0.1:1/' + id }), status: 200, timeMs: 1, sizeBytes: 1 }));
+        App.history = ['h_1', 'h_2', 'h_3'].map((id) => ({ id, ts: Date.now() - (id === 'h_3' ? 864e5 : 0), request: normalizeRequest({ url: 'http://127.0.0.1:1/' + id }), status: 200, timeMs: 1, sizeBytes: 1 }));
         Sidebar.selectTab('Collections'); Collections.render(); HistoryUI.render();
         document.getElementById('import-collection').focus();
       })()`);
@@ -1989,6 +1990,7 @@ async function smokeKeyboard(wc) {
       // a save from a row redraws the list under the dialog
       await press('Enter');
       await js(`Collections.openSaveDialog(); 0`);
+      for (const key of ['Enter', 'Escape']) { await composing(key); check(await js(`!!document.querySelector('.modal')`), key + ' of an input method closed the save dialog'); }
       await reaches('saving from a row', 'k_2', 'Enter');
       check(await js(`!document.querySelector('.modal')`), 'the save dialog did not close');
 
@@ -2001,6 +2003,33 @@ async function smokeKeyboard(wc) {
       await wc.debugger.sendCommand('Input.insertText', { text: 'Way' });
       await reaches('the rename after a redraw', 'k_2', 'Enter');
       check(await js(`findNode(App.collections, 'k_2').node.name`) === 'HalfWay', 'the typed name was lost: ' + await js(`findNode(App.collections, 'k_2').node.name`));
+
+      // another program renames the item while its box is open and untouched: leaving the box keeps the new name
+      const rename = async () => { await js(`document.querySelector('[data-id="k_2"]').focus()`); await press('Tab', 'Enter', 'Enter'); await js('new Promise((r) => setTimeout(r, 50))'); };
+      const outside = (name) => js(`App.collections = JSON.parse(JSON.stringify(App.collections)); findNode(App.collections, 'k_2').node.name = '${name}'; Collections.render(); new Promise((r) => setTimeout(r, 50))`);
+      const nameNow = () => js(`findNode(App.collections, 'k_2').node.name`);
+      await rename();
+      await outside('Outside name');
+      check(await js(`document.activeElement.selectionEnd - document.activeElement.selectionStart`) === 12, 'the new name in an untouched box is not all selected');
+      await js(`document.getElementById('sb-search').focus()`);
+      check(await nameNow() === 'Outside name', 'an untouched rename put back the old name: ' + await nameNow());
+
+      // the row being renamed goes out of the search: the rename is over, and does not come back with the row
+      await rename();
+      await js(`Collections.setQuery('Outside')`);
+      await outside('Other');
+      await js(`document.getElementById('sb-search').focus(); Collections.setQuery(''); new Promise((r) => setTimeout(r, 50))`);
+      check(await at() === 'sb-search' && await js(`!document.querySelector('.tree-rename')`), 'a rename came back with its row: ' + await at());
+      await js(`document.getElementById('sb-search').focus()`);
+
+      // keys that belong to an input method choose a word, and do not end the rename
+      await rename();
+      await wc.debugger.sendCommand('Input.insertText', { text: 'Word' });
+      for (const key of ['Enter', 'Tab', 'Escape']) { await composing(key); check(await at() === 'k_2 input', key + ' of an input method ended the rename'); }
+      await rename();
+      await wc.debugger.sendCommand('Input.insertText', { text: 'Word' });
+      await reaches('the rename after an input method', 'k_2', 'Enter');
+      check(await nameNow() === 'Word', 'the name was not kept: ' + await nameNow());
 
       for (const button of ['saveas-btn', 'env-manage']) {
         await js(`document.getElementById('${button}').focus()`);
@@ -2024,6 +2053,8 @@ async function smokeKeyboard(wc) {
         for (const autoRepeat of [false, true, true]) await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', autoRepeat });
         check(await js(`App.history.length`) === 3 && await js(`document.activeElement.classList.contains('confirm')`), 'holding Enter confirmed Clear history, or did not ask');
       }
+      const days = await js(`[...document.getElementById('history-list').children].map((g) => g.getAttribute('role') + ' ' + (document.getElementById(g.getAttribute('aria-labelledby')) || {}).textContent + ' ' + g.querySelectorAll('[role="treeitem"]').length)`);
+      check(days.length === 2 && /^group (?!undefined).+ 2$/.test(days[0]) && /^group (?!undefined).+ 1$/.test(days[1]), 'the days in the history are not named groups: ' + days.join(', '));
       await reaches('Tab into the history', 'h_1', 'Tab');
       await reaches('down in the history', 'h_2', 'ArrowDown');
       await reaches('deleting an entry', 'h_3', 'Tab', 'Enter');

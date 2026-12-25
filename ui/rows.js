@@ -4,11 +4,11 @@
  * aria-expanded, or go to its first row and its parent (by aria-level).
  */
 var Rows = (function () {
-  /** list: the element whose children with data-id are the rows. label: its name, a message. toggle(id, on): open or close a row; false when it cannot now. */
+  /** list: the element whose descendants with data-id are the rows. label: its name, a message. toggle(id, on): open or close a row; false when it cannot now. */
   function attach(list, label, toggle) {
     var current = null, at = 0; // the row in the Tab order, and its place, for when it goes while it has the focus
 
-    function items() { return [].filter.call(list.children, function (el) { return el.hasAttribute('data-id'); }); }
+    function items() { return [].slice.call(list.querySelectorAll('[data-id]')); }
     function rowOf(el) { return items().filter(function (r) { return r.contains(el); })[0] || null; }
     function byId(id) { return items().filter(function (r) { return r.getAttribute('data-id') === id; })[0] || null; }
     function buttonOf(row) { return row.querySelector('button'); }
