@@ -160,6 +160,8 @@
       e.preventDefault();
       if (!e.repeat && !inflight) onSend();
     });
+    // Enter held down presses a button once: a repeat could confirm a Delete that only just asked.
+    document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.repeat && e.target.localName === 'button') e.preventDefault(); }, true);
     document.addEventListener('keydown', function (e) {
       var mod = e.ctrlKey || e.metaKey, modalOpen = !!document.querySelector('.overlay');
       if (e.key === 'Enter' && mod && !modalOpen) { e.preventDefault(); onSend(); }
@@ -168,7 +170,7 @@
     });
     window.addEventListener('beforeunload', function () { App.saveWorkspace(); Data.flush(); });
     var reloads = Promise.resolve(); // one reload at a time, in arrival order
-    window.api.onStoreChanged(function (name) { reloads = reloads.then(function () { return App.applyExternal(name, false); }); });
+    window.api.onStoreChanged(function (name) { reloads = reloads.then(function () { return App.applyExternal(name, false); }).catch(function (e) { console.error('A change from another program was not shown:', e); }); }); // one that fails must not stop the next
     // A host that has its own list of requests (the VS Code extension's Collections view) can ask to open one. The desktop app has none.
     if (window.api.onOpenRequest) window.api.onOpenRequest(function (id) { if (!Collections.open(id)) toast(T('app.requestGone')); });
     App.ready = true;

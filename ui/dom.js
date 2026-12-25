@@ -86,6 +86,24 @@ function enableTabIndent(ta) {
   });
 }
 
+/**
+ * Notes where the focus is and returns a function that puts it back there: on the same element or, for a row of a list drawn
+ * again since, on that row or its button. The function returns false when there is nothing to go back to.
+ */
+function noteFocus() {
+  var el = document.activeElement, row = el.closest('[role="treeitem"]'), id = row && row.getAttribute('data-id');
+  return function () {
+    var to = el;
+    if (!el.isConnected && row) {
+      to = document.querySelector('[role="treeitem"][data-id="' + CSS.escape(id) + '"]');
+      if (to && el !== row) to = to.querySelector('button');
+    }
+    if (!to || to === document.body || !to.getClientRects().length) return false;
+    to.focus();
+    return document.activeElement === to;
+  };
+}
+
 /** While a dialog is open, the page behind it (and a dialog under it) takes no focus and no clicks. */
 function guardModals() {
   var root = document.getElementById('modal-root'), open = [].slice.call(root.children);
@@ -98,7 +116,7 @@ var modalCount = 0; // numbers each dialog's title, so that the dialog can be na
 function openModal(opts) {
   var root = document.getElementById('modal-root');
   var under = root.lastElementChild; // a dialog that opens another and then closes: the focus goes back to where the first came from
-  var backTo = [document.activeElement].concat(under ? under.backTo : []);
+  var backTo = [noteFocus()].concat(under ? under.backTo : []);
   var closed = false;
   function close() {
     if (closed) return;
@@ -108,7 +126,7 @@ function openModal(opts) {
     overlay.remove();
     guardModals();
     if (opts.onClose) opts.onClose();
-    if (held) backTo.some(function (el) { if (el && el !== document.body && el.isConnected) el.focus(); return el !== document.body && document.activeElement === el; });
+    if (held && !backTo.some(function (goBack) { return goBack(); })) document.getElementById('url-input').focus();
   }
   function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
   var titleId = 'modal-title-' + (++modalCount);

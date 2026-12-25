@@ -40,7 +40,7 @@ var Rows = (function () {
     /** Focuses the current row, or its button; the list when it has no rows. */
     function focus(onButton) {
       var row = current === null ? null : byId(current);
-      (row ? onButton ? buttonOf(row) : row : list).focus();
+      (row ? onButton ? buttonOf(row) : row : list).focus({ preventScroll: true }); // the person may have scrolled away from it
     }
 
     list.addEventListener('focusin', function (e) { var row = rowOf(e.target); if (row) setCurrent(row); });
@@ -54,8 +54,8 @@ var Rows = (function () {
       else if (key === 'Home') go(all[0]);
       else if (key === 'End') go(all[all.length - 1]);
       else if (key === 'Enter' || key === ' ') {
-        if (e.target === row) { if (!e.repeat) row.click(); }
-        else if (!e.repeat) return; // the button's own
+        if (e.target !== row) return; // the button's own
+        if (!e.repeat) row.click();
       } else if ((key === 'ArrowRight' || key === 'ArrowLeft') && e.target === row) {
         var inward = (key === 'ArrowRight') !== (getComputedStyle(list).direction === 'rtl');
         var open = row.getAttribute('aria-expanded'), level = +row.getAttribute('aria-level');

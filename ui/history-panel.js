@@ -29,7 +29,7 @@ var HistoryUI = (function () {
         h('span', { class: 'hist-status ' + (ok ? statusClass(e.status) : 'serr'), text: ok ? String(e.status) : T('history.err'), title: ok || !e.error ? '' : T('common.detail', { detail: asDetail(e.error) }) }),
         h('span', { class: 'muted', dir: 'ltr', text: e.timeMs + ' ms' })),
       h('button', {
-        class: 'icon-btn hist-del', text: '×', title: T('history.deleteEntry'),
+        class: 'icon-btn hist-del', text: '×', title: T('history.deleteEntry'), 'aria-label': T('history.deleteEntry'),
         onclick: function (ev) { ev.stopPropagation(); App.history = removeEntry(App.history, e.id); App.saveHistory(); render(); }
       }));
     row.addEventListener('click', function () {

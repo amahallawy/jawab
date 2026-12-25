@@ -1968,7 +1968,7 @@ async function smokeKeyboard(wc) {
       await js(`App.req.url += '?changed'; ReqUI.refreshAll(); App.touch()`);
       await reaches('the question about unsaved changes', 'discard-cancel', 'ArrowUp', ' ');
       await reaches('its Cancel', 'k_1', 'Enter');
-      await reaches('its Discard', 'url-input', ' ', 'Shift+Tab', 'Enter');
+      await reaches('its Discard', 'k_1', ' ', 'Shift+Tab', 'Enter');
       check(await js('App.linkedItemId') === 'k_1', 'Discard did not open the request');
 
       await js(`document.querySelector('[data-id="k_1"]').focus()`);
@@ -1985,6 +1985,22 @@ async function smokeKeyboard(wc) {
       check(await js(`App.collections[0].items[1].name`) === 'Renamed', 'the name was not kept');
       await reaches('after a delete', 'k_2', 'Tab', 'Enter', 'End', 'Enter', 'Enter');
       check(await js(`App.collections[0].items.length`) === 2, 'Delete did not remove the request');
+
+      // a save from a row redraws the list under the dialog
+      await press('Enter');
+      await js(`Collections.openSaveDialog(); 0`);
+      await reaches('saving from a row', 'k_2', 'Enter');
+      check(await js(`!document.querySelector('.modal')`), 'the save dialog did not close');
+
+      // another program changes the data while a name is typed: nothing is saved yet, and typing goes on
+      await press('Tab', 'Enter', 'Enter');
+      await js('new Promise((r) => setTimeout(r, 50))');
+      await wc.debugger.sendCommand('Input.insertText', { text: 'Half' });
+      await js(`App.collections = JSON.parse(JSON.stringify(App.collections)); Collections.render(); new Promise((r) => setTimeout(r, 50))`);
+      check(await at() === 'k_2 input' && await js(`findNode(App.collections, 'k_2').node.name`) === 'k_2', 'a redraw ended the rename: ' + await at());
+      await wc.debugger.sendCommand('Input.insertText', { text: 'Way' });
+      await reaches('the rename after a redraw', 'k_2', 'Enter');
+      check(await js(`findNode(App.collections, 'k_2').node.name`) === 'HalfWay', 'the typed name was lost: ' + await js(`findNode(App.collections, 'k_2').node.name`));
 
       for (const button of ['saveas-btn', 'env-manage']) {
         await js(`document.getElementById('${button}').focus()`);
@@ -2003,6 +2019,11 @@ async function smokeKeyboard(wc) {
       }
 
       await js(`Sidebar.selectTab('History'); document.getElementById('clear-history').focus()`);
+      if (lang === 'en') { // Enter held down asks, and does not confirm. Once: the button goes on asking for 3 seconds
+        await js(`document.getElementById('clear-history').focus()`);
+        for (const autoRepeat of [false, true, true]) await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', autoRepeat });
+        check(await js(`App.history.length`) === 3 && await js(`document.activeElement.classList.contains('confirm')`), 'holding Enter confirmed Clear history, or did not ask');
+      }
       await reaches('Tab into the history', 'h_1', 'Tab');
       await reaches('down in the history', 'h_2', 'ArrowDown');
       await reaches('deleting an entry', 'h_3', 'Tab', 'Enter');
@@ -2018,7 +2039,8 @@ async function smokeKeyboard(wc) {
       App.setLang('en'); document.querySelectorAll('.modal-head .icon-btn').forEach((b) => b.click());
       App.collections = keyKept.collections; App.expanded = keyKept.expanded; App.history = keyKept.history; delete window.keyKept;
       Editor.load(normalizeRequest({}), null); Sidebar.selectTab('Collections'); Collections.render(); HistoryUI.render(); App.saveCollections(); App.saveHistory(); App.saveWorkspace();
-      return Data.flush();
+      const asking = () => document.getElementById('clear-history').classList.contains('confirm');
+      return Data.flush().then(async () => { while (asking()) await new Promise((r) => setTimeout(r, 50)); });
     })()`);
   }
   return { problems, notes: ['dialogs keep Tab, and rows, menus, renaming and deleting work with keys alone, in both languages'] };

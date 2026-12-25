@@ -120,13 +120,13 @@ var Editor = (function () {
     promptEl.hidden = false;
   }
 
-  /** Gives the focus back to what a question was asked from, or to the address when that is gone. */
-  function returnTo(el) { (el.isConnected && el.offsetParent ? el : document.getElementById('url-input')).focus(); }
+  /** Gives the focus back to what a question was asked from (see noteFocus), or to the address when that is gone. */
+  function returnTo(goBack) { if (!goBack()) document.getElementById('url-input').focus(); }
 
   /** Run action now, or ask (inline, non-blocking) when the linked request has unsaved edits. */
   function guarded(action) {
     if (!isDirty()) { clearPrompt(); action(); return; }
-    var from = document.activeElement;
+    var from = noteFocus();
     ask(T('editor.discardQuestion'), 'discard', T('editor.discard'), function () { action(); returnTo(from); }, function () { returnTo(from); });
     document.getElementById('discard-cancel').focus(); // so that the question is noticed, and read out
   }
@@ -135,7 +135,7 @@ var Editor = (function () {
   function replaceable(action, words) {
     var blank = function () { return requestFingerprint(App.req) === requestFingerprint(normalizeRequest({})); }; // no address can still mean headers, a body or a token
     if (!isDirty() && (linked() || blank())) { clearPrompt(); action(); return; }
-    var from = document.activeElement;
+    var from = noteFocus();
     ask(words.question, 'replace', words.verb, action, function () { returnTo(from); });
     lessonQuestion = true;
     wordPrompt(words);
