@@ -299,7 +299,8 @@ var Collections = (function () {
     if (isRenaming) {
       var input = h('input', { type: 'text', dir: 'auto', class: 'tree-rename', value: node.name, spellcheck: false });
       var before = renaming && renaming.id === node.id ? renaming : null, edit = renaming = { id: node.id, input: input, shown: input.value, replaced: false };
-      if (before && before.input.value !== before.shown) input.value = before.input.value; // typed in: goes on. If not, it shows the name as it is now
+      var typed = !!before && before.input.value !== before.shown;
+      if (typed) input.value = before.input.value; // goes on. If not, it shows the name as it is now
       var done = false;
       function finish() { done = true; renaming = null; commitRename(node.id, input.value === edit.shown ? '' : input.value); } // untouched: nothing to save
       input.addEventListener('keydown', function (e) {
@@ -311,7 +312,7 @@ var Collections = (function () {
       input.addEventListener('blur', function () { if (!done && !edit.replaced) finish(); });
       input.addEventListener('click', function (e) { e.stopPropagation(); });
       row.appendChild(input);
-      setTimeout(function () { input.focus(); if (before) input.setSelectionRange(before.input.selectionStart, before.input.selectionEnd); else input.select(); }, 0);
+      setTimeout(function () { input.focus(); if (typed) input.setSelectionRange(before.input.selectionStart, before.input.selectionEnd); else input.select(); }, 0);
     } else {
       row.appendChild(h('span', { class: 'tree-name', dir: 'auto', text: UIText.withoutControls(node.name), title: isCont || !node.request.url ? UIText.withoutControls(node.name) : T('common.address', { address: node.request.url }) }));
       if (kind === 'collection' || kind === 'folder') row.appendChild(h('span', { class: 'tree-count', text: String(countRequests(node)) }));

@@ -1990,8 +1990,7 @@ async function smokeKeyboard(wc) {
       // a save from a row redraws the list under the dialog
       await press('Enter');
       await js(`Collections.openSaveDialog(); 0`);
-      await composing('Enter');
-      check(await js(`!!document.querySelector('.modal')`), 'Enter of an input method saved the request');
+      for (const key of ['Enter', 'Escape']) { await composing(key); check(await js(`!!document.querySelector('.modal')`), key + ' of an input method closed the save dialog'); }
       await reaches('saving from a row', 'k_2', 'Enter');
       check(await js(`!document.querySelector('.modal')`), 'the save dialog did not close');
 
@@ -2010,9 +2009,10 @@ async function smokeKeyboard(wc) {
       const outside = (name) => js(`App.collections = JSON.parse(JSON.stringify(App.collections)); findNode(App.collections, 'k_2').node.name = '${name}'; Collections.render(); new Promise((r) => setTimeout(r, 50))`);
       const nameNow = () => js(`findNode(App.collections, 'k_2').node.name`);
       await rename();
-      await outside('Outside');
+      await outside('Outside name');
+      check(await js(`document.activeElement.selectionEnd - document.activeElement.selectionStart`) === 12, 'the new name in an untouched box is not all selected');
       await js(`document.getElementById('sb-search').focus()`);
-      check(await nameNow() === 'Outside', 'an untouched rename put back the old name: ' + await nameNow());
+      check(await nameNow() === 'Outside name', 'an untouched rename put back the old name: ' + await nameNow());
 
       // the row being renamed goes out of the search: the rename is over, and does not come back with the row
       await rename();

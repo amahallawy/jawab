@@ -128,7 +128,7 @@ function openModal(opts) {
     if (opts.onClose) opts.onClose();
     if (held && !backTo.some(function (goBack) { return goBack(); })) document.getElementById('url-input').focus();
   }
-  function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+  function onKey(e) { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); close(); } }
   var titleId = 'modal-title-' + (++modalCount);
   var footer = h('div', { class: 'modal-foot' }, (opts.actions || []).map(function (a) {
     return h('button', {
