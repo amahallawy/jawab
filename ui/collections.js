@@ -297,7 +297,7 @@ var Collections = (function () {
       row.appendChild(input);
       setTimeout(function () { input.focus(); input.select(); }, 0);
     } else {
-      row.appendChild(h('span', { class: 'tree-name', dir: 'auto', text: node.name, title: isCont || !node.request.url ? node.name : T('common.address', { address: node.request.url }) }));
+      row.appendChild(h('span', { class: 'tree-name', dir: 'auto', text: UIText.withoutControls(node.name), title: isCont || !node.request.url ? UIText.withoutControls(node.name) : T('common.address', { address: node.request.url }) }));
       if (kind === 'collection' || kind === 'folder') row.appendChild(h('span', { class: 'tree-count', text: String(countRequests(node)) }));
     }
     row.appendChild(h('button', {
@@ -396,7 +396,7 @@ var Collections = (function () {
         class: 'pick-row' + (selected === node.id ? ' sel' : ''), style: 'padding-inline-start:' + (8 + depth * 14) + 'px',
         attrs: { 'data-id': node.id },
         onclick: function () { selected = node.id; renderPick(); }
-      }, kindLabel === 'folder' ? [h('span', { class: 'tree-chev', text: '▸' }), ' '] : null, h('bdi', { text: node.name }));
+      }, kindLabel === 'folder' ? [h('span', { class: 'tree-chev', text: '▸' }), ' '] : null, h('bdi', { text: UIText.withoutControls(node.name) }));
     }
     function pickItems(items, depth) {
       items.forEach(function (n) { if (n.type === 'folder') { pickEl.appendChild(pickRow(n, depth, 'folder')); pickItems(n.items, depth + 1); } });

@@ -50,8 +50,8 @@ function createKV(initialRows, opts) {
       clear(valueCell);
       if (opts.typed && r.type === 'file') {
         valueCell.appendChild(h('button', {
-          class: 'btn file-btn', title: r.path || T('kv.chooseFileTitle'), dir: r.path ? 'ltr' : null,
-          text: r.path ? basename(r.path) : T('kv.chooseFile'),
+          class: 'btn file-btn', title: UIText.withoutControls(r.path) || T('kv.chooseFileTitle'), dir: r.path ? 'ltr' : null,
+          text: r.path ? UIText.withoutControls(basename(r.path)) : T('kv.chooseFile'),
           onclick: function () {
             window.api.pickFile().then(function (f) {
               if (!f) return;

@@ -944,17 +944,25 @@
     });
   }
 
+  /** A name or address without controls of direction. Only for showing it; parts() does this for the values of a message. */
+  function withoutControls(text) {
+    return String(text === undefined || text === null ? '' : text).replace(ORDER_CONTROLS, '');
+  }
+
   /**
-   * The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. In Arabic each value and detail
-   * is to be isolated by whoever shows it, so they come without what could break that isolation or reorder the words around it:
-   * line and paragraph ends become spaces, and controls of direction are dropped. This is for showing only.
+   * The text of a message in pieces: [{ text, kind }], kind being 'own', 'value' or 'detail'. Values and details come without
+   * controls of direction, so that the sentence reads in its own order. In
+   * Arabic each is also to be isolated by whoever shows it, so line and paragraph ends, which would end that, become spaces.
+   * This is for showing only.
    */
   function parts(lang, msg) {
     var out = [];
     addMessage(out, lang, msg);
-    if (lang === 'ar') {
-      out.forEach(function (part) { if (part.kind !== 'own') part.text = part.text.replace(LINE_ENDS, ' ').replace(ORDER_CONTROLS, ''); });
-    }
+    out.forEach(function (part) {
+      if (part.kind === 'own') return;
+      part.text = withoutControls(part.text);
+      if (lang === 'ar') part.text = part.text.replace(LINE_ENDS, ' ');
+    });
     return out;
   }
 
@@ -988,5 +996,5 @@
     return own(ERROR_KEYS, code) || 'error.other';
   }
 
-  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, errorKey: errorKey, pickLang: pickLang, fillNames: fillNames, API_TERMS: API_TERMS };
+  return { TEXT: TEXT, message: message, isMessage: isMessage, detail: detail, parts: parts, plain: plain, withoutControls: withoutControls, errorKey: errorKey, pickLang: pickLang, fillNames: fillNames, API_TERMS: API_TERMS };
 });

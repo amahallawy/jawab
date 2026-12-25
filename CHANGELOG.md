@@ -6,6 +6,13 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **Names, values and addresses that Jawab lists or puts in a sentence are shown
+  without invisible direction controls, in English as in Arabic.** The MCP server
+  also refuses a new variable name that holds invisible control characters, and
+  leaves direction controls out of the other names it stores. (#142)
+
 ## [0.9.0] — 2026-12-24
 
 ### Added
