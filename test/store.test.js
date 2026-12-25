@@ -198,7 +198,7 @@ test('a file that has been unreadable for a while is not waited on', async () =>
   const old = new Date(Date.now() - 60000); fs.utimesSync(file, old, old);
   const t0 = Date.now();
   assert.deepStrictEqual(await s.readWithRev('history'), { data: null, rev: null });
-  assertUnder(Date.now() - t0, 500);
+  assertUnder(Date.now() - t0, 500, '', undefined, 950); // waiting for the file to settle takes 1000 ms
   assert.strictEqual(corruptIn(dir).length, 1);
 });
 test('a file that keeps changing and never becomes readable is reported, never renamed', async () => {
@@ -256,7 +256,7 @@ test('a lock left by a process that has exited is broken at once (issue 82)', as
   const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
   fs.writeFileSync(lock, owner(deadPid())); // just created: by age alone it would hold for 10 s
   const ms = await timedSave(s);
-  assertUnder(ms, 1000);
+  assertUnder(ms, 1000, '', undefined, 9000);
   assert.ok(!fs.existsSync(lock));
   assert.deepStrictEqual(await s.read('history'), { entries: [{ id: 'saved' }] });
 });
@@ -292,12 +292,12 @@ test('a lock that is a directory does not block saves; its content is kept (issu
   const dir = tmp(), s = createStore(dir), lock = path.join(dir, 'history.json.lock');
   fs.mkdirSync(lock);
   let ms = await timedSave(s);
-  assertUnder(ms, 1000, 'empty directory');
+  assertUnder(ms, 1000, 'empty directory', undefined, 9000);
   assert.ok(!fs.existsSync(lock));
 
   fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'keep.txt'), 'mine');
   ms = await timedSave(s);
-  assertUnder(ms, 1000, 'directory with a file');
+  assertUnder(ms, 1000, 'directory with a file', undefined, 9000);
   assert.ok(!fs.existsSync(lock));
   const aside = fs.readdirSync(dir).filter((n) => n.startsWith('history.json.lock.stale-'));
   assert.strictEqual(aside.length, 1, fs.readdirSync(dir).join(' '));
@@ -375,7 +375,7 @@ test('several processes saving while stale locks keep appearing: no save is lost
   });
   let crashing = true, made = 0;
   const crasher = (async () => { // leaves locks the way a killed writer would: its owner has exited
-    while (crashing) {
+    while (crashing && made < 100) { // on a slow machine it would otherwise take nearly every turn, and the saves would not get done
       try { const fd = fs.openSync(lock, 'wx'); fs.writeSync(fd, owner(dead)); fs.closeSync(fd); made++; } catch { /* held */ }
       await new Promise((r) => setTimeout(r, Math.random() * 3));
     }
@@ -420,7 +420,7 @@ test('a break lock left by a killed process does not stop a stale lock from bein
   fs.writeFileSync(lock, owner(deadPid()));
   fs.writeFileSync(brk, ''); const old = new Date(Date.now() - 60e3); fs.utimesSync(brk, old, old); // killed long ago
   let ms = await timedSave(s);
-  assertUnder(ms, 1000, 'old break lock');
+  assertUnder(ms, 1000, 'old break lock', undefined, 1900); // a fresh one is waited for 2000 ms
   assert.deepStrictEqual(fs.readdirSync(dir), ['history.json']);
 
   fs.writeFileSync(lock, owner(deadPid()));
@@ -505,7 +505,7 @@ test('the rename budget is 6 s, and stays well below the stale-lock age (issue 8
   const t0 = Date.now();
   try { await assert.rejects(s.write('history', { entries: [{ id: 'x' }] }), { code: 'IN_USE' }); } finally { stub.restore(); }
   const ms = Date.now() - t0;
-  assert.ok(ms >= 550, 'took ' + ms + ' ms'); assertUnder(ms, 2000);
+  assert.ok(ms >= 550, 'took ' + ms + ' ms'); assertUnder(ms, 2000, '', undefined, 5500); // without the cap: 6000 ms
 });
 
 test('a save waits for another process to close the data file (Windows) (issue 83)', { timeout: 30000, skip: process.platform !== 'win32' && 'renaming over an open file only fails on Windows' }, async () => {
@@ -553,6 +553,6 @@ test('moving a corrupt file aside gives up after a short try when it is held ope
   try { r = await s.readWithRev('history'); } finally { fs.promises.rename = real; }
   const ms = Date.now() - t0;
   assert.deepStrictEqual(r, { data: null, rev: null });
-  assert.ok(tries > 1 && ms >= 900 && ms < 3000, tries + ' tries in ' + ms + ' ms');
+  assert.ok(tries > 1 && ms >= 900, tries + ' tries in ' + ms + ' ms'); assertUnder(ms, 3000);
   assert.ok(fs.existsSync(file), 'left in place');
 });

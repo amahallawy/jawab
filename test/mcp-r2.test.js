@@ -404,7 +404,7 @@ test('R2-hardening upload paths starting with \\\\ or // (UNC / WebDAV) are refu
   for (const p of ['\\\\192.0.2.1\\share\\f.txt', '//192.0.2.1/share/f.txt', '\\\\?\\C:\\Windows\\win.ini', '\\\\192.0.2.1@8080\\share\\f.txt']) {
     const clock = startClock();
     await rejects(S.T.send_request({ url: `http://127.0.0.1:${hit.port}/`, method: 'POST', body: { formdata: [{ key: 'f', type: 'file', path: p }] } }), /File upload not permitted/);
-    clock.under(2000, 'no network round trip for ' + p);
+    clock.under(2000, 'no network round trip for ' + p, 15000); // Windows gives up on such an address after about 21 s
   }
   assert.ok(logs.length >= 4);
 });

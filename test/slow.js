@@ -26,15 +26,19 @@ function slowness() {
   return Math.min(MAX_SLOWNESS, Math.max(1, times[1] / NORMAL_MS));
 }
 
-/** Fails when took ms is over the limit ms, stretched by factor. Without one, how slow the machine is gets measured now. */
-function assertUnder(took, ms, what, factor = slowness()) {
-  assert.ok(took < ms * factor, (what ? what + ': ' : '') + 'took ' + Math.round(took) + ' ms (limit ' + ms + ' ms, on a machine ' + factor.toFixed(1) + ' times slower than normal)');
+/**
+ * Fails when took ms is over the limit ms, stretched by factor. Without one, how slow the machine is gets measured now. The
+ * stretched limit is never over most: a wait set by a timer is as long on a slow machine, so a limit that must tell a
+ * short wait from a long one stays below the long one.
+ */
+function assertUnder(took, ms, what, factor = slowness(), most = Infinity) {
+  assert.ok(took < Math.min(ms * factor, most), (what ? what + ': ' : '') + 'took ' + Math.round(took) + ' ms (limit ' + ms + ' ms, on a machine ' + factor.toFixed(1) + ' times slower than normal' + (most < Infinity ? ', and never over ' + most + ' ms' : '') + ')');
 }
 
 /** Starts timing. The result's under(ms, what) fails when more than ms has passed. For work of the test's own: it measures the machine first, which takes a moment. */
 function startClock(measure = slowness) {
   const before = measure(), t0 = performance.now();
-  return { under(ms, what) { const took = performance.now() - t0; assertUnder(took, ms, what, Math.max(before, measure())); } };
+  return { under(ms, what, most) { const took = performance.now() - t0; assertUnder(took, ms, what, Math.max(before, measure()), most); } };
 }
 
 /** Runs fn and gives its result; fails when it takes longer than ms three times in a row. Only for an fn that can be repeated. */
@@ -45,4 +49,4 @@ function within(ms, fn, what, measure) {
   }
 }
 
-module.exports = { startClock, assertUnder, within };
+module.exports = { startClock, assertUnder, within, slowness, MAX_SLOWNESS };
