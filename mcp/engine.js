@@ -23,7 +23,7 @@ const MK = require('../lib/mcpmarks');
 const { loadConfig, displayConfigPath, ConfigError } = require('./config');
 const { createData } = require('./data');
 const { createGuard, GuardError } = require('./guard');
-const { ToolError, requestFromInput, findItem, resolveParent, rowsFrom } = require('./model');
+const { ToolError, requestFromInput, findItem, resolveParent, rowsFrom, plainName } = require('./model');
 
 const MASK = M.MASK;
 const MAX_REDIRECTS = 5;
@@ -47,9 +47,8 @@ function refuseInvisible(name) {
   if (INVISIBLE.test(name)) throw new ToolError(INVISIBLE_NAME);
 }
 
-/** A name to show, of an environment, collection, folder or request: without controls of text direction. */
 function cleanName(v, what) {
-  const n = String(v === undefined || v === null ? '' : v).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  const n = plainName(v);
   if (!n) throw new ToolError(`${what} needs a non-empty name`);
   return n.slice(0, 200);
 }
@@ -666,7 +665,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
     const { doc: envDoc } = await data.read('environments');
     const vars = envVarsOf(envDoc);
     const reqs = [];
-    (function fix(items) { items.forEach((n) => { if (n.type === 'request') { try { refusePartialMasks(n.request); } catch (e) { throw new ToolError(`Import refused at "${n.name}". ${e.message}`); } n.request = M.unmaskRequest(n.request, null); reqs.push(n); } else fix(n.items); }); })(r.collection.items);
+    (function fix(items) { items.forEach((n) => { n.name = plainName(n.name) || 'Unnamed'; if (n.type === 'request') { try { refusePartialMasks(n.request); } catch (e) { throw new ToolError(`Import refused at "${n.name}". ${e.message}`); } n.request = M.unmaskRequest(n.request, null); reqs.push(n); } else fix(n.items); }); })([r.collection]);
     for (const n of reqs) { // all or nothing: one request aimed at a host that is not allowed refuses the whole import
       try { checkSavedTargets(n.request, config, vars, null); await guard.assertSavedTargets(envDoc, n.request, null); await checkSavedUploads(n.request, config, vars, null); } catch (e) { if (e instanceof ToolError) throw new ToolError(`Import refused at "${n.name}". ${e.message}`); throw e; }
       markMcp(n, null, vars);
@@ -734,7 +733,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
     }).filter((r) => r.key.trim());
     vars.forEach((r) => { r.key = r.key.trim(); refuseInvisible(r.key); });
     return data.mutate('environments', async (doc) => {
-      if (doc.envs.some((e) => String(e.name).toLowerCase() === name.toLowerCase())) throw new ToolError(`An environment named "${name}" already exists`);
+      if (doc.envs.some((e) => plainName(e.name).toLowerCase() === name.toLowerCase())) throw new ToolError(`An environment named "${name}" already exists`);
       const before = clone(doc);
       const env = { id: newEnvId(), name, vars: clone(vars) };
       env.vars.forEach((r) => markVarRow(r, null));

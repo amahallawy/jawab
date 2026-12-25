@@ -111,6 +111,9 @@ function findItem(collections, ref, kinds) {
   return hits[0];
 }
 
+/** A name to show, of an environment, collection, folder or request: without controls of text direction. */
+const plainName = (v) => str(v).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim();
+
 /** Collection/folder for `ref` (id or path). With createFolders, missing trailing folders are created (the collection itself must exist). */
 function resolveParent(collections, ref, createFolders) {
   const r = str(ref).trim();
@@ -125,7 +128,9 @@ function resolveParent(collections, ref, createFolders) {
       // built as one chain and inserted in one step, so a path that would nest too deeply (issue 47) creates nothing
       let top = null, cur = null;
       for (const name of parts.slice(k)) {
-        const f = { type: 'folder', id: T.newId('f'), name: name.slice(0, 200), items: [] };
+        const shown = plainName(name).slice(0, 200);
+        if (!shown) throw new ToolError('folder needs a non-empty name');
+        const f = { type: 'folder', id: T.newId('f'), name: shown, items: [] };
         if (cur) cur.items.push(f); else top = f;
         cur = f;
       }
@@ -136,4 +141,4 @@ function resolveParent(collections, ref, createFolders) {
   throw new ToolError(`Cannot create folders for "${r}": its first part must be an existing collection (use create_collection).`);
 }
 
-module.exports = { ToolError, rowsFrom, requestFromInput, nodesAtPath, findItem, resolveParent, describe };
+module.exports = { ToolError, rowsFrom, requestFromInput, nodesAtPath, findItem, resolveParent, plainName, describe };

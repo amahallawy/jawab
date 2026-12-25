@@ -61,7 +61,7 @@ var Envs = (function () {
       } else {
         var nameIn = h('input', {
           type: 'text', value: env.name, class: 'env-name', dir: 'auto', placeholder: T('env.namePlaceholder'), spellcheck: false,
-          oninput: function (e) { env.name = e.target.value; App.saveEnvs(); renderSelect(); var b = list.querySelector('.env-item.active .env-item-name'); if (b) setText(b, env.name || T('env.unnamed')); }
+          oninput: function (e) { env.name = e.target.value; App.saveEnvs(); renderSelect(); var b = list.querySelector('.env-item.active .env-item-name'); if (b) setText(b, UIText.withoutControls(env.name) || T('env.unnamed')); }
         });
         var delBtn = h('button', { class: 'btn danger', text: T('common.delete') });
         delBtn.addEventListener('click', function () {

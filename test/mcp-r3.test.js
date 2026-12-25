@@ -139,6 +139,17 @@ test('names of environments, collections, folders and requests are stored withou
   await S.T.create_collection({ name: 'c\u2066d\u2069' });
   assert.strictEqual(S.read('collections').collections.pop().name, 'cd');
   await rejects(S.T.create_collection({ name: '\u202E' }), /needs a non-empty name/);
+  await rejects(S.T.create_environment({ name: 'XY' }), /already exists/);
+
+  await S.T.save_request({ parent: 'cd/n\u202Ew', createFolders: true, name: 'r\u202E1', request: { url: 'http://127.0.0.1:1/' } });
+  const cd = S.read('collections').collections.find((c) => c.name === 'cd');
+  assert.deepStrictEqual([cd.items[0].name, cd.items[0].items[0].name], ['nw', 'r1']);
+
+  const request = { method: 'GET', url: 'http://127.0.0.1:1/' };
+  const json = JSON.stringify({ ...require('../lib/tree').exportDoc({}), collection: { type: 'collection', id: 'c_i', name: 'i\u202Em', items: [{ type: 'folder', id: 'f_i', name: 'f\u202Eo', items: [{ type: 'request', id: 'r_i', name: 'q\u2069', request }] }] } });
+  await S.T.import_collection({ json });
+  const im = S.read('collections').collections.pop();
+  assert.deepStrictEqual([im.name, im.items[0].name, im.items[0].items[0].name], ['im', 'fo', 'q']);
 });
 
 test('spaces and line ends around a new variable name are cut off, as set_variable does', async () => {
