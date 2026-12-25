@@ -3,6 +3,7 @@
  * no raw error text in tool results (R3-B), guard performance (R3-C). Runs the engine in-process on temp dirs; never touches %APPDATA%.
  */
 const test = require('node:test');
+const { startClock } = require('./slow');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -93,10 +94,9 @@ test('R3-C assertVarChange stays fast with many environments and requests', asyn
   const items = [];
   for (let i = 0; i < 3000; i++) items.push({ type: 'request', id: 'r' + i, name: 'n' + i, request: { method: 'GET', url: '{{base}}/p' + i, params: [], headers: [], body: { mode: 'none' }, auth: { type: 'none' } } });
   const S = setup({ envs, cols: { collections: [{ id: 'c1', name: 'C', items }] } });
-  const t0 = Date.now();
+  const clock = startClock();
   await S.T.set_variable({ environment: 'globals', name: 'base', value: 'http://127.0.0.1:2' });
-  const ms = Date.now() - t0;
-  assert.ok(ms < 5000, 'took ' + ms + ' ms');
+  clock.under(5000);
   await rejects(S.T.set_variable({ environment: 'globals', name: 'base', value: 'https://evil.example' }), /"base"/);
 });
 

@@ -31,11 +31,7 @@ test('buildVarMap: later sets override, disabled rows skipped', () => {
 /* ---- "{{" followed by a long run of spaces (issue #31) ---- */
 
 const { mcpVarNames } = require('../lib/mcpmarks');
-function within(ms, fn) {
-  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
-  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
-  return out;
-}
+const { within } = require('./slow');
 
 test('an unclosed "{{" before a long run of whitespace takes linear time', () => {
   const spaces = ' '.repeat(100000);
@@ -74,12 +70,7 @@ test('issue 49: cleanVarRows keeps the rows that are objects and drops the rest'
 
 /* ---- many distinct variable names (issue 58) ---- */
 
-/** Run fn, fail when it takes longer than ms (issue 58: these inputs took seconds before the fix). */
-function within58(ms, fn) {
-  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
-  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
-  return out;
-}
+// within: these inputs took seconds before the fix
 
 const { mcpMarkedVarsUsed } = require('../lib/mcpmarks');
 const { normalizeRequest, collectUnresolved } = require('../lib/request');
@@ -87,17 +78,17 @@ const { normalizeRequest, collectUnresolved } = require('../lib/request');
 test('80,000 distinct {{names}}: findUnresolved, mcpVarNames, collectUnresolved, mcpMarkedVarsUsed take linear time (issue 58)', () => {
   const names = Array.from({ length: 80000 }, (_, i) => 'v' + i); // 80,000: the old code took about 9 s, far over the bound
   const text = names.map((n) => '{{' + n + '}}').join('') + '{{v0}}{{ v1 }}';
-  assert.deepStrictEqual(within58(1000, () => findUnresolved(text, {})), names);
-  assert.deepStrictEqual(within58(1000, () => mcpVarNames(text)), names);
+  assert.deepStrictEqual(within(1000, () => findUnresolved(text, {})), names);
+  assert.deepStrictEqual(within(1000, () => mcpVarNames(text)), names);
   const model = normalizeRequest({ method: 'POST', url: 'http://h/{{v0}}', body: { mode: 'raw', raw: text } });
-  assert.deepStrictEqual(within58(1000, () => collectUnresolved(model, {})), names);
+  assert.deepStrictEqual(within(1000, () => collectUnresolved(model, {})), names);
   // One global row per name, plus env rows: the row lookup must not scan every row for every name.
   const globals = names.map((n) => ({ key: n, value: 'g' }));
   globals.push({ key: ' v79999 ', value: 'x', modifiedBy: 'mcp', modifiedAt: 1 });
   const env = names.slice(0, 40000).map((n) => ({ key: n, value: 'e' }));
   env.push({ key: 'v5', value: 'y', modifiedBy: 'mcp', modifiedAt: 2, previousValue: 'old' });
   const target = { url: 'http://h/' + text }; // only the URL, token URL and file paths are targets
-  assert.deepStrictEqual(within58(1000, () => mcpMarkedVarsUsed(target, globals, env)),
+  assert.deepStrictEqual(within(1000, () => mcpMarkedVarsUsed(target, globals, env)),
     [{ name: 'v5', modifiedAt: 2, previousValue: 'old' }, { name: 'v79999', modifiedAt: 1 }]);
 });
 

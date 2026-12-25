@@ -109,12 +109,7 @@ test('importDoc: a collection file with malformed rows imports as a clean reques
 /* ---- formatters on hostile or very large input (issue #30) ---- */
 
 const { MAX_FORMATTED_CHARS } = require('../lib/format');
-/** Run fn, fail when it takes longer than ms. The bodies below took seconds to minutes (or threw) before the fix. */
-function within(ms, fn) {
-  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
-  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
-  return out;
-}
+const { within } = require('./slow'); // the bodies below took seconds to minutes (or threw) before the fix
 
 test('formatJson: deep nesting is returned unformatted instead of freezing or throwing', () => {
   for (const depth of [6000, 20000, 200000]) {
@@ -295,7 +290,5 @@ test('parseJsonExact: invalid JSON fails with the same message as JSON.parse, an
   assert.strictEqual(F.parseJsonExact(deep).id, 7);
   // Large inputs stay fast.
   const big = '[' + Array.from({ length: 200000 }, (_, i) => '{"id":' + (10n ** 19n + BigInt(i)) + ',"s":"x\\"y"}').join(',') + ']';
-  const t0 = Date.now();
-  assert.ok(F.stringifyJsonExact(F.parseJsonExact(big)) === big, 'a 200,000-item list of big ids changed'); // no diff of 8 MB on failure
-  assert.ok(Date.now() - t0 < 10000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.ok(within(10000, () => F.stringifyJsonExact(F.parseJsonExact(big))) === big, 'a 200,000-item list of big ids changed'); // no diff of 8 MB on failure
 });

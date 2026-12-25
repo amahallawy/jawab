@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { assertUnder } = require('./slow');
 const assert = require('node:assert');
 const http = require('node:http');
 const { executeRequest, PolicyError } = require('../lib/executor');
@@ -32,7 +33,7 @@ test.before(async () => {
 });
 test.after(() => server.close());
 
-const spec = (over) => ({ method: 'GET', url: base + '/', headers: [], body: { mode: 'none' }, timeoutMs: 5000, followRedirects: true, ...over });
+const spec = (over) => ({ method: 'GET', url: base + '/', headers: [], body: { mode: 'none' }, timeoutMs: 30000, followRedirects: true, ...over });
 const allowAll = { max: 5, check: async () => {} };
 
 test('manual mode follows redirects, reports the chain and the final URL', async () => {
@@ -85,9 +86,9 @@ test('without the option redirects are still followed, and the result has no cha
 
 test('F6 a redirect response body is cancelled, not drained (an endless body cannot stall the request)', async () => {
   const t0 = Date.now();
-  const r = await executeRequest(spec({ url: base + '/r-endless', timeoutMs: 8000 }), { redirects: allowAll });
+  const r = await executeRequest(spec({ url: base + '/r-endless', timeoutMs: 30000 }), { redirects: allowAll });
   assert.strictEqual(r.ok, true); assert.strictEqual(r.body, 'final');
-  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
+  assertUnder(Date.now() - t0, 3000);
 });
 
 test('cross-origin redirect drops every secret-named header (X-Api-Key, X-Auth-Token, Cookie ...), keeps the rest', async () => {

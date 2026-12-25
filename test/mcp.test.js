@@ -447,11 +447,11 @@ test('history: MCP sends are recorded with source "mcp" (on disk and via list_hi
 });
 
 test('concurrent writers: a write between read and write is detected, re-read and retried (nothing is lost)', async () => {
-  const s = await startServer({ env: { APITESTER_MCP_TEST_DELAY_MS: '500' } });
+  const s = await startServer({ env: { APITESTER_MCP_TEST_DELAY_MS: '2000' } });
   await s.ok('create_environment', { name: 'e1' });
   const rev0 = (await s.store.readWithRev('environments'));
-  const pending = s.call('set_variable', { environment: 'e1', name: 'from_mcp', value: '1' }); // reads now, writes ~500 ms later
-  await new Promise((r) => setTimeout(r, 150));
+  const pending = s.call('set_variable', { environment: 'e1', name: 'from_mcp', value: '1' }); // reads now, writes ~2000 ms later
+  await new Promise((r) => setTimeout(r, 700));
   const cur = await s.store.readWithRev('environments'); // another process (e.g. the app) saves meanwhile, without the MCP server's rev
   assert.strictEqual(cur.rev, rev0.rev);
   cur.data.envs[0].vars.push({ key: 'from_app', value: '2', enabled: true });
