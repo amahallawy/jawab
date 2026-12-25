@@ -11,7 +11,7 @@ installer and the `.vsix` (`electron-builder`, `@vscode/vsce`). Neither the app
 nor the extension contains them, so the required "npm audit" check, which
 covers what is shipped, passes.
 
-The newest stable releases still ask for the affected versions:
+The stable releases in use still ask for the affected versions:
 `app-builder-lib` 26.18.1 wants `tar` ^7.5.7, `minimatch` ^10.2.5 and `semver`
 ~7.7.3; `@vscode/vsce` 4.1.1 wants `minimatch` ^10.2.6. Only the alpha of
 `electron-builder` 27 has moved on.
@@ -32,14 +32,18 @@ The newest stable releases still ask for the affected versions:
 "overrides": {
   "electron-updater": { "semver": "^7.8.6" },
   "app-builder-lib": { "semver@7": "^7.8.6" },
-  "minimatch@9 || 10": "^11.0.12",
+  "minimatch@9 || 10": "11.0.12",
   "node-gyp@12": "^13.2.0",
-  "tar@7": "^8.0.2"
+  "tar@7": "8.1.7"
 }
 ```
 
 A key with a version applies only where that version is asked for, so
 `minimatch` 3 and 5 and `semver` 5 and 6 stay as they are.
+
+`tar` and `minimatch` are named exactly. Both get a release every few days, and
+a range would have taken the ones published on the day of this change; these
+have been out for two weeks.
 
 `node-gyp` is there because of `tar`: version 8 no longer has the streaming
 form of `extract` that `node-gyp` 12 calls. `node-gyp` 13 is written for
