@@ -12,6 +12,9 @@ All notable changes to Jawab are recorded here. The format follows
   without invisible direction controls, in English as in Arabic.** The MCP server
   also refuses a new variable name that holds invisible control characters, and
   leaves direction controls out of the other names it stores. (#142)
+- The tools that build the installer and the extension use versions of `tar`,
+  `minimatch` and `semver` without known advisories. The app and the extension
+  do not contain the old ones. (#145)
 
 ### Fixed
 
