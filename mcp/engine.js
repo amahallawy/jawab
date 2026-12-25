@@ -23,7 +23,7 @@ const MK = require('../lib/mcpmarks');
 const { loadConfig, displayConfigPath, ConfigError } = require('./config');
 const { createData } = require('./data');
 const { createGuard, GuardError } = require('./guard');
-const { ToolError, requestFromInput, findItem, resolveParent, rowsFrom } = require('./model');
+const { ToolError, requestFromInput, findItem, resolveParent, rowsFrom, plainName } = require('./model');
 
 const MASK = M.MASK;
 const MAX_REDIRECTS = 5;
@@ -39,8 +39,16 @@ const ERROR_TEXT = { TIMEOUT: 'Request timed out', CANCELLED: 'Request cancelled
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const trunc = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 
+// Format and control characters, but not the two joiners that spelling needs (Persian, Indic scripts).
+const INVISIBLE = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const INVISIBLE_NAME = 'A variable name cannot contain invisible control characters';
+/** For a variable name that is about to be created: what the user reads must be what is there. */
+function refuseInvisible(name) {
+  if (INVISIBLE.test(name)) throw new ToolError(INVISIBLE_NAME);
+}
+
 function cleanName(v, what) {
-  const n = String(v === undefined || v === null ? '' : v).trim();
+  const n = plainName(v);
   if (!n) throw new ToolError(`${what} needs a non-empty name`);
   return n.slice(0, 200);
 }
@@ -324,6 +332,11 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
         const out = [];
         for (const r of results) { // one variable at a time: a write the guard refuses is reported for that variable only, the others still go through
           const e = envId ? doc.envs.find((x) => x.id === envId) : null;
+          const target = r.scope === 'globals' ? doc.globals : e ? e.vars : [];
+          if (r.ok && INVISIBLE.test(r.variable) && !target.some((x) => x && String(x.key || '').trim() === r.variable)) { // as set_variable: only an existing one
+            out.push({ variable: r.variable, scope: r.scope, value: '', ok: false, secret: false, error: INVISIBLE_NAME });
+            continue;
+          }
           const snap = clone({ envs: doc.envs, globals: doc.globals, activeEnv: doc.activeEnv });
           const [w] = X.writeExtractions([r], e ? e.vars : null, doc.globals);
           const list = w.scope === 'globals' ? doc.globals : e ? e.vars : [];
@@ -652,7 +665,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
     const { doc: envDoc } = await data.read('environments');
     const vars = envVarsOf(envDoc);
     const reqs = [];
-    (function fix(items) { items.forEach((n) => { if (n.type === 'request') { try { refusePartialMasks(n.request); } catch (e) { throw new ToolError(`Import refused at "${n.name}". ${e.message}`); } n.request = M.unmaskRequest(n.request, null); reqs.push(n); } else fix(n.items); }); })(r.collection.items);
+    (function fix(items) { items.forEach((n) => { n.name = plainName(n.name) || 'Unnamed'; if (n.type === 'request') { try { refusePartialMasks(n.request); } catch (e) { throw new ToolError(`Import refused at "${n.name}". ${e.message}`); } n.request = M.unmaskRequest(n.request, null); reqs.push(n); } else fix(n.items); }); })([r.collection]);
     for (const n of reqs) { // all or nothing: one request aimed at a host that is not allowed refuses the whole import
       try { checkSavedTargets(n.request, config, vars, null); await guard.assertSavedTargets(envDoc, n.request, null); await checkSavedUploads(n.request, config, vars, null); } catch (e) { if (e instanceof ToolError) throw new ToolError(`Import refused at "${n.name}". ${e.message}`); throw e; }
       markMcp(n, null, vars);
@@ -718,8 +731,9 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
       if (row.value === MASK) row.value = ''; // nothing stored to keep for a brand-new environment
       return row;
     }).filter((r) => r.key.trim());
+    vars.forEach((r) => { r.key = r.key.trim(); refuseInvisible(r.key); });
     return data.mutate('environments', async (doc) => {
-      if (doc.envs.some((e) => String(e.name).toLowerCase() === name.toLowerCase())) throw new ToolError(`An environment named "${name}" already exists`);
+      if (doc.envs.some((e) => plainName(e.name).toLowerCase() === name.toLowerCase())) throw new ToolError(`An environment named "${name}" already exists`);
       const before = clone(doc);
       const env = { id: newEnvId(), name, vars: clone(vars) };
       env.vars.forEach((r) => markVarRow(r, null));
@@ -752,6 +766,7 @@ function createEngine({ dataDir, configPath, log = () => {}, testDelayMs = 0 }) 
       const { rows, label } = varRowsOf(doc, a.environment);
       const find = () => rows.filter((r) => r && String(r.key || '').trim() === name).pop();
       const existing = find();
+      if (!existing) refuseInvisible(name);
       const was = existing ? clone(existing) : null;
       if (existing && existing.secret === true && a.secret === false) {
         throw new ToolError(`"${name}" is flagged secret in ${label}; the MCP server cannot clear that flag. Un-flag secrets in the app.`);

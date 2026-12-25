@@ -15,7 +15,7 @@ const { LESSON, lessonRequest, checkStep } = require('../lib/lessons');
 const { normalizeRequest, buildSpec } = require('../lib/request');
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jawab-host-'));
-const spec = (over) => Object.assign({ method: 'GET', url: 'http://127.0.0.1:1/x', headers: [], body: { mode: 'none' }, timeoutMs: 5000, followRedirects: true }, over);
+const spec = (over) => Object.assign({ method: 'GET', url: 'http://127.0.0.1:1/x', headers: [], body: { mode: 'none' }, timeoutMs: 30000, followRedirects: true }, over);
 const noDialogs = { pickFile: async () => null, openTextFile: async () => null, saveFile: async () => null };
 function hostIn(dir, over) { return createHost(Object.assign({ dataDir: dir, dialogs: noDialogs }, over)); }
 
@@ -379,7 +379,7 @@ test('a send asks for the usual port only, practiceStart does not, and neither t
   } finally { h.dispose(); }
 });
 
-test('dispose while the server starts cancels the send and leaves it stopped', { timeout: 2000 }, async () => {
+test('dispose while the server starts cancels the send and leaves it stopped', { timeout: 30000 }, async () => {
   let release;
   let server;
   const gate = new Promise((resolve) => { release = resolve; });

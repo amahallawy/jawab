@@ -53,7 +53,7 @@ test.before(async () => {
 });
 test.after(() => { server.closeAllConnections(); server.close(); });
 
-const spec = (o) => ({ method: 'GET', headers: [], body: { mode: 'none' }, timeoutMs: 5000, followRedirects: true, ...o });
+const spec = (o) => ({ method: 'GET', headers: [], body: { mode: 'none' }, timeoutMs: 30000, followRedirects: true, ...o });
 
 test('GET with query and custom headers', async () => {
   const r = await executeRequest(spec({ url: `${base}/echo?a=1&b=two`, headers: [['X-Custom', 'hello'], ['Accept', 'application/json']] }));

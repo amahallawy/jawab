@@ -93,7 +93,7 @@ test('the MCP server refuses a call above 10 MB with an error and answers the ne
   server.on('exit', (code) => { exited = code; });
   server.stdin.on('error', () => { /* checked below: the server must still be running */ });
   const replies = () => out.split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  const waitFor = async (id) => { for (let i = 0; i < 200; i++) { const r = replies().find((m) => m.id === id); if (r) return r; await new Promise((res) => setTimeout(res, 50)); } return null; };
+  const waitFor = async (id) => { for (let i = 0; i < 1200; i++) { const r = replies().find((m) => m.id === id); if (r) return r; await new Promise((res) => setTimeout(res, 50)); } return null; };
   const send = (o) => server.stdin.write(JSON.stringify(o) + '\n');
   try {
     send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } });

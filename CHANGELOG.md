@@ -6,6 +6,34 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-25
+
+### Security
+
+- **Names, values and addresses that Jawab lists or puts in a sentence are shown
+  without invisible direction controls, in English as in Arabic.** The MCP server
+  also refuses a new variable name that holds invisible control characters, and
+  leaves direction controls out of the other names it stores. (#142)
+- The tools that build the installer and the extension use versions of `tar`,
+  `minimatch` and `semver` without known advisories. The app and the extension
+  do not contain the old ones. (#145)
+
+### Fixed
+
+- **Dialogs, saved requests and history can be used with the keyboard alone.**
+  Tab stays out of the page behind an open dialog. In Collections and History,
+  Tab reaches the list and then the row's button, the arrow keys, Home and End
+  walk the rows, and Enter or Space opens one; Right and Left open and close a
+  folder (the other way round in Arabic). The actions menu takes the arrow keys
+  and Escape. The focus stays in place when a list is redrawn, and the question
+  about unsaved changes takes it. (#143)
+- A change made by another program while you type a new name no longer ends the
+  rename, and no longer stops later changes from showing. (#143)
+- Holding Enter down no longer confirms "Clear history" or a delete. (#143)
+- **An AI tool that saves twice to the same new folder path no longer gets two
+  folders** when the path holds invisible direction controls or a very long
+  name. (#148)
+
 ## [0.9.0] — 2026-12-24
 
 ### Added

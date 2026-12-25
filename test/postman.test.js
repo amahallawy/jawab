@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { startClock, within } = require('./slow');
 const assert = require('node:assert');
 const P = require('../lib/postman');
 const T = require('../lib/tree');
@@ -148,8 +149,7 @@ test('hostile body shapes do not throw and survive sanitizeCollections', () => {
 
 test('20,000 requests convert in linear time', () => {
   const big = col(Array.from({ length: 20000 }, (_, i) => rq('r' + i, { method: 'GET', url: 'http://h/' + i, header: [{ key: 'A', value: 'b' }] })));
-  const t = Date.now(); assert.strictEqual(P.convertPostmanCollection(big).ok, true);
-  assert.ok(Date.now() - t < 3000);
+  assert.strictEqual(within(3000, () => P.convertPostmanCollection(big)).ok, true);
 });
 
 const authOf = (r, i) => (r.collection.items[i || 0].request || r.collection.items[i || 0].items[0].request).auth;
@@ -373,11 +373,11 @@ test('summarizeNotes tolerates a non-list, nulls, unknown kinds and non-string t
 });
 test('summarizeNotes handles a million notes quickly', () => {
   const notes = new Array(1000000).fill({ kind: 'response', name: 'A', detail: '' });
-  const t0 = Date.now();
+  const clock = startClock();
   assert.deepStrictEqual(P.summarizeNotes(notes), ['Saved responses: 1000000']);
   const many = Array.from({ length: 200000 }, (_, i) => N('method', 'r' + i, 'M'));
   assert.strictEqual(P.summarizeNotes(many)[11], 'and 199989 more');
-  assert.ok(Date.now() - t0 < 2000);
+  clock.under(2000);
 });
 test('collection variables beyond 20000 rows are refused, like an environment file', () => {
   const variable = []; for (let i = 0; i < 20005; i++) variable.push({ key: 'k' + i, value: 'v' });
@@ -385,11 +385,9 @@ test('collection variables beyond 20000 rows are refused, like an environment fi
   assert.strictEqual(P.convertPostmanCollection(col([], { variable: variable.slice(0, 20000) })).environment.vars.length, 20000);
 });
 
-const timed = (fn) => { const t = Date.now(); fn(); return Date.now() - t; };
 test('a 200,000-character url.protocol converts quickly (no backtracking regex)', () => {
   const doc = col([rq('r', { url: { protocol: '/'.repeat(200000) + 'x', host: ['h'] } })]);
-  let r;
-  assert.ok(timed(() => { r = P.convertPostmanCollection(doc); }) < 500);
+  const r = within(500, () => P.convertPostmanCollection(doc));
   assert.strictEqual(first(r).request.url, 'h');
   const ok = P.convertPostmanCollection(col([rq('r', { url: { protocol: 'https:', host: ['h'] } }), rq('s', { url: { protocol: '//', host: ['h'] } })]));
   assert.deepStrictEqual(ok.collection.items.map((n) => n.request.url), ['https://h', 'h']);
@@ -403,8 +401,8 @@ test('a few huge fields each convert in under a second', () => {
     body: { method: 'POST', url: 'http://h', body: { mode: 'raw', raw: '{{$'.repeat(big) } },
     path: { url: { host: ['h'], path: [':'.repeat(big)], variable: [{ key: '', value: '1' }] } }
   };
-  Object.keys(cases).forEach((k) => assert.ok(timed(() => assert.strictEqual(P.convertPostmanCollection(col([rq('r', cases[k])])).ok, true)) < 1000, k));
-  assert.ok(timed(() => assert.strictEqual(P.convertPostmanCollection(col([rq('n'.repeat(big), 'http://h')])).ok, true)) < 1000, 'name');
+  Object.keys(cases).forEach((k) => assert.strictEqual(within(1000, () => P.convertPostmanCollection(col([rq('r', cases[k])])), k).ok, true));
+  assert.strictEqual(within(1000, () => P.convertPostmanCollection(col([rq('n'.repeat(big), 'http://h')])), 'name').ok, true);
 });
 
 const urlOf = (request) => first(P.convertPostmanCollection(col([rq('A', request)]))).request.url;
@@ -475,7 +473,7 @@ test('a header given as one string is parsed into rows', () => {
     { key: 'Accept', value: 'text/html', enabled: true }, { key: 'X-Two', value: 'a:b', enabled: true }, { key: 'Empty', value: '', enabled: true }]);
   assert.deepStrictEqual(h(''), []);
   assert.deepStrictEqual(P.convertPostmanCollection(col([rq('A', { url: 'http://h', header: 'A: b' })])).notes, []);
-  assert.ok(timed(() => h('k: v\n'.repeat(100000))) < 1000);
+  within(1000, () => h('k: v\n'.repeat(100000)));
 });
 test('a body mode the converter does not know becomes none and is noted with the mode', () => {
   assert.deepStrictEqual(notesOf({ method: 'POST', url: 'http://h', body: { mode: 'binary', raw: 'x' } }), [{ kind: 'body-file', name: 'A', detail: 'binary' }]);
@@ -506,7 +504,7 @@ test('a url.raw whose host differs from the host parts is noted', () => {
   assert.deepStrictEqual(n({ raw: 'https://api.example.com/x' }), []);
   assert.deepStrictEqual(n({ raw: 'https://api.example.com/x', host: [] }), []);
   assert.deepStrictEqual(n({ raw: 'https://h/x', host: 'h' }), []);
-  assert.ok(timed(() => n({ raw: 'a://' + 'b'.repeat(200000), host: ['c'] })) < 1000);
+  within(1000, () => n({ raw: 'a://' + 'b'.repeat(200000), host: ['c'] }));
 });
 
 test('overriddenGlobals lists the enabled incoming keys that an enabled global already has', () => {
@@ -523,7 +521,7 @@ test('overriddenGlobals ignores non-string keys, odd rows and non-lists', () => 
     assert.deepStrictEqual(P.overriddenGlobals([{ key: 'a' }], bad), []);
   });
   const many = Array.from({ length: 100000 }, (_, i) => ({ key: 'k' + i, enabled: true }));
-  assert.ok(timed(() => assert.strictEqual(P.overriddenGlobals(many, many).length, 100000)) < 1000);
+  assert.strictEqual(within(1000, () => P.overriddenGlobals(many, many)).length, 100000);
 });
 test('shown is exported and cuts like the summary lines', () => {
   assert.strictEqual(P.shown('x'.repeat(61)), 'x'.repeat(59) + '…');

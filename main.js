@@ -309,6 +309,9 @@ function runSmoke(win) {
       const long = await smokeLongNames(wc, port);
       if (long.problems.length) long.problems.forEach((p) => errors.push('long names: ' + p));
       else console.log('  Long name checks: ' + long.notes.join('; '));
+      const keys = await smokeKeyboard(wc);
+      if (keys.problems.length) keys.problems.forEach((p) => errors.push('keyboard: ' + p));
+      else console.log('  Keyboard checks: ' + keys.notes.join('; '));
       // the exceptions are test data: read here, never by the page
       const left = await wc.executeJavaScript(`(${smokeLeftover.toString()})(${port}, ${closed}, ${JSON.stringify(require('./test/latin.js'))})`);
       if (left.problems.length) left.problems.forEach((p) => errors.push('leftover: ' + p));
@@ -1213,8 +1216,9 @@ async function smokeLearn() {
     App.setLang('ar');
     check(!!$('discard-cancel') && $('discard-cancel').textContent === UIText.TEXT.ar['common.cancel'] && $('editor-prompt').textContent.includes(UIText.TEXT.ar['editor.discardQuestion']), 'the Discard prompt in Arabic: ' + $('editor-prompt').textContent);
     App.setLang('en');
-    check(focused() === 'url-input', 'another prompt took the focused one away: focus on ' + focused());
+    check(focused() === 'discard-cancel', 'the Discard prompt did not take the focus: focus on ' + focused());
     Editor.clearPrompt();
+    check(focused() === 'url-input', 'a prompt taken away left the focus on ' + focused());
     open('filter');
     await waitFor(() => $('replace-btn'), 'the prompt again for the edited request');
     click('replace-cancel');
@@ -1908,6 +1912,140 @@ async function smokeResize(win, width, height) {
     (win.isFocused() ? ', focused' : ', not focused')];
 }
 
+/** Smoke: dialogs, saved requests, history and the actions menu with real key presses alone, in both languages. */
+async function smokeKeyboard(wc) {
+  const problems = [], js = (code) => wc.executeJavaScript(code);
+  const CODES = { Tab: 9, Enter: 13, Escape: 27, ' ': 32, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+  const press = async (...names) => {
+    for (const name of names) {
+      const key = name.replace('Shift+', ''), event = { key, code: key === ' ' ? 'Space' : key, windowsVirtualKeyCode: CODES[key], modifiers: name === key ? 0 : 8 };
+      const text = key === 'Enter' ? '\r' : key === ' ' ? ' ' : undefined;
+      await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', text, ...event });
+      await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+    }
+  };
+  // where the focus is: the id of a row, with " button" on its button, else an element's own id, its class or its tag
+  const at = () => js(`(() => {
+    const el = document.activeElement, row = el.closest('[role="treeitem"]');
+    return row ? row.dataset.id + (el === row ? '' : ' ' + el.localName) : el.id || el.className || el.localName;
+  })()`);
+  await js(`window.keyKept = { collections: App.collections, expanded: App.expanded, history: App.history }; Learn.leave(); Editor.clearPrompt(); 0`);
+  wc.debugger.attach();
+  try {
+    await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    for (const lang of ['en', 'ar']) {
+      const [into, out] = lang === 'en' ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
+      const check = (ok, what) => { if (!ok) problems.push(lang + ': ' + what); };
+      const reaches = async (what, expected, ...names) => { await press(...names); const now = await at(); check(now === expected, what + ': the focus is on "' + now + '", not "' + expected + '"'); };
+      const open = (id) => js(`document.querySelector('[data-id="${id}"]').getAttribute('aria-expanded')`);
+      await js(`(() => {
+        const r = (id) => ({ type: 'request', id, name: id, request: normalizeRequest({ url: 'http://127.0.0.1:1/' + id }) });
+        App.setLang('${lang}'); Editor.load(normalizeRequest({}), null);
+        App.collections = [{ id: 'k_c', name: 'Shop', items: [{ type: 'folder', id: 'k_f', name: 'Folder', items: [r('k_in')] }, r('k_1'), r('k_2')] }];
+        App.expanded = {}; App.history = []; HistoryUI.render();
+        App.history = ['h_1', 'h_2', 'h_3'].map((id) => ({ id, ts: Date.now(), request: normalizeRequest({ url: 'http://127.0.0.1:1/' + id }), status: 200, timeMs: 1, sizeBytes: 1 }));
+        Sidebar.selectTab('Collections'); Collections.render(); HistoryUI.render();
+        document.getElementById('import-collection').focus();
+      })()`);
+
+      await reaches('Tab into the collections', 'k_c', 'Tab');
+      await reaches('Tab to the actions', 'k_c button', 'Tab');
+      check(await js(`getComputedStyle(document.activeElement).opacity`) === '1', 'the actions button has the focus but does not show');
+      await reaches('Shift+Tab back to the row', 'k_c', 'Shift+Tab');
+      await reaches('opening a collection', 'k_c', into);
+      check(await open('k_c') === 'true', 'the arrow did not open the collection');
+      await reaches('into the collection', 'k_f', into);
+      await reaches('into a folder', 'k_in', 'Enter', into);
+      await reaches('out to the folder', 'k_f', out);
+      await reaches('closing the folder', 'k_f', out);
+      check(await open('k_f') === 'false', 'the arrow did not close the folder');
+      await reaches('End', 'k_2', 'End');
+      await reaches('past the end', 'k_2', 'ArrowDown');
+      await reaches('up', 'k_1', 'ArrowUp');
+      await reaches('Home', 'k_c', 'Home');
+      await reaches('a request opened with Enter', 'k_2', 'End', 'Enter');
+      check(await js('App.linkedItemId') === 'k_2', 'Enter did not open the request');
+      await js(`App.req.url += '?changed'; ReqUI.refreshAll(); App.touch()`);
+      await reaches('the question about unsaved changes', 'discard-cancel', 'ArrowUp', ' ');
+      await reaches('its Cancel', 'k_1', 'Enter');
+      await reaches('its Discard', 'k_1', ' ', 'Shift+Tab', 'Enter');
+      check(await js('App.linkedItemId') === 'k_1', 'Discard did not open the request');
+
+      await js(`document.querySelector('[data-id="k_1"]').focus()`);
+      await press('Tab', 'Enter');
+      check(await js(`document.activeElement === document.querySelector('.ctx-menu').firstChild`), 'the menu did not take the focus');
+      await press('ArrowUp');
+      check(await js(`document.activeElement === document.querySelector('.ctx-menu').lastChild`), 'up from the first action is not the last');
+      await reaches('Escape in the menu', 'k_1 button', 'Escape');
+      await press('Enter', 'Enter'); // Rename
+      await js('new Promise((r) => setTimeout(r, 50))');
+      check(await at() === 'k_1 input', 'Rename did not take the focus: ' + await at());
+      await wc.debugger.sendCommand('Input.insertText', { text: 'Renamed' });
+      await reaches('the renamed row', 'k_1', 'Enter');
+      check(await js(`App.collections[0].items[1].name`) === 'Renamed', 'the name was not kept');
+      await reaches('after a delete', 'k_2', 'Tab', 'Enter', 'End', 'Enter', 'Enter');
+      check(await js(`App.collections[0].items.length`) === 2, 'Delete did not remove the request');
+
+      // a save from a row redraws the list under the dialog
+      await press('Enter');
+      await js(`Collections.openSaveDialog(); 0`);
+      await reaches('saving from a row', 'k_2', 'Enter');
+      check(await js(`!document.querySelector('.modal')`), 'the save dialog did not close');
+
+      // another program changes the data while a name is typed: nothing is saved yet, and typing goes on
+      await press('Tab', 'Enter', 'Enter');
+      await js('new Promise((r) => setTimeout(r, 50))');
+      await wc.debugger.sendCommand('Input.insertText', { text: 'Half' });
+      await js(`App.collections = JSON.parse(JSON.stringify(App.collections)); Collections.render(); new Promise((r) => setTimeout(r, 50))`);
+      check(await at() === 'k_2 input' && await js(`findNode(App.collections, 'k_2').node.name`) === 'k_2', 'a redraw ended the rename: ' + await at());
+      await wc.debugger.sendCommand('Input.insertText', { text: 'Way' });
+      await reaches('the rename after a redraw', 'k_2', 'Enter');
+      check(await js(`findNode(App.collections, 'k_2').node.name`) === 'HalfWay', 'the typed name was lost: ' + await js(`findNode(App.collections, 'k_2').node.name`));
+
+      for (const button of ['saveas-btn', 'env-manage']) {
+        await js(`document.getElementById('${button}').focus()`);
+        await press('Enter');
+        check(await js(`!!document.activeElement.closest('.modal') && !!document.getElementById(document.querySelector('.modal').getAttribute('aria-labelledby')).textContent`), button + ': the dialog has no focus or no name');
+        for (const key of ['Tab', 'Shift+Tab']) {
+          const seen = new Set();
+          for (let n = 0; n < 14; n++) {
+            await press(key);
+            const where = await js(`(() => { const el = document.activeElement; return el === document.body ? 'body' : el.closest('.modal') ? 'dialog' : 'the page behind: ' + (el.id || el.className); })()`);
+            seen.add(where);
+          }
+          check(seen.has('dialog') && [...seen].every((w) => w === 'dialog' || w === 'body'), button + ', ' + key + ' reached ' + [...seen].join(', '));
+        }
+        await reaches('closing the dialog of ' + button, button, 'Escape');
+      }
+
+      await js(`Sidebar.selectTab('History'); document.getElementById('clear-history').focus()`);
+      if (lang === 'en') { // Enter held down asks, and does not confirm. Once: the button goes on asking for 3 seconds
+        await js(`document.getElementById('clear-history').focus()`);
+        for (const autoRepeat of [false, true, true]) await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', autoRepeat });
+        check(await js(`App.history.length`) === 3 && await js(`document.activeElement.classList.contains('confirm')`), 'holding Enter confirmed Clear history, or did not ask');
+      }
+      await reaches('Tab into the history', 'h_1', 'Tab');
+      await reaches('down in the history', 'h_2', 'ArrowDown');
+      await reaches('deleting an entry', 'h_3', 'Tab', 'Enter');
+      check(await js('App.history.length') === 2, 'the entry was not deleted');
+      await press('Enter');
+      check(await js(`App.req.url.endsWith('/h_3')`), 'Enter did not open the entry');
+      await reaches('deleting the last entries', 'history-list', 'Tab', 'Enter', 'Tab', 'Enter');
+      check(await js('App.history.length') === 0, 'the last entries were not deleted');
+    }
+  } catch (e) { problems.push('exception: ' + (e.stack || e)); } finally {
+    wc.debugger.detach();
+    await js(`(() => {
+      App.setLang('en'); document.querySelectorAll('.modal-head .icon-btn').forEach((b) => b.click());
+      App.collections = keyKept.collections; App.expanded = keyKept.expanded; App.history = keyKept.history; delete window.keyKept;
+      Editor.load(normalizeRequest({}), null); Sidebar.selectTab('Collections'); Collections.render(); HistoryUI.render(); App.saveCollections(); App.saveHistory(); App.saveWorkspace();
+      const asking = () => document.getElementById('clear-history').classList.contains('confirm');
+      return Data.flush().then(async () => { while (asking()) await new Promise((r) => setTimeout(r, 50)); });
+    })()`);
+  }
+  return { problems, notes: ['dialogs keep Tab, and rows, menus, renaming and deleting work with keys alone, in both languages'] };
+}
+
 // Runs in the main process: many very long variable names, or a very long server name, in the question and the notice about
 // a change an AI tool made leave the address the request goes to and both buttons in the window, in both languages, also
 // when the language or the size of the window changes while the question is open.
@@ -2177,9 +2315,17 @@ async function smokeLanguage() {
     const hostile = put(h('span', { text: T('smoke.value', { name: 'a\u2066\u2069\u202Eb' }) }));
     I18n.set('ar');
     const inside = hostile.querySelector('bdi');
-    check(!!inside && inside.textContent === 'ab', 'a value keeps its controls of direction inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
+    check(!!inside && inside.textContent === 'ab', 'a value must lose its controls of direction inside <bdi>: ' + JSON.stringify(inside && inside.textContent));
     I18n.set('en');
-    check(hostile.textContent === 'Saved a\u2066\u2069\u202Eb', 'in English a value is shown as it came: ' + JSON.stringify(hostile.textContent));
+    check(hostile.textContent === 'Saved ab', 'in English a value must lose its controls of direction: ' + JSON.stringify(hostile.textContent));
+    const listed = { envs: App.envs, collections: App.collections, history: App.history }, turned = 'a\u202Eb';
+    App.envs = [{ id: 'e_turned', name: turned, vars: [] }];
+    App.collections = [{ type: 'collection', id: 'c_turned', name: turned, items: [] }];
+    App.history = [{ id: 'h_turned', ts: 1, status: 200, timeMs: 1, sizeBytes: 0, request: { method: 'GET', url: 'http://h.test/' + turned } }];
+    Envs.reload(); Collections.render(); HistoryUI.render();
+    const texts = ['#env-select option[value="e_turned"]', '.tree-row[data-id="c_turned"] .tree-name', '.hist-row[data-id="h_turned"] .hist-url'].map((sel) => (document.querySelector(sel) || {}).textContent);
+    Object.assign(App, listed); Envs.reload(); Collections.render(); HistoryUI.render();
+    check(texts.join() === 'ab,ab,http://h.test/ab', 'a list must show names and addresses without controls of direction: ' + JSON.stringify(texts));
     notes.push('values and English details isolated');
 
     // whoever writes last wins: a direct write is not undone by a language change, for words and title apart
@@ -2754,7 +2900,7 @@ async function smokeArabic(port, closed) {
     check([...$('mcp-banner').querySelectorAll('bdi')].some((b) => b.textContent === strip(bad)), 'the notice does not isolate the variable name: ' + $('mcp-banner').textContent);
     $('mcp-confirm-cancel').click();
     const asWritten = asked('en');
-    check(asWritten.values.length === 0 && [prev, bad, old].every((v) => asWritten.text.includes(v)), 'in English the question changed: ' + JSON.stringify(asWritten.text));
+    check(asWritten.values.length === 0 && [prev, bad, old].every((v) => asWritten.text.includes(strip(v))) && asWritten.text === strip(asWritten.text), 'in English the question keeps controls of direction: ' + JSON.stringify(asWritten.text));
     $('mcp-confirm-cancel').click();
     App.globals = [];
     notes.push('hostile names and addresses are isolated, without their isolate controls');

@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { within: within58 } = require('./slow');
 const assert = require('node:assert');
 const M = require('../lib/mask');
 const { normalizeRequest } = require('../lib/request');
@@ -228,14 +229,11 @@ test('issue 44: a non-ASCII secret is also scrubbed in the form its UTF-8 bytes 
 /* ---------------------------------------------------------- issue 48: masking time grows with the text, not with its square */
 test('issue 48: a large body with many values under a secret-named key is masked and restored in well under a second per pass', () => {
   const raw = JSON.stringify({ token: Array.from({ length: 80000 }, (_, i) => 100000 + i), note: 'kept' }); // about 560 KB, 80,000 spans
-  const timed = (fn) => { const t = process.hrtime.bigint(); const out = fn(); return [out, Number(process.hrtime.bigint() - t) / 1e6]; };
-  const [masked, maskMs] = timed(() => M.maskJsonText(raw));
-  const [back, unmaskMs] = timed(() => M.unmaskJsonText(masked, raw, [], false));
+  // one pass takes tens of milliseconds; rebuilding the text once per span took over 20 seconds each way
+  const masked = within58(3000, () => M.maskJsonText(raw), 'maskJsonText');
+  const back = within58(3000, () => M.unmaskJsonText(masked, raw, [], false), 'unmaskJsonText');
   assert.strictEqual(masked, '{"token":[' + Array(80000).fill('"' + MASK + '"').join(',') + '],"note":"kept"}');
   assert.strictEqual(back, raw, 'restored byte for byte');
-  // one pass takes tens of milliseconds; rebuilding the text once per span took over 20 seconds each way
-  assert.ok(maskMs < 3000, 'maskJsonText took ' + Math.round(maskMs) + ' ms');
-  assert.ok(unmaskMs < 3000, 'unmaskJsonText took ' + Math.round(unmaskMs) + ' ms');
 });
 
 test('issue 48: the one-pass replacement gives what replacing span by span gave', () => {
@@ -264,12 +262,7 @@ test('issue 48: the one-pass replacement gives what replacing span by span gave'
 
 /* ---- inputs that took quadratic time (issue 58) ---- */
 
-/** Run fn, fail when it takes longer than ms (issue 58: these inputs took seconds before the fix). */
-function within58(ms, fn) {
-  const t0 = Date.now(); const out = fn(); const took = Date.now() - t0;
-  assert.ok(took < ms, 'took ' + took + ' ms (limit ' + ms + ')');
-  return out;
-}
+// within58: these inputs took seconds before the fix
 /** A small seeded generator, so a failing case can be replayed. */
 function rng58(seed) { return (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 12) % n; }; }
 

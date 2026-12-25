@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { startClock } = require('./slow');
 const assert = require('node:assert');
 const H = require('../lib/history');
 const R = require('../lib/request');
@@ -100,12 +101,12 @@ test('addEntry: the byte limit counts every kind of character as UTF-8 does, and
 });
 test('addEntry stays fast on a full history', () => {
   let list = [];
-  const t0 = Date.now();
+  const clock = startClock();
   for (let i = 0; i < 400; i++) list = H.addEntry(list, { id: 'h' + i, body: 'x'.repeat(60000) }, 300, 15 * 1024 * 1024);
   const bytes = Buffer.byteLength(JSON.stringify(list), 'utf8');
   assert.ok(bytes <= 15 * 1024 * 1024 && bytes > 15 * 1024 * 1024 - 61000, 'bytes ' + bytes); // full, to within one entry
   assert.strictEqual(list[0].id, 'h399');
-  assert.ok(Date.now() - t0 < 5000, 'took ' + (Date.now() - t0) + ' ms');
+  clock.under(5000);
 });
 test('trimHistory applies the same two limits to a merged list', () => {
   const list = Array.from({ length: 400 }, (_, i) => ({ id: 'm' + i, t: 'ع'.repeat(100) }));
