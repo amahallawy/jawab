@@ -1,7 +1,7 @@
 {
   "name": "jawab",
   "displayName": "Jawab",
-  "description": "Send HTTP and GraphQL requests from VS Code: collections in the sidebar, environments, variables, history, cURL and import from Postman.",
+  "description": "Learn your first API inside VS Code, in English or Arabic, then send your own HTTP and GraphQL requests: collections, environments, history, cURL and import from Postman.",
   "version": "0.0.0",
   "publisher": "amahallawy",
   "license": "MIT",
@@ -15,6 +15,7 @@
   ],
   "categories": [
     "Testing",
+    "Education",
     "Other"
   ],
   "keywords": [
@@ -29,7 +30,13 @@
     "request",
     "collections",
     "postman",
-    "mcp"
+    "mcp",
+    "learn api",
+    "api tutorial",
+    "beginner",
+    "students",
+    "arabic",
+    "عربي"
   ],
   "galleryBanner": {
     "color": "#2b3a78",
