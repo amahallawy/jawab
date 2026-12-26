@@ -1,6 +1,6 @@
 # Jawab
 
-> Jawab (جواب, Arabic for "answer") is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents. All three share the same collections, environments and history, stored as files on the user's own PC.
+> Jawab (جواب, Arabic for "answer") is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents. All three share the same collections, environments and history, stored as files on the user's own PC. It has a first API lesson for beginners, in English or Arabic.
 
 Key facts:
 
@@ -17,7 +17,7 @@ Key facts:
 
 ## Pages
 
-- [Landing page (English)](https://amahallawy.github.io/jawab/): what Jawab is, a comparison with Postman, install steps, questions and answers
+- [Landing page (English)](https://amahallawy.github.io/jawab/): the first lesson, what Jawab is, a comparison with Postman, install steps, questions and answers
 - [Landing page (Arabic)](https://amahallawy.github.io/jawab/ar/): the same page in Egyptian Arabic
 
 ## Documentation
