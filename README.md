@@ -4,7 +4,7 @@
 [![Lint](https://github.com/amahallawy/jawab/actions/workflows/lint.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/lint.yml)
 [![Security](https://github.com/amahallawy/jawab/actions/workflows/security.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/security.yml)
 [![Release](https://github.com/amahallawy/jawab/actions/workflows/release.yml/badge.svg)](https://github.com/amahallawy/jawab/actions/workflows/release.yml)
-[![Version 0.9.2](https://img.shields.io/badge/version-0.9.2-2B3A78.svg)](CHANGELOG.md)
+[![Version 0.9.3](https://img.shields.io/badge/version-0.9.3-2B3A78.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-6C63D0.svg)](#install)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC.svg)](https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab)
@@ -36,7 +36,9 @@ existing setups: the data folder and the MCP server id.
 
 ![The first lesson in Jawab, inside VS Code: step 1 of 5 is ticked, and the 200 OK answer below it shows a list of books](docs/images/vscode.png)
 
-Open the **Learn** tab in the sidebar and choose **Start lesson**. "Your first
+While you have no collections, the first screen links to the lesson in English
+and in Arabic, and it opens in the language of the link you choose. After that,
+open the **Learn** tab in the sidebar and choose **Start lesson**. "Your first
 API" has five steps: send a request, filter with a parameter, read an error,
 send data and use a token. You work in the real request editor.
 
@@ -180,14 +182,17 @@ The allow-list, secret masking and the rest of the security model are in
 
 Jawab also runs inside VS Code. Install it from the
 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab) (search
-for "Jawab" in the Extensions view, publisher Ahmed Mahallawy), then run
-**Jawab: Open** from the Command Palette. Each release also carries the same
+for "Jawab" in the Extensions view, publisher Ahmed Mahallawy), then click the
+Jawab icon in the activity bar, or run **Jawab: Open** from the Command
+Palette. Each release also carries the same
 extension as `jawab-<version>.vsix` (Extensions view, `...` menu, "Install
 from VSIX...").
 
 - The **Jawab icon in the activity bar** opens a Collections view. Click a
   request there and it opens in the Jawab tab; the view updates when the
-  data changes, whichever of the three wrote it.
+  data changes, whichever of the three wrote it. While it is empty, it has a
+  button for the first lesson in each language. **Jawab: Open First Lesson**
+  opens the lesson at any time, in the language in use.
 - The tab is the same interface and the same engine as the desktop app, and
   it uses the same data folder, so both show the same collections,
   environments and history.

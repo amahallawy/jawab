@@ -48,7 +48,7 @@ async function run() {
     if (!ext) throw new Error('the extension is not loaded');
     const api = await ext.activate();
     const report = new Promise((resolve, reject) => {
-      api.__test.onProbe(resolve);
+      api.__test.onProbe((p) => { if (!p || !p.lesson) resolve(p); });
       setTimeout(() => reject(new Error('no report from the panel within 100 s')), 100000); // longer than the probe's own waits; the runner stops at 150 s
     });
     // The MCP server: the definition handed to VS Code, then the server it describes, started and spoken to for real.
@@ -62,8 +62,16 @@ async function run() {
     const request = tree[0] && tree[0].children[0] && tree[0].children[0].children[0]; // collection > folder > request, as seeded by the runner
     if (!request) throw new Error('the Collections view did not list the seeded request: ' + JSON.stringify(tree));
     await vscode.commands.executeCommand('jawab.collections.focus'); // the view itself opens without error
+    // What the empty view's lesson buttons run. Asked for before the panel exists, so it also checks the waiting message;
+    // the probe answers once it has seen the lesson, and only then is the request opened.
+    const lesson = new Promise((resolve, reject) => {
+      api.__test.onProbe((p) => { if (p && p.lesson) resolve(p.lesson); });
+      setTimeout(() => reject(new Error('the panel did not report the lesson within 40 s')), 40000);
+    });
+    await vscode.commands.executeCommand('jawab.openLesson', process.env.JAWAB_TEST_LESSON);
+    const lessonShown = await lesson;
     await vscode.commands.executeCommand('jawab.openRequest', request.id); // what a click on the tree item runs
-    write({ ok: true, tree, mcp, report: await report });
+    write({ ok: true, tree, mcp, lesson: lessonShown, report: await report });
     // The runner's --screenshot option: keep the window up long enough for it to take the picture.
     const hold = Number(process.env.JAWAB_TEST_HOLD) || 0;
     if (hold) await new Promise((r) => setTimeout(r, hold));

@@ -897,13 +897,18 @@ async function smokeLearn() {
 
     App.collections = [];
     Collections.render();
-    if (!shown('learn-from-empty')) problems.push('no lesson link with no collections');
+    if (!shown('learn-from-empty-en') || !shown('learn-from-empty-ar')) problems.push('no lesson links with no collections');
+    if ($('sb-collections').scrollWidth > $('sb-collections').clientWidth) problems.push('the lesson links overflow the Collections pane');
     searchFor('nothing matches this');
-    if ($('learn-from-empty')) problems.push('lesson link shown for a search with no match');
+    if ($('learn-from-empty-en') || $('learn-from-empty-ar')) problems.push('lesson link shown for a search with no match');
     searchFor('');
-    click('learn-from-empty');
-    if (!shown('sb-learn')) problems.push('the lesson link did not open Learn');
-    else notes.push('empty Collections links to Learn');
+    click('learn-from-empty-ar');
+    if (!shown('sb-learn') || I18n.lang() !== 'ar' || App.lang !== 'ar') problems.push('the Arabic lesson link did not open Learn in Arabic: ' + I18n.lang());
+    if (document.activeElement !== $('sb-tab-learn')) problems.push('focus was lost after the lesson link');
+    click('sb-tab-collections');
+    click('learn-from-empty-en');
+    if (!shown('sb-learn') || I18n.lang() !== 'en') problems.push('the English lesson link did not open Learn in English: ' + I18n.lang());
+    else notes.push('empty Collections links to Learn, in English and in Arabic');
 
     const practice = await window.api.practiceStart();
     if (!practice || !String(practice.origin).startsWith('http://127.0.0.1:')) problems.push('practiceStart: ' + JSON.stringify(practice));

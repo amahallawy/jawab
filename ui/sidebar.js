@@ -32,6 +32,14 @@ var Sidebar = (function () {
   }
   function toggle() { setCollapsed(!side.hidden); }
 
+  /** Shows the first lesson, in `lang` if one is given. A language already in use is not saved as a choice. */
+  function openLesson(lang) {
+    if (lang && lang !== I18n.lang()) App.setLang(lang);
+    if (side.hidden) setCollapsed(false);
+    selectTab('Learn');
+    tabBtns.Learn.focus(); // what was clicked may be hidden now
+  }
+
   function init() {
     side = document.getElementById('sidebar');
     resizer = document.getElementById('sb-resizer');
@@ -79,5 +87,5 @@ var Sidebar = (function () {
     });
   }
 
-  return { init: init, toggle: toggle, selectTab: selectTab, setWidth: setWidth };
+  return { init: init, toggle: toggle, selectTab: selectTab, openLesson: openLesson, setWidth: setWidth };
 })();

@@ -10,7 +10,7 @@ Key facts:
 - MCP server: works with Claude Code, Claude Desktop and VS Code chat. It runs locally over stdio.
 - Features: requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies; collections; environments and `{{variable}}` chaining; values extracted from responses; history; cookies; import of Postman collections (v2.0 and v2.1), Postman environments and Postman globals files, without their scripts and saved responses; cURL import and export; GraphQL with schema fetch.
 - Languages: the whole interface is in English or Arabic (right to left), chosen in a menu in the top bar. API terms such as Headers, Body and JSON stay in English.
-- For people new to APIs: a five-step first lesson in the Learn tab, in the language of the interface. It uses a practice server on the user's own computer, so it works without internet.
+- For people new to APIs: a five-step first lesson in the Learn tab, in the language of the interface. While there are no collections, the first screen links to it in English and in Arabic. It uses a practice server on the user's own computer, so it works without internet.
 - Safety for AI agents: requests go only to hosts on an allow-list (default: localhost); saved secrets are masked before the agent sees them; no local file is uploaded outside allowed folders; in VS Code the MCP server is off until the user turns it on.
 - Not supported today: exporting to Postman's format, test scripts, mock servers, team workspaces, a macOS or Linux desktop app.
 - Author: Ahmed Mahallawy.
