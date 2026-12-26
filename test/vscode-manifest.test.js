@@ -32,6 +32,17 @@ test('the MCP server stays off by default and out of reach of workspace settings
   assert.strictEqual(setting.scope, 'application');
 });
 
+test('the empty view offers the first lesson in English and in Arabic, in the words the interface uses', () => {
+  const { TEXT } = require('../ui/text.js');
+  const { contents } = manifest.contributes.viewsWelcome.find((v) => v.view === 'jawab.collections');
+  const links = [...contents.matchAll(/^\[([^\]]+)\]\(command:([\w.]+)(?:\?([^)]*))?\)$/gm)]
+    .map((m) => ({ words: m[1], command: m[2], args: m[3] ? JSON.parse(decodeURIComponent(m[3])) : [] }));
+  assert.deepStrictEqual(links.map((l) => [l.command, ...l.args]), [['jawab.openLesson', 'en'], ['jawab.openLesson', 'ar'], ['jawab.open']]);
+  for (const { words, args: [lang] } of links.slice(0, 2)) assert.ok(TEXT[lang]['collections.learnLink'].includes(words), words);
+  const known = manifest.contributes.commands.map((c) => c.command);
+  for (const l of links) assert.ok(known.includes(l.command), l.command);
+});
+
 test("the extension README's images are ones the Marketplace accepts", () => {
   const images = [...readme.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)].map((m) => m[1]);
   assert.ok(images.length >= 1, 'the listing should show a screenshot');

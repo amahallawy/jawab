@@ -10,9 +10,12 @@ for HTTP and GraphQL, with no account.
 
 ## New to APIs?
 
-Run **Jawab: Open** from the Command Palette (`Ctrl+Shift+P`), open the **Learn** tab in Jawab's sidebar and choose
-**Start lesson**. "Your first API" has five steps: send a request, filter with a parameter, read an error, send data and
-use a token. You work in the real request editor.
+Click the **Jawab icon in the activity bar** and choose **Start the first lesson** or **ابدأ الدرس الأول**: the lesson
+opens in that language. These buttons show while you have no collections. At any time you can run
+**Jawab: Open First Lesson** from the Command Palette (`Ctrl+Shift+P`), or open the **Learn** tab in Jawab's sidebar.
+
+"Your first API" has five steps: send a request, filter with a parameter, read an error, send data and use a token.
+You work in the real request editor.
 
 It needs no internet, because its requests go to a practice server that Jawab runs on your own computer.
 
@@ -24,8 +27,8 @@ Choose **English** or **العربية** in the language menu at the top of Jawa
 lesson included, and what you are working on stays open. In Arabic the layout runs right to left.
 
 API terms such as Headers, Body and JSON stay in English, and so do some detailed messages, such as the notes after an
-import. So does what Jawab adds to VS Code itself: its commands, settings and the collections list in the activity bar. A
-server's own messages are shown as they arrive, and the language never changes the requests you send.
+import. So does what Jawab adds to VS Code itself: its commands, settings and the collections list in the activity bar,
+apart from the Arabic lesson button that list shows while it is empty. A server's own messages are shown as they arrive, and the language never changes the requests you send.
 
 Until you choose, Jawab starts in Arabic when VS Code is in Arabic, and in English otherwise.
 

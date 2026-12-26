@@ -56,6 +56,10 @@
         "icon": "$(window)"
       },
       {
+        "command": "jawab.openLesson",
+        "title": "Jawab: Open First Lesson"
+      },
+      {
         "command": "jawab.refreshCollections",
         "title": "Jawab: Refresh Collections",
         "icon": "$(refresh)"
@@ -93,7 +97,7 @@
     "viewsWelcome": [
       {
         "view": "jawab.collections",
-        "contents": "No collections yet.\n[Open Jawab](command:jawab.open)\nSave a request to a collection in Jawab and it appears here."
+        "contents": "New to APIs?\n[Start the first lesson](command:jawab.openLesson?%5B%22en%22%5D)\n[ابدأ الدرس الأول](command:jawab.openLesson?%5B%22ar%22%5D)\nNo collections yet. Save a request to a collection in Jawab and it appears here.\n[Open Jawab](command:jawab.open)"
       }
     ],
     "menus": {

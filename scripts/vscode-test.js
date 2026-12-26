@@ -85,7 +85,7 @@ async function main() {
   const screenshot = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice('--screenshot='.length);
   // --arabic: the probe chooses Arabic before it does anything else. It learns that from its own address.
   const arabic = process.argv.includes('--arabic');
-  const env = { ...process.env, JAWAB_TEST_PROBE: port + (arabic ? '-ar' : ''), JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir, APITESTER_MCP_CONFIG: path.join(tmp, 'mcp-config.json') };
+  const env = { ...process.env, JAWAB_TEST_PROBE: port + (arabic ? '-ar' : ''), JAWAB_TEST_LESSON: arabic ? 'en' : 'ar', JAWAB_TEST_OUT: outFile, APITESTER_DATA_DIR: dataDir, APITESTER_MCP_CONFIG: path.join(tmp, 'mcp-config.json') };
   if (screenshot) env.JAWAB_TEST_HOLD = '12000';
   delete env.ELECTRON_RUN_AS_NODE;
   const root = path.join(__dirname, '..');
@@ -128,6 +128,8 @@ async function main() {
   if (r) {
     const t = result.tree || [];
     if (!(t.length === 1 && t[0].label === 'Demo API' && t[0].children[0].label === 'Users' && t[0].children[0].children[0].method === 'GET')) problems.push('the Collections view did not list the seeded collection: ' + JSON.stringify(t));
+    const l = result.lesson || {};
+    if (!l.shown || !l.asked || l.lang !== l.asked) problems.push('the lesson command did not open the lesson in the language it names: ' + JSON.stringify(l));
     if (!r.ready) problems.push('the interface did not start');
     const way = arabic ? 'rtl' : 'ltr';
     if (r.dir !== way || r.endDir !== way) problems.push('expected the panel ' + way + ' from start to end, got ' + r.dir + ' and ' + r.endDir);
@@ -164,6 +166,7 @@ async function main() {
   console.log('  theme: ' + (light ? 'light' : 'dark') + '; contrast ' + Object.entries(r.contrast || {}).filter(([, v]) => v !== null).map(([k, v]) => k + ' ' + v).join(', '));
   console.log('  mcp: ' + m.serverInfo.name + ' ' + m.serverInfo.version + ' started with ' + path.basename(m.spec.command) + ', ' + m.tools.length + ' tools');
   console.log('  tree: lists the seeded collection > folder > request');
+  console.log('  lesson command: opened the panel on the lesson, in ' + result.lesson.lang);
   console.log('  panel: started, themed, request opened from the tree, GET -> "' + r.status + '", 1 history entry written to the data folder, no errors');
   console.log('  learn: asked before replacing the edited request, Cancel kept it ' + r.learn.kept + ', card ' + r.learn.card + ', step 1 ticked ' + r.learn.ticked + ', ' + r.learn.history + ' history entries');
   console.log('VSCODE TEST OK');

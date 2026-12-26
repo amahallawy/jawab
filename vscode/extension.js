@@ -23,8 +23,8 @@ function appRoot() {
 
 let panel = null;
 let host = null;
-let viewReady = false;  // the interface in the panel has started and takes open-request messages
-let pendingOpen = null; // a request id asked for before the panel was ready
+let viewReady = false;  // the interface in the panel has started and takes open-request and open-lesson messages
+let pendingOpen = null; // the message asking for a request or the lesson, sent once the panel is ready
 const probeListeners = []; // tests only
 
 function firstPath(uris) { return uris && uris.length ? uris[0].fsPath : null; }
@@ -71,7 +71,7 @@ function openPanel(context, root, dataDir) {
     if (m.t === 'probe') { probeListeners.forEach((cb) => cb(m.payload)); return; }
     if (m.t === 'ready') {
       viewReady = true;
-      if (pendingOpen) { view.postMessage({ t: 'open-request', id: pendingOpen }); pendingOpen = null; }
+      if (pendingOpen) { view.postMessage(pendingOpen); pendingOpen = null; }
       return;
     }
     if (m.t !== 'call' || typeof m.id !== 'number' || typeof m.method !== 'string' || !host) return;
@@ -100,12 +100,11 @@ function openPanel(context, root, dataDir) {
   return panel;
 }
 
-/** Open a saved request in the panel, opening the panel first if needed. */
-function openRequest(context, root, dataDir, id) {
-  if (typeof id !== 'string' || !id) return;
+/** Send the panel something to open, opening the panel first if needed. */
+function openInPanel(context, root, dataDir, message) {
   openPanel(context, root, dataDir);
-  if (viewReady) panel.webview.postMessage({ t: 'open-request', id });
-  else pendingOpen = id; // sent when the interface reports it has started
+  if (viewReady) panel.webview.postMessage(message);
+  else pendingOpen = message; // sent when the interface reports it has started
 }
 
 /** The Collections view: collections, folders and requests from collections.json. Read-only; edits happen in the panel. */
@@ -170,7 +169,9 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('jawab.open', () => { openPanel(context, root, dataDir); }),
-    vscode.commands.registerCommand('jawab.openRequest', (id) => { openRequest(context, root, dataDir, id); }),
+    vscode.commands.registerCommand('jawab.openRequest', (id) => { if (typeof id === 'string' && id) openInPanel(context, root, dataDir, { t: 'open-request', id }); }),
+    // The empty Jawab view names a language; the Command Palette names none, and the interface keeps the one in use.
+    vscode.commands.registerCommand('jawab.openLesson', (lang) => { openInPanel(context, root, dataDir, { t: 'open-lesson', lang: lang === 'ar' || lang === 'en' ? lang : null }); }),
     vscode.commands.registerCommand('jawab.refreshCollections', () => { provider.refresh(); }),
     vscode.commands.registerCommand('jawab.sendFeedback', () => {
       const { FEEDBACK_URL } = require(path.join(root, 'lib', 'host.js'));

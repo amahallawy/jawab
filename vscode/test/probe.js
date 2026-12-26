@@ -32,6 +32,10 @@
     try {
       out.ready = await waitFor(function () { return typeof App !== 'undefined' && App.ready === true; }, 15000);
       if (!out.ready) throw new Error('the interface did not finish starting');
+      // The extension asked for the lesson, in the other language than this run's, before the panel was open.
+      var asked = arabic ? 'en' : 'ar';
+      await waitFor(function () { return document.documentElement.lang === asked && document.getElementById('sb-learn').offsetParent !== null; }, 10000);
+      window.__jawabReport({ lesson: { asked: asked, lang: document.documentElement.lang, shown: document.getElementById('sb-learn').offsetParent !== null } });
       // The first language follows VS Code's, so it is chosen here. The call that names it must be accepted.
       // Arabic is chosen in the menu, as a person would choose it.
       var chosen = arabic ? 'ar' : 'en';
