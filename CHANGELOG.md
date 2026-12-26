@@ -6,6 +6,12 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The website and the Marketplace page open with the first API lesson and the
+  Arabic interface, with new screenshots. "Install in VS Code" is now the
+  website's main button. (#157)
+
 ### Fixed
 
 - Renaming a saved item: an untouched name box no longer puts the old name back

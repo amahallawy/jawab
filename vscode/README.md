@@ -1,21 +1,24 @@
 # Jawab for VS Code
 
-Jawab (جواب, Arabic for "answer") sends HTTP and GraphQL requests from inside VS Code.
+**Your first API lesson, inside VS Code, in English or Arabic.** Jawab (جواب, Arabic for "answer") is a free API client
+for HTTP and GraphQL, with no account.
 
-![Jawab in VS Code: collections in the sidebar, a request and its response in an editor tab](https://raw.githubusercontent.com/amahallawy/jawab/main/docs/images/vscode.png)
+<!-- The two codes keep the Arabic sentence in right-to-left order on a left-to-right page. -->
+&#x2067;**بالعربي:** اتعلّم أول API ليك جوا VS Code، خطوة بخطوة، مجانًا ومن غير حساب.&#x2069;
 
-Click the **Jawab icon in the activity bar** to see your collections, and click a request to open it. Or run
-**Jawab: Open** from the Command Palette (`Ctrl+Shift+P`). Jawab opens in an editor tab and follows your VS Code theme.
+![The first lesson in Jawab, inside VS Code: step 1 of 5 is ticked, and the 200 OK answer below it shows a list of books](https://raw.githubusercontent.com/amahallawy/jawab/main/docs/images/vscode.png)
 
 ## New to APIs?
 
-Run **Jawab: Open**, open the **Learn** tab in Jawab's sidebar and choose **Start lesson**. "Your first API" has five
-steps: send a request, filter with a parameter, read an error, send data and use a token. You work in the real request
-editor.
+Run **Jawab: Open** from the Command Palette (`Ctrl+Shift+P`), open the **Learn** tab in Jawab's sidebar and choose
+**Start lesson**. "Your first API" has five steps: send a request, filter with a parameter, read an error, send data and
+use a token. You work in the real request editor.
 
 It needs no internet, because its requests go to a practice server that Jawab runs on your own computer.
 
 ## English or Arabic
+
+![The same lesson in Arabic, laid out right to left](https://raw.githubusercontent.com/amahallawy/jawab/main/docs/images/vscode-ar.png)
 
 Choose **English** or **العربية** in the language menu at the top of Jawab's tab. Everything in the tab changes at once, the
 lesson included, and what you are working on stays open. In Arabic the layout runs right to left.
@@ -26,7 +29,10 @@ server's own messages are shown as they arrive, and the language never changes t
 
 Until you choose, Jawab starts in Arabic when VS Code is in Arabic, and in English otherwise.
 
-## What it does
+## Your own requests
+
+Click the **Jawab icon in the activity bar** to see your collections, and click a request to open it. Jawab opens in an
+editor tab and follows your VS Code theme.
 
 - Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining

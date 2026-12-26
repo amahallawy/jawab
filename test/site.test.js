@@ -4,11 +4,13 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pickSetupAsset } = require('../site/site.js');
+const { LESSON, LEARN_TEXT } = require('../lib/lessons.js');
+const { TEXT } = require('../ui/text.js');
 
 const SITE = path.join(__dirname, '..', 'site');
 const PAGES = { en: path.join(SITE, 'index.html'), ar: path.join(SITE, 'ar', 'index.html') };
 const html = Object.fromEntries(Object.entries(PAGES).map(([k, f]) => [k, fs.readFileSync(f, 'utf8')]));
-const SECTIONS = ['top', 'film', 'ways', 'features', 'compare', 'safety', 'install', 'faq', 'footer'];
+const SECTIONS = ['top', 'lesson', 'film', 'ways', 'features', 'compare', 'safety', 'install', 'faq', 'footer'];
 const RELEASES = 'https://github.com/amahallawy/jawab/releases/latest';
 const MARKETPLACE = 'https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab';
 
@@ -151,6 +153,26 @@ test('every file the stylesheet points at exists', () => {
   const refs = [...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]);
   assert.ok(refs.length >= 9, 'two fonts and seven icons');
   for (const ref of refs) assert.ok(fs.existsSync(path.join(SITE, ref)), ref + ' is missing');
+});
+
+// The lesson and the Arabic interface are what the pages lead with (#157).
+test('both pages lead with the lesson, pictured in their own language, and with VS Code', () => {
+  for (const k of ['en', 'ar']) {
+    const section = /<section id="lesson"[^>]*>([\s\S]*?)<\/section>/.exec(html[k])[1];
+    assert.ok(tags(section, 'img').some((t) => attr(t, 'src').endsWith('media/lesson-' + k + '.webp')), k);
+    assert.strictEqual((section.match(/<li>/g) || []).length, LESSON.steps.length, k + ': one line per lesson step');
+    const primary = tags(html[k], 'a').filter((t) => /\bprimary\b/.test(attr(t, 'class') || ''));
+    assert.deepStrictEqual(primary.map((t) => attr(t, 'href')), [MARKETPLACE], k);
+  }
+  // Both pages name the lesson, its tab and its button by the words the interface shows.
+  const named = (re, k) => [...html[k].matchAll(re)].map((m) => m[1]);
+  const tabs = { en: named(/the (\S+) tab\b/g, 'en'), ar: named(/تاب «([^»]+)»/g, 'ar') };
+  for (const k of ['en', 'ar']) {
+    assert.ok(tabs[k].length >= 4, k + ': lesson section, install note, answer and its structured data');
+    for (const tab of tabs[k]) assert.strictEqual(tab, TEXT[k]['sidebar.learn'], k);
+    const [open, close] = k === 'ar' ? ['«', '»'] : ['“', '”'];
+    for (const words of [LESSON.title[k], LEARN_TEXT[k].start]) assert.ok(html[k].includes(open + words + close), k + ': ' + words);
+  }
 });
 
 // The icons are Flaticon's, free only with a credit: the page must keep it, and the folder must say they are not MIT.

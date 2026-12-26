@@ -456,6 +456,12 @@ video {
   inset-block-start: 0.78em;
 }
 
+/* Lesson */
+#lesson .more {
+  display: inline-block;
+  margin-block-start: 1rem;
+}
+
 /* Safety */
 .grid {
   display: grid;

@@ -65,7 +65,9 @@ delete it.
 - Name, description, categories, keywords, banner colour and links:
   `vscode/package.json`.
 - Icon: `assets/icons/icon-256.png`.
-- Screenshot: `docs/images/vscode.png`, shown through its `main`-branch URL.
-  Refresh it with
-  `npm run test:vscode -- --screenshot=docs/images/vscode.png`, which takes it
-  from the real extension in a throwaway VS Code profile.
+- Screenshots: `docs/images/vscode.png` and, in Arabic,
+  `docs/images/vscode-ar.png`, shown through their `main`-branch URLs. Refresh
+  them with `npm run test:vscode -- --screenshot=docs/images/vscode.png` and
+  `npm run test:vscode -- --arabic --screenshot=docs/images/vscode-ar.png`,
+  which take them from the real extension in a throwaway VS Code profile. Then
+  crop off the title bar, which says "[Extension Development Host]".

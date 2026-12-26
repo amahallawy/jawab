@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jawab: free API client for Windows, VS Code and AI agents</title>
-  <meta name="description" content="Jawab is a free, open-source API client for HTTP and GraphQL: a Windows app, a VS Code extension and an MCP server for AI agents. No account needed.">
+  <title>Jawab: your first API lesson in VS Code, and a free API client</title>
+  <meta name="description" content="Learn your first API inside VS Code, in English or Arabic, with no account. Jawab is a free, open-source API client for HTTP and GraphQL.">
   <meta name="color-scheme" content="light">
   <link rel="canonical" href="https://amahallawy.github.io/jawab/">
   <link rel="alternate" hreflang="ar" href="https://amahallawy.github.io/jawab/ar/">
   <link rel="alternate" hreflang="en" href="https://amahallawy.github.io/jawab/">
   <link rel="alternate" hreflang="x-default" href="https://amahallawy.github.io/jawab/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Jawab: send a request, get your answer">
-  <meta property="og:description" content="A free, open-source API client for Windows, VS Code and AI agents.">
+  <meta property="og:title" content="Jawab: your first API lesson, inside VS Code">
+  <meta property="og:description" content="A free, open-source API client with a first lesson built in, in English or Arabic.">
   <meta property="og:url" content="https://amahallawy.github.io/jawab/">
   <meta property="og:image" content="https://amahallawy.github.io/jawab/media/social.png">
   <meta property="og:locale" content="en_US">
@@ -41,8 +41,10 @@
       "isAccessibleForFree": true,
       "inLanguage": ["en", "ar"],
       "image": "https://amahallawy.github.io/jawab/media/social.png",
-      "screenshot": "https://amahallawy.github.io/jawab/media/desktop.webp",
+      "screenshot": "https://amahallawy.github.io/jawab/media/lesson-en.webp",
       "featureList": [
+        "A first API lesson for beginners, with a practice server on your own computer",
+        "Interface in English or Arabic",
         "HTTP and GraphQL requests",
         "Collections, environments and variable chaining",
         "Auth: Basic, Bearer, API key, OAuth2",
@@ -72,6 +74,8 @@
       "inLanguage": "en",
       "mainEntity": [
         { "@type": "Question", "name": "What is Jawab?", "acceptedAnswer": { "@type": "Answer", "text": "Jawab is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents, and all three share the same collections, environments and history. Jawab is Arabic for “answer”." } },
+        { "@type": "Question", "name": "I have never used an API. Can I start with Jawab?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Open the Learn tab and choose “Start lesson”. The lesson has five short steps: send a request, filter with a parameter, read an error, send data and use a token. Jawab checks each step. The requests go to a practice server on your own computer, so the lesson needs no internet." } },
+        { "@type": "Question", "name": "Is Jawab available in Arabic?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Choose العربية in the language menu at the top of Jawab. The interface and the lesson change to Arabic, laid out right to left. API terms such as Headers, Body and JSON stay in English, and so do some detailed messages. In VS Code, the commands, the settings and the collections list in VS Code's own side bar also stay in English." } },
         { "@type": "Question", "name": "Is Jawab free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Jawab is free and open source under the MIT licence. There is no paid plan and no account." } },
         { "@type": "Question", "name": "Do I need an account, and where is my data kept?", "acceptedAnswer": { "@type": "Answer", "text": "No account. Your collections, environments and history are files on your own PC. Jawab sends nothing anywhere except the requests you send; the installed desktop app also asks GitHub whether a newer version exists, and you can switch that off." } },
         { "@type": "Question", "name": "Can I import my Postman collections?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. The Import button takes Postman collections (v2.0 and v2.1), Postman environments and Postman globals files. Folders, requests, bodies, auth and variables come over. Scripts and saved responses do not, and a summary after the import lists what was left out." } },
@@ -96,17 +100,34 @@
       <a class="nav-link" href="https://github.com/amahallawy/jawab">GitHub</a>
     </nav>
     <div class="hero">
-      <h1>Send a request. Get your answer.</h1>
-      <p class="lead">Jawab (Arabic for “answer”) is a small, free API client for HTTP and GraphQL. Use it as a Windows app, inside VS Code, or hand it to your AI agent, all on the same collections.</p>
+      <h1>Your first API lesson, inside VS Code</h1>
+      <p class="lead">Jawab (Arabic for “answer”) is a small, free API client with a first lesson built in, in English or Arabic. Send real requests and read the answers in five short steps. Then keep it for your own APIs: in VS Code, as a Windows app, or with your AI agent.</p>
       <p class="actions">
-        <a id="download" class="btn primary" href="https://github.com/amahallawy/jawab/releases/latest">Download for Windows <span id="download-version"></span></a>
-        <a class="btn" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Install in VS Code</a>
+        <a class="btn primary" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Install in VS Code</a>
+        <a id="download" class="btn" href="https://github.com/amahallawy/jawab/releases/latest">Download for Windows <span id="download-version"></span></a>
       </p>
       <p class="fine">Free and open source (MIT). No account. No usage data collected.</p>
     </div>
   </header>
 
   <main>
+    <section id="lesson" class="split">
+      <div>
+        <h2>New to APIs? Start here.</h2>
+        <p class="lead">“Your first API” is in the Learn tab. You work in the real request editor, and Jawab checks each step and explains what the answer means.</p>
+        <ol class="ticks">
+          <li>Send your first request and read the list of books that comes back</li>
+          <li>Filter the list with a parameter</li>
+          <li>Read an error, and see what a 404 tells you</li>
+          <li>Send data with POST</li>
+          <li>Use a token, so the server knows who you are</li>
+        </ol>
+        <p class="fine">The requests go to a practice server on your own computer, so the lesson needs no internet.</p>
+        <a class="more" href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Install Jawab in VS Code and start the lesson</a>
+      </div>
+      <div class="window"><img src="media/lesson-en.webp" alt="The first lesson in Jawab: step 1 of 5 is ticked, and the 200 OK answer below it shows a list of books" width="1698" height="1412"></div>
+    </section>
+
     <section id="film" aria-label="Film">
       <video controls preload="none" playsinline poster="media/poster.jpg" width="1920" height="1080" aria-label="Jawab announcement film">
         <source src="media/jawab-announcement.mp4" type="video/mp4">
@@ -156,6 +177,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
           <li>Values extracted from a response into variables, plus history and cookies</li>
           <li>Postman and cURL import, cURL export</li>
           <li>GraphQL, with schema fetch</li>
+          <li>An interface in English or Arabic, changed from a menu at any time</li>
         </ul>
       </div>
       <div class="window"><img src="media/graphql.webp" alt="A GraphQL query in Jawab with its JSON response" width="2560" height="1600" loading="lazy"></div>
@@ -224,7 +246,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
             <li><strong>From the Marketplace.</strong> Open the Extensions view, search for <a href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Jawab</a> and install it.</li>
             <li><strong>From GitHub.</strong> Download the <code dir="ltr">.vsix</code> file from the <a href="https://github.com/amahallawy/jawab/releases/latest">latest release</a>, then choose “Install from VSIX...” in the Extensions view's menu.</li>
           </ul>
-          <p class="note">Then run <code dir="ltr">Jawab: Open</code> from the Command Palette.</p>
+          <p class="note">Then run <code dir="ltr">Jawab: Open</code> from the Command Palette. New to APIs? Open the Learn tab.</p>
         </div>
       </div>
     </section>
@@ -234,6 +256,10 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
       <div class="faq">
         <h3>What is Jawab?</h3>
         <p>Jawab is a free, open-source API client for sending HTTP and GraphQL requests. It comes as a Windows desktop app, a VS Code extension and an MCP server for AI agents, and all three share the same collections, environments and history. Jawab is Arabic for “answer”.</p>
+        <h3>I have never used an API. Can I start with Jawab?</h3>
+        <p>Yes. Open the Learn tab and choose “Start lesson”. The lesson has five short steps: send a request, filter with a parameter, read an error, send data and use a token. Jawab checks each step. The requests go to a practice server on your own computer, so the lesson needs no internet.</p>
+        <h3>Is Jawab available in Arabic?</h3>
+        <p>Yes. Choose العربية in the language menu at the top of Jawab. The interface and the lesson change to Arabic, laid out right to left. API terms such as Headers, Body and JSON stay in English, and so do some detailed messages. In VS Code, the commands, the settings and the collections list in VS Code's own side bar also stay in English.</p>
         <h3>Is Jawab free?</h3>
         <p>Yes. Jawab is free and open source under the MIT licence. There is no paid plan and no account.</p>
         <h3>Do I need an account, and where is my data kept?</h3>
