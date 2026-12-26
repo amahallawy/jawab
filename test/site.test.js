@@ -164,8 +164,15 @@ test('both pages lead with the lesson, pictured in their own language, and with 
     const primary = tags(html[k], 'a').filter((t) => /\bprimary\b/.test(attr(t, 'class') || ''));
     assert.deepStrictEqual(primary.map((t) => attr(t, 'href')), [MARKETPLACE], k);
   }
-  // The Arabic page names the lesson, its tab and its button by the words the interface shows.
-  for (const words of [LESSON.title.ar, TEXT.ar['sidebar.learn'], LEARN_TEXT.ar.start]) assert.ok(html.ar.includes('«' + words + '»'), words);
+  // Both pages name the lesson, its tab and its button by the words the interface shows.
+  const named = (re, k) => [...html[k].matchAll(re)].map((m) => m[1]);
+  const tabs = { en: named(/the (\S+) tab\b/g, 'en'), ar: named(/تاب «([^»]+)»/g, 'ar') };
+  for (const k of ['en', 'ar']) {
+    assert.ok(tabs[k].length >= 4, k + ': lesson section, install note, answer and its structured data');
+    for (const tab of tabs[k]) assert.strictEqual(tab, TEXT[k]['sidebar.learn'], k);
+    const [open, close] = k === 'ar' ? ['«', '»'] : ['“', '”'];
+    for (const words of [LESSON.title[k], LEARN_TEXT[k].start]) assert.ok(html[k].includes(open + words + close), k + ': ' + words);
+  }
 });
 
 // The icons are Flaticon's, free only with a credit: the page must keep it, and the folder must say they are not MIT.

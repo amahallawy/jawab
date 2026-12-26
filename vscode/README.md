@@ -3,7 +3,8 @@
 **Your first API lesson, inside VS Code, in English or Arabic.** Jawab (جواب, Arabic for "answer") is a free API client
 for HTTP and GraphQL, with no account.
 
-**بالعربي:** اتعلّم أول API ليك جوا VS Code، خطوة بخطوة، مجانًا ومن غير حساب.
+<!-- The two codes keep the Arabic sentence in right-to-left order on a left-to-right page. -->
+&#x2067;**بالعربي:** اتعلّم أول API ليك جوا VS Code، خطوة بخطوة، مجانًا ومن غير حساب.&#x2069;
 
 ![The first lesson in Jawab, inside VS Code: step 1 of 5 is ticked, and the 200 OK answer below it shows a list of books](https://raw.githubusercontent.com/amahallawy/jawab/main/docs/images/vscode.png)
 

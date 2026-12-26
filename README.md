@@ -34,7 +34,7 @@ existing setups: the data folder and the MCP server id.
 
 ## New to APIs?
 
-![The first lesson in Jawab, inside VS Code](docs/images/vscode.png)
+![The first lesson in Jawab, inside VS Code: step 1 of 5 is ticked, and the 200 OK answer below it shows a list of books](docs/images/vscode.png)
 
 Open the **Learn** tab in the sidebar and choose **Start lesson**. "Your first
 API" has five steps: send a request, filter with a parameter, read an error,
@@ -184,8 +184,6 @@ for "Jawab" in the Extensions view, publisher Ahmed Mahallawy), then run
 **Jawab: Open** from the Command Palette. Each release also carries the same
 extension as `jawab-<version>.vsix` (Extensions view, `...` menu, "Install
 from VSIX...").
-
-![Jawab in VS Code: collections in the sidebar, a request and its response in an editor tab](docs/images/vscode.png)
 
 - The **Jawab icon in the activity bar** opens a Collections view. Click a
   request there and it opens in the Jawab tab; the view updates when the
