@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.2] — 2026-12-26
+
 ### Changed
 
 - The website and the Marketplace page open with the first API lesson and the
