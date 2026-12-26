@@ -6,6 +6,17 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The command **Jawab: Open First Lesson** in VS Code. (#162)
+
+### Changed
+
+- The way into the first lesson is on the first screen in English and in
+  Arabic, and each link opens the lesson in its own language: in the empty
+  Collections list, and as two buttons in the empty Jawab view in VS Code.
+  The website, the READMEs and the Marketplace page say so. (#162)
+
 ## [0.9.2] — 2026-12-26
 
 ### Changed

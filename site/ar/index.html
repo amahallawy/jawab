@@ -74,7 +74,7 @@
       "inLanguage": "ar",
       "mainEntity": [
         { "@type": "Question", "name": "إيه هو جواب؟", "acceptedAnswer": { "@type": "Answer", "text": "جواب أداة مجانية ومفتوحة المصدر تبعت بيها HTTP و GraphQL requests. موجود كبرنامج على ويندوز، وإضافة لـ VS Code، و MCP server للـ AI، والتلاتة بيشتغلوا على نفس الـ collections والـ environments والـ history. والاسم معناه الرد على السؤال." } },
-        { "@type": "Question", "name": "عمري ما استخدمت API. ينفع أبدأ بجواب؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. افتح تاب «تعلّم» ودوس «ابدأ الدرس». الدرس خمس خطوات قصيرة: تبعت request، وتصفّي بـ parameter، وتقرا رسالة خطأ، وتبعت بيانات، وتستخدم token. جواب بيراجع كل خطوة. والـ requests بتروح لسيرفر تدريب على جهازك، فالدرس مش محتاج إنترنت." } },
+        { "@type": "Question", "name": "عمري ما استخدمت API. ينفع أبدأ بجواب؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. طول ما لسه معندكش collections، أول شاشة فيها لينك للدرس: دوس «ابدأ الدرس الأول». بعد كده هتلاقيه في تاب «تعلّم»: دوس «ابدأ الدرس». الدرس خمس خطوات قصيرة: تبعت request، وتصفّي بـ parameter، وتقرا رسالة خطأ، وتبعت بيانات، وتستخدم token. جواب بيراجع كل خطوة. والـ requests بتروح لسيرفر تدريب على جهازك، فالدرس مش محتاج إنترنت." } },
         { "@type": "Question", "name": "جواب موجود بالعربي؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. اختار «العربية» من قايمة اللغة اللي فوق في جواب. الواجهة والدرس بيبقوا بالعربي ومن اليمين للشمال. مصطلحات الـ API زي Headers و Body و JSON بتفضل بالإنجليزي، وكمان شوية رسايل تفصيلية. وفي VS Code، الأوامر والإعدادات وقايمة الـ collections اللي في الشريط الجانبي بتاع VS Code نفسه بتفضل بالإنجليزي كمان." } },
         { "@type": "Question", "name": "جواب مجاني؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. جواب مجاني ومفتوح المصدر برخصة MIT. مفيش خطة مدفوعة ومفيش حساب." } },
         { "@type": "Question", "name": "محتاج حساب؟ وبياناتي بتتحفظ فين؟", "acceptedAnswer": { "@type": "Answer", "text": "مش محتاج حساب. الـ collections والـ environments والـ history ملفات على جهازك. جواب مبيبعتش حاجة لأي مكان غير الـ requests اللي إنت بتبعتها؛ والبرنامج المتثبّت بيسأل GitHub لو فيه إصدار جديد، وتقدر تقفل ده." } },
@@ -246,7 +246,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
             <li><strong>من الـ Marketplace.</strong> افتح الـ Extensions، دوّر على <a href="https://marketplace.visualstudio.com/items?itemName=amahallawy.jawab">Jawab</a> وثبّتها.</li>
             <li><strong>من GitHub.</strong> نزّل ملف <code dir="ltr">.vsix</code> من <a href="https://github.com/amahallawy/jawab/releases/latest">آخر إصدار</a>، وبعدين اختار “Install from VSIX...” من قايمة الـ Extensions.</li>
           </ul>
-          <p class="note">وبعدين شغّل <code dir="ltr">Jawab: Open</code> من الـ Command Palette. أول مرة تتعامل مع API؟ افتح تاب «تعلّم».</p>
+          <p class="note">وبعدين دوس على أيقونة Jawab في الشريط الجانبي في VS Code. أول مرة تتعامل مع API؟ دوس «ابدأ الدرس الأول»، وجواب هيفتح بالعربي على تاب «تعلّم». وممكن كمان تشغّل <code dir="ltr">Jawab: Open</code> من الـ Command Palette.</p>
         </div>
       </div>
     </section>
@@ -257,7 +257,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
         <h3>إيه هو جواب؟</h3>
         <p>جواب أداة مجانية ومفتوحة المصدر تبعت بيها HTTP و GraphQL requests. موجود كبرنامج على ويندوز، وإضافة لـ VS Code، و MCP server للـ AI، والتلاتة بيشتغلوا على نفس الـ collections والـ environments والـ history. والاسم معناه الرد على السؤال.</p>
         <h3>عمري ما استخدمت API. ينفع أبدأ بجواب؟</h3>
-        <p>أيوه. افتح تاب «تعلّم» ودوس «ابدأ الدرس». الدرس خمس خطوات قصيرة: تبعت request، وتصفّي بـ parameter، وتقرا رسالة خطأ، وتبعت بيانات، وتستخدم token. جواب بيراجع كل خطوة. والـ requests بتروح لسيرفر تدريب على جهازك، فالدرس مش محتاج إنترنت.</p>
+        <p>أيوه. طول ما لسه معندكش collections، أول شاشة فيها لينك للدرس: دوس «ابدأ الدرس الأول». بعد كده هتلاقيه في تاب «تعلّم»: دوس «ابدأ الدرس». الدرس خمس خطوات قصيرة: تبعت request، وتصفّي بـ parameter، وتقرا رسالة خطأ، وتبعت بيانات، وتستخدم token. جواب بيراجع كل خطوة. والـ requests بتروح لسيرفر تدريب على جهازك، فالدرس مش محتاج إنترنت.</p>
         <h3>جواب موجود بالعربي؟</h3>
         <p>أيوه. اختار «العربية» من قايمة اللغة اللي فوق في جواب. الواجهة والدرس بيبقوا بالعربي ومن اليمين للشمال. مصطلحات الـ API زي Headers و Body و JSON بتفضل بالإنجليزي، وكمان شوية رسايل تفصيلية. وفي VS Code، الأوامر والإعدادات وقايمة الـ collections اللي في الشريط الجانبي بتاع VS Code نفسه بتفضل بالإنجليزي كمان.</p>
         <h3>جواب مجاني؟</h3>
