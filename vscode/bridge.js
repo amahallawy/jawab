@@ -1,7 +1,7 @@
 /* global window, acquireVsCodeApi */
 /*
  * Runs inside the webview, before the app's own scripts. Defines window.api, the same calls the desktop app's
- * preload.js exposes (plus onOpenRequest, which only this host uses), carried over webview messages to the extension (vscode/extension.js -> lib/host.js).
+ * preload.js exposes (plus onOpenRequest and onOpenLesson, which only this host uses), carried over webview messages to the extension (vscode/extension.js -> lib/host.js).
  */
 (function () {
   'use strict';
@@ -10,6 +10,7 @@
   var pending = new Map(); // id -> { resolve, reject }
   var storeListeners = [];
   var openListener = null;
+  var lessonListener = null; // set before the app says it is ready, so nothing arrives earlier
   var openQueue = []; // open-request messages that arrived before the app was ready to take them
 
   window.addEventListener('message', function (ev) {
@@ -24,6 +25,8 @@
       storeListeners.forEach(function (cb) { cb(m.name); });
     } else if (m.t === 'open-request' && typeof m.id === 'string') {
       if (openListener) openListener(m.id); else openQueue.push(m.id);
+    } else if (m.t === 'open-lesson') {
+      if (lessonListener) lessonListener(m.lang === 'ar' || m.lang === 'en' ? m.lang : null);
     }
   });
 
@@ -48,6 +51,7 @@
     practiceStart: function () { return call('practiceStart'); },
     setLanguage: function (lang) { return call('setLanguage', lang); }, // for the desktop menu: the extension has none
     onStoreChanged: function (cb) { storeListeners.push(cb); },
+    onOpenLesson: function (cb) { lessonListener = cb; },
     onOpenRequest: function (cb) {
       openListener = cb;
       openQueue.splice(0).forEach(cb);

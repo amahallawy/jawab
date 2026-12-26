@@ -357,9 +357,10 @@ var Collections = (function () {
     return row;
   }
 
-  function openLesson() {
-    Sidebar.selectTab('Learn');
-    document.getElementById('sb-tab-learn').focus(); // the link is hidden now
+  /** The way into the first lesson, in its own language whatever the interface's: someone in the wrong language can read one of them. */
+  function lessonLink(lang) {
+    return h('p', { lang: lang, dir: lang === 'ar' ? 'rtl' : 'ltr' },
+      h('button', { class: 'link-btn', id: 'learn-from-empty-' + lang, text: UIText.plain(lang, T('collections.learnLink')), onclick: function () { Sidebar.openLesson(lang); } }));
   }
 
   function renderItems(items, depth, into) {
@@ -394,7 +395,7 @@ var Collections = (function () {
     if (!renaming || renaming.replaced) renaming = renamingId = null; // its row is not shown any more: the rename is over
     if (!shown) {
       listEl.appendChild(h('div', { class: 'empty-note big', text: q ? T('common.noMatches') : T('collections.empty') },
-        q ? null : h('p', {}, h('button', { class: 'link-btn', id: 'learn-from-empty', text: T('collections.learnLink'), onclick: openLesson }))));
+        q ? null : (I18n.lang() === 'ar' ? ['ar', 'en'] : ['en', 'ar']).map(lessonLink)));
     }
   }
 

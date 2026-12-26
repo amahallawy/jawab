@@ -171,7 +171,8 @@
     window.addEventListener('beforeunload', function () { App.saveWorkspace(); Data.flush(); });
     var reloads = Promise.resolve(); // one reload at a time, in arrival order
     window.api.onStoreChanged(function (name) { reloads = reloads.then(function () { return App.applyExternal(name, false); }).catch(function (e) { console.error('A change from another program was not shown:', e); }); }); // one that fails must not stop the next
-    // A host that has its own list of requests (the VS Code extension's Collections view) can ask to open one. The desktop app has none.
+    // A host that has its own list of requests (the VS Code extension's Collections view) can ask to open one, or the first lesson. The desktop app has none.
+    if (window.api.onOpenLesson) window.api.onOpenLesson(Sidebar.openLesson);
     if (window.api.onOpenRequest) window.api.onOpenRequest(function (id) { if (!Collections.open(id)) toast(T('app.requestGone')); });
     App.ready = true;
   }
