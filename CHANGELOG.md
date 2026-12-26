@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.3] — 2026-12-26
+
 ### Added
 
 - The command **Jawab: Open First Lesson** in VS Code. (#162)
