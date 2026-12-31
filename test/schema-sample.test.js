@@ -60,3 +60,9 @@ test('measure stops at the limit', () => {
   assert.strictEqual(make().measure('x'.repeat(70000)), Infinity);
 });
 
+test('fields lists the properties of an object, with allOf and required', () => {
+  const doc = { A: { required: ['a'], properties: { a: { type: 'string' }, id: { readOnly: true } } } };
+  const got = make(doc).fields({ allOf: [{ $ref: '#/A' }, { properties: { b: { type: 'integer' } } }] });
+  assert.deepStrictEqual(got.list.map((f) => [f.name, f.required]), [['a', true], ['b', false]]);
+  [null, 3, [], { $ref: '#/none' }, { properties: 3 }].forEach((s) => assert.deepStrictEqual(make().fields(s).list, []));
+});
