@@ -182,6 +182,87 @@ var Collections = (function () {
     openModal({ title: T('import.fromPostman', { name: shown(name) }), content: h('div', {}, parts), actions: [{ label: T('common.ok'), primary: true }] });
   }
 
+  /** One line of an OpenAPI import's summary, from groupNotes(). */
+  function noteText(l) {
+    var v = { name: shown(l.name), detail: shown(l.detail), n: l.n };
+    switch (l.kind) {
+      case 'sample-body': return T('openapi.sampleBody', v);
+      case 'path-value': return T('openapi.pathValue', { detail: '{{' + shown(l.detail) + '}}', n: l.n });
+      case 'auth-token': return T('openapi.authToken', v);
+      case 'server-own': return T('openapi.serverOwn', v);
+      case 'server-other': return T('openapi.serverOther', v);
+      case 'server-credentials': return T('openapi.serverCredentials');
+      case 'object-param': return T('openapi.objectParam', v);
+      case 'body-on-get': return T('openapi.bodyOnGet', v);
+      case 'file-row': return T('openapi.fileRow', v);
+      case 'auth-choice': return T('openapi.authChoice', v);
+      case 'braces': return T('openapi.braces', v);
+      case 'name-cut': return T('openapi.nameCut', v);
+      case 'method': return T('openapi.method', v);
+      case 'auth': return T('openapi.auth', v);
+      case 'cookie': return T('openapi.cookie', v);
+      case 'body-type': return T('openapi.bodyType', v);
+      case 'body-large': return T('openapi.bodyLarge', v);
+      case 'reference': return T('openapi.reference', v);
+      case 'webhook': return T('openapi.webhook', v);
+      case 'callback': return T('openapi.callback', v);
+      default: return T('openapi.docs');
+    }
+  }
+  function noteList(title, group) {
+    if (!group.lines.length) return null;
+    var texts = group.lines.map(noteText);
+    if (group.more) texts.push(T('openapi.more', { n: group.more }));
+    return h('div', { style: 'margin-top:12px' }, h('div', { class: 'env-title', text: title }), h('ul', {}, texts.map(function (t) { return h('li', { text: t }); })));
+  }
+
+  /**
+   * The collection and the environment are added before the dialog opens, so closing it loses nothing. When the file does not
+   * say where the API runs, the dialog asks; without an answer the environment has no baseUrl, and Jawab says it is missing.
+   */
+  function importOpenapi(doc) {
+    var r = convertOpenapi(doc);
+    if (!r.ok) { failed(asDetail(r.error)); return; }
+    var env = r.environment, notes = groupNotes(r.notes);
+    var others = [App.globals].concat(App.envs.map(function (e) { return e.vars; }));
+    App.collections.push(r.collection);
+    setOpen(r.collection.id, true);
+    changed();
+    var madeActive = addEnvironment(env);
+    var own = madeActive ? namesInUse(r.names, [env.vars]) : []; // these get the new environment's values, whatever else has the name
+    var inUse = namesInUse(r.names, others).filter(function (n) { return own.indexOf(n) < 0; });
+
+    var address = h('input', { type: 'text', dir: 'ltr', id: 'openapi-address', placeholder: T('openapi.addressExample'), spellcheck: false, autocomplete: 'off', attrs: { 'aria-describedby': 'openapi-address-error openapi-address-skip' } });
+    var err = h('div', { class: 'form-error', id: 'openapi-address-error', attrs: { role: 'alert' } });
+    function saveAddress() {
+      if (!r.needsAddress) return true;
+      var a = readAddress(address.value, r.addressPath);
+      if (!a.ok) { setText(err, T('openapi.addressBad')); address.focus(); return false; }
+      if (a.value) {
+        env.vars.unshift({ key: 'baseUrl', value: a.value, enabled: true });
+        afterVariablesChanged();
+      }
+      return true;
+    }
+    var dlg = openModal({
+      title: T('import.fromOpenapi', { name: shown(r.collection.name) }),
+      content: h('div', {},
+        line(T('import.counts', { requests: T('count.requests', { n: r.counts.requests }), folders: T('count.folders', { n: r.counts.folders }) })),
+        r.needsAddress ? h('div', { style: 'margin-top:12px' },
+          h('label', { class: 'field' }, h('span', { text: T('openapi.address') }), address), h('div', { class: 'muted', id: 'openapi-address-skip', text: T('openapi.addressSkip') }), err) : null,
+        activeLine(env, madeActive, false),
+        overriddenLine(env, madeActive),
+        r.fill.length ? line(T('openapi.fill', { names: nameList(r.fill) })) : null,
+        inUse.length ? line(T('openapi.inUse', { names: nameList(inUse) })) : null,
+        noteList(T('openapi.check'), notes.check),
+        noteList(T('import.notImported'), notes.dropped)),
+      actions: [{ label: T('common.ok'), primary: true, onClick: saveAddress }]
+    });
+    if (!r.needsAddress) return;
+    address.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (saveAddress()) dlg.close(); } });
+    address.focus();
+  }
+
   function importJawab(doc) {
     var r = importDoc(doc);
     if (!r.ok) { failed(asDetail(r.error)); return; }
@@ -233,12 +314,16 @@ var Collections = (function () {
   /** Imports a file the person picked: {name, text}. Nothing in it is run, and none of its text is set as HTML. */
   function importFile(f) {
     var doc;
-    try { doc = JSON.parse(f.text); } catch (e) { failed(T('import.notJson', { name: f.name })); return; }
+    try { doc = JSON.parse(f.text); } catch (e) { failed(looksLikeYamlSpec(f.text) ? T('import.yaml') : T('import.notJson', { name: f.name })); return; }
     try {
       var kind = detectImport(doc);
+      if (kind === 'unknown') kind = detectOpenapi(doc) || kind;
       if (kind === 'jawab') importJawab(doc);
       else if (kind === 'postman-collection') importPostmanCollection(doc);
       else if (kind === 'postman-environment' || kind === 'postman-globals') importPostmanEnvironment(doc);
+      else if (kind === 'openapi') importOpenapi(doc);
+      else if (kind === 'openapi-version') failed(T('import.openapiVersion'));
+      else if (kind === 'swagger-2') failed(T('import.swagger2'));
       else failed(kind === 'postman-v1' ? T('import.postmanV1') : T('import.notRecognised'));
     } catch (e) {
       failed(asDetail((e && e.message) || e)); // an unexpected exception must not abort silently

@@ -21,6 +21,11 @@ module.exports = {
   'import.notRecognised': ['Jawab'],
   'import.postmanV1': ['Collection v2.1'], // the name of the choice in Postman
   'oauth.tokenUrlExample': [TEXT.en['oauth.tokenUrlExample']],
+  'openapi.addressBad': ['http://', 'https://'],
+  'openapi.addressExample': [TEXT.en['openapi.addressExample']],
+  'openapi.addressSkip': ['baseUrl'], // the variable
+  'openapi.callback': ['Callback'], // OpenAPI's own words for them
+  'openapi.webhook': ['Webhook'],
   'request.saveAsTitle': ['Ctrl+Shift+S'],
   'request.saveTitle': ['Ctrl+S'],
   'request.urlPlaceholder': ['https://api.example.com/path?query=1'],
