@@ -267,3 +267,81 @@ test('only the name that is used is said to be cut', () => {
   const r = O.convertOpenapi(doc({ '/a': { get: { summary: 'Short', operationId: 'x'.repeat(300) } } }));
   assert.ok(!kinds(r).includes('name-cut'));
 });
+
+/* ---- found by the review of the whole branch */
+
+const lines = (r, kind) => O.groupNotes(r.notes).check.lines.filter((l) => l.kind === kind);
+const many = (n, fn) => Object.fromEntries(Array.from({ length: n }, (_, i) => fn(i)));
+test('a file field is looked for once per schema, also in a schema that refers to itself', () => {
+  const ref = { $ref: '#/components/schemas/X' };
+  const body = { content: { 'multipart/form-data': { schema: { properties: many(10, (i) => ['f' + i, ref]) } } } };
+  assert.ok(within(100, () => O.convertOpenapi(doc({ '/a': { post: { requestBody: body } } }, { components: { schemas: { X: { anyOf: Array(10).fill(ref) } } } }))).ok);
+});
+test('a long list that many operations share is read once', () => {
+  const ops = (op) => many(60, (i) => ['/p' + i, { post: op }]), ref = (p) => ({ $ref: '#/components/' + p });
+  const types = doc(ops({ requestBody: ref('requestBodies/B') }), { components: { requestBodies: { B: { content: many(50000, (i) => ['a/b' + i, {}]) } } } });
+  const examples = doc(ops({ parameters: [ref('parameters/P')] }), { components: { parameters: { P: { name: 'q', in: 'query', examples: many(50000, (i) => ['e' + i, {}]) } } } });
+  const names = doc({ '/a': { post: { requestBody: { content: { 'application/json': { schema: { allOf: Array(900).fill(ref('schemas/R')) } } } } } } }, { components: { schemas: { R: { required: Array.from({ length: 20000 }, (_, i) => 'n' + i) } } } });
+  [types, examples, names].forEach((d) => within(300, () => O.convertOpenapi(d)));
+});
+test('every other host that requests or credentials go to is listed, past the cap too', () => {
+  const sec = { security: [{ k: [] }] }, flows = (tokenUrl) => ({ components: { securitySchemes: { k: { type: 'oauth2', flows: { clientCredentials: { tokenUrl } } } } } });
+  assert.deepStrictEqual(lines(O.convertOpenapi(doc({ '/a': { get: sec } }, flows('https://login.other.test/t'))), 'token-host').map((l) => l.detail), ['https://login.other.test/t']);
+  assert.deepStrictEqual(lines(O.convertOpenapi(doc({ '/a': { get: sec } }, flows('https://api.example.com/t'))), 'token-host'), []);
+  assert.deepStrictEqual(lines(O.convertOpenapi(doc({ '/a': { get: sec } }, flows('/t'))), 'token-host'), []);
+  const own = O.convertOpenapi(doc(many(30, (i) => ['/p' + i, { get: { servers: [{ url: 'https://h' + (i % 15) + '.test' }] } }])));
+  assert.deepStrictEqual(lines(own, 'server-own').map((l) => [l.detail, l.n]), Array.from({ length: 15 }, (_, i) => ['https://h' + i + '.test', 2]));
+});
+test('an own server that cannot be used is said to be left out', () => {
+  const r = O.convertOpenapi(doc({ '/a': { get: { summary: 'N', servers: [{ url: '/v2' }] } } }));
+  assert.strictEqual(all(r)[0].request.url, '{{baseUrl}}/a');
+  assert.deepStrictEqual(r.notes, [{ kind: 'server-ignored', name: 'N', detail: '/v2' }]);
+});
+test('a query written in the path is kept, and cannot name a variable when it is decoded', () => {
+  const { parseQuery } = require('../lib/urlparams');
+  const url = (p, parameters) => only(doc({ [p]: { get: { parameters } } })).url;
+  assert.strictEqual(url('/?Action=List', [param('Version', 'query', { required: true, example: '2010' })]), '{{baseUrl}}/?Action=List&Version=2010');
+  assert.strictEqual(url('/?Action=List', [param('o', 'query', { example: '1' })]), '{{baseUrl}}/?Action=List');
+  assert.strictEqual(url('/a?id={id}&flag', []), '{{baseUrl}}/a?id={{id}}&flag');
+  assert.strictEqual(url('/a?x=1', [param('x', 'query', { required: true, example: '2' })]), '{{baseUrl}}/a?x=1');
+  for (const p of ['/a?x=%7B%7Btoken%7D%7D', '/a?x=%7B%7Btoken%7D%7D{w}', '/a?%7B%7Btoken%7D%7D=1', '/a?x=%7B{v}%7D']) {
+    const rows = parseQuery(url(p, [param('v', 'path', { example: '{token}' })]));
+    assert.ok(rows.length === 1 && !/\{\{token/.test(rows[0].key + rows[0].value), p);
+  }
+});
+test('a typed address that already has the server\'s path does not get it twice', () => {
+  assert.deepStrictEqual(O.readAddress('localhost:8080/api/v3/', '/api/v3'), { ok: true, value: 'http://localhost:8080/api/v3' });
+  assert.deepStrictEqual(O.readAddress('localhost:8080/x', '/api/v3'), { ok: true, value: 'http://localhost:8080/x/api/v3' });
+});
+test('a path value is not taken from a list of allowed values', () => {
+  const at = (schema) => only(doc({ '/env/{e}': { delete: { parameters: [param('e', 'path', { schema })] } } })).url;
+  assert.strictEqual(at({ enum: ['production', 'staging'] }), '{{baseUrl}}/env/{{e}}');
+  assert.strictEqual(at({ enum: ['a', 'b'], default: 'b' }), '{{baseUrl}}/env/b');
+});
+test('a form described by anyOf or oneOf gets the first form\'s fields, and one without fields is listed', () => {
+  const form = (schema) => O.convertOpenapi(doc({ '/a': { post: { requestBody: { content: { 'application/x-www-form-urlencoded': { schema } } } } } }));
+  for (const word of ['anyOf', 'oneOf']) assert.deepStrictEqual(all(form({ [word]: [{ type: 'null' }, { required: ['x'], properties: { x: {} } }] }))[0].request.body.urlencoded.map((r) => [r.key, r.enabled]), [['x', true]]);
+  assert.ok(kinds(form({ type: 'object' })).includes('form-empty'));
+});
+test('a default written beside a reference is used', () => {
+  const components = { schemas: { Sort: { enum: ['asc', 'desc'] } } }, ref = { $ref: '#/components/schemas/Sort' };
+  const r = only(doc({ '/a': { post: { parameters: [param('a', 'query', { required: true, schema: ref }), param('b', 'query', { required: true, schema: { ...ref, default: 'desc' } })], requestBody: { content: { 'application/json': { schema: { properties: { s: { ...ref, default: 'desc' } } } } } } } } }, { components }));
+  assert.strictEqual(r.url, '{{baseUrl}}/a?a=asc&b=desc');
+  assert.deepStrictEqual(JSON.parse(r.body.raw), { s: 'desc' });
+});
+test('no text of the file can name a variable, wherever it ends up', () => {
+  const s = '{{secret}}', body = (type, media) => ({ requestBody: { content: { [type]: media } } });
+  const schemes = (tokenUrl) => ({ type: 'oauth2', flows: { clientCredentials: { tokenUrl } } });
+  const r = O.convertOpenapi(doc({
+    '/a/{{secret}}x': { get: { summary: 'N', security: [{ key: [] }], parameters: [param(s, 'query', { example: s, required: true }), param(s, 'header', { example: s }), param('o', 'query', { example: s })] } },
+    '/b': { post: { summary: 'N', security: [{ abs: [s] }], ...body('application/vnd.' + s + '+json', { example: { [s]: [s] } }) } },
+    '/c': { post: { summary: 'N', security: [{ rel: [] }], ...body('text/plain', { example: s }) } },
+    '/d': { post: { summary: 'N', ...body('multipart/form-data', { example: { [s]: s, o: { a: s } } }) } },
+    '/e': { post: { summary: 'N', ...body('application/json', { example: '{"a":"{{secret}}"}' }) } }
+  }, { components: { securitySchemes: { key: { type: 'apiKey', in: 'header', name: s }, abs: schemes('https://l.test/' + s), rel: schemes('t/' + s) } } }));
+  const sent = all(r).map((n) => JSON.stringify(n.request));
+  assert.strictEqual(sent.length, 5);
+  assert.deepStrictEqual(sent.slice(1).filter((t) => t.includes(s)), []);
+  assert.ok(!sent[0].replace('/a/{{{secret}}}x', '').includes(s)); // a path parameter of that name: a variable, and listed as one
+  assert.ok(r.names.includes('secret'));
+});

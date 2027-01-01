@@ -66,3 +66,7 @@ test('fields lists the properties of an object, with allOf and required', () => 
   assert.deepStrictEqual(got.list.map((f) => [f.name, f.required]), [['a', true], ['b', false]]);
   [null, 3, [], { $ref: '#/none' }, { properties: 3 }].forEach((s) => assert.deepStrictEqual(make().fields(s).list, []));
 });
+test('a number keeps to limits it must not reach', () => {
+  const n = (s) => make().sample({ type: 'number', ...s }).value, i = (s) => make().sample({ type: 'integer', ...s }).value;
+  assert.deepStrictEqual([n({ exclusiveMinimum: 0 }), i({ exclusiveMinimum: 5 }), i({ minimum: 0, exclusiveMinimum: true }), i({ exclusiveMaximum: 0 }), n({ exclusiveMinimum: 0, exclusiveMaximum: 1 })], [1, 6, 1, -1, 0.5]);
+});

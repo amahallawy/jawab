@@ -23,6 +23,7 @@ module.exports = {
   'oauth.tokenUrlExample': [TEXT.en['oauth.tokenUrlExample']],
   'openapi.addressBad': ['http://', 'https://'],
   'openapi.addressExample': [TEXT.en['openapi.addressExample']],
+  'openapi.addressPath': ['Jawab'],
   'openapi.addressSkip': ['baseUrl'], // the variable
   'openapi.callback': ['Callback'], // OpenAPI's own words for them
   'openapi.webhook': ['Webhook'],

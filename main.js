@@ -843,12 +843,13 @@ async function smokeImport() {
     }
     closeDialog();
     doImport(api({ servers: [{ url: '/v2' }] }));
+    if (!(dialogText() || '').includes('Jawab adds /v2 to this address.')) problems.push('OpenAPI: the path that is added is not shown: ' + dialogText());
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     if (dialog() || baseUrl() !== null || App.collections[App.collections.length - 1].name !== 'Smoke open') problems.push('OpenAPI: closing without an address: ' + baseUrl());
     else notes.push('OpenAPI: closed without an address, no baseUrl is stored');
     closeDialog();
     doImport(api({ servers: [{ url: 'https://api.example.com/v1/' }] }));
-    if ($('openapi-address') || baseUrl() !== 'https://api.example.com/v1') problems.push('OpenAPI with a server: ' + baseUrl());
+    if ($('openapi-address') || baseUrl() !== 'https://api.example.com/v1' || !dialogText().includes('Requests go to https://api.example.com/v1')) problems.push('OpenAPI with a server: ' + baseUrl());
     closeDialog();
     App.globals = before.globals;
     const n6 = App.collections.length;
@@ -3328,9 +3329,10 @@ async function smokeLeftover(port, closed, latin) {
       { openapi: '3.2.0' },
       { // a note of every kind
         openapi: '3.1.0', info: { title: 'x'.repeat(201) }, servers: [{ url: 'http://u:p@127.0.0.1' }, { url: 'http://127.0.0.2' }], webhooks: { w: {} },
-        components: { securitySchemes: { a: { type: 'openIdConnect' }, c: { type: 'mutualTLS' } } },
+        components: { securitySchemes: { a: { type: 'openIdConnect' }, c: { type: 'mutualTLS' }, o: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: 'http://127.0.0.4/t' } } } } },
         paths: {
           '/a/{id}': { get: { summary: 'q', description: 'd', security: [{ c: [] }, { a: [] }], servers: [{ url: 'http://127.0.0.3' }], callbacks: { k: {} }, parameters: [{ name: 'o', in: 'query', example: {} }, { name: 'k', in: 'cookie' }, { name: 'h', in: 'header', example: '{{b}}' }, { $ref: '#/none' }], requestBody: { content: { 'application/json': { schema: {} } } } }, trace: {} },
+          '/c': { servers: [{ url: '/v2' }], post: { summary: 'q', security: [{ o: [] }], requestBody: { content: { 'multipart/form-data': {} } } } },
           '/b': { post: { summary: 'q', security: [{ c: [] }], requestBody: { content: { 'multipart/form-data': { schema: { properties: { f: { format: 'binary' } } } } } } }, put: { summary: 'q', requestBody: { content: { 'image/png': {} } } }, patch: { summary: 'q', requestBody: { content: { 'text/plain': { example: 'x'.repeat(70000) } } } } }
         }
       },

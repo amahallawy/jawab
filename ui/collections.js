@@ -190,6 +190,9 @@ var Collections = (function () {
       case 'path-value': return T('openapi.pathValue', { detail: '{{' + shown(l.detail) + '}}', n: l.n });
       case 'auth-token': return T('openapi.authToken', v);
       case 'server-own': return T('openapi.serverOwn', v);
+      case 'server-ignored': return T('openapi.serverIgnored', v);
+      case 'token-host': return T('openapi.tokenHost', v);
+      case 'form-empty': return T('openapi.formEmpty', v);
       case 'server-other': return T('openapi.serverOther', v);
       case 'server-credentials': return T('openapi.serverCredentials');
       case 'object-param': return T('openapi.objectParam', v);
@@ -249,7 +252,9 @@ var Collections = (function () {
       content: h('div', {},
         line(T('import.counts', { requests: T('count.requests', { n: r.counts.requests }), folders: T('count.folders', { n: r.counts.folders }) })),
         r.needsAddress ? h('div', { style: 'margin-top:12px' },
-          h('label', { class: 'field' }, h('span', { text: T('openapi.address') }), address), h('div', { class: 'muted', id: 'openapi-address-skip', text: T('openapi.addressSkip') }), err) : null,
+          h('label', { class: 'field' }, h('span', { text: T('openapi.address') }), address), h('div', { class: 'muted', id: 'openapi-address-skip' },
+            r.addressPath ? [T('openapi.addressPath', { path: shown(r.addressPath) }), ' '] : null, T('openapi.addressSkip')), err)
+          : line(T('openapi.goesTo', { address: shown(env.vars[0].value) })),
         activeLine(env, madeActive, false),
         overriddenLine(env, madeActive),
         r.fill.length ? line(T('openapi.fill', { names: nameList(r.fill) })) : null,

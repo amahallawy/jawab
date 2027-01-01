@@ -32,7 +32,10 @@ Chosen while planning and building:
 
 - No `baseUrl` is stored when the address is unknown. An empty one would make
   `{{baseUrl}}/books` a request to the host `books`.
-- A path value is never invented: it decides which record a DELETE acts on.
+- A path value is never invented, nor taken from a list of allowed values: it
+  decides which record a DELETE acts on.
+- The summary shows where requests go, and lists every other host that gets
+  requests or a client secret, up to 100, before all other notes.
 - Optional form fields come switched off. FastAPI's login refuses a sample
   value in its optional `grant_type`.
 - `{{name}}` in the file is broken up with a space, so the file cannot pull
@@ -50,11 +53,17 @@ Chosen while planning and building:
 - A made-up file with 1,000 operations and 400 linked schemas is converted or
   refused in under 0.2 seconds. A chain of 20,000 references took 11 seconds
   before the limit of 50.
+- A review by a fresh reader found seven important problems, among them a small
+  file that froze the import and a secret's destination that was not shown.
+  Each is fixed, with a test that failed first.
 - **Not checked:** large public files, such as GitHub's or Stripe's. The
   limits may refuse one of them.
 
 ## Consequences
 
+- Known gaps: `oneOf` inside an `allOf` that has properties is not sampled, an
+  address typed and then closed with Escape is not kept, and the address of a
+  documentation page such as `/docs` is taken as typed.
 - A very large API is refused as a whole. Choosing a part of it would be new
   work.
 - YAML would need a parser, and so a new decision.
