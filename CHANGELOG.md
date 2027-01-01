@@ -6,6 +6,8 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] — 2027-01-02
+
 ### Added
 
 - Import of OpenAPI 3.0 and 3.1 files in JSON, such as the one FastAPI serves
