@@ -75,23 +75,49 @@ Jawab does neither.
 
 ## Update, 2027-01-01 (#169)
 
-New advisories reached the exact versions: GHSA-4fq2-59rh-c7cw (`tar` 8.0.0 to
-8.1.8, medium), GHSA-q375-c72j-q2hj (`tar` up to 8.2.0, low) and
-GHSA-p9q2-3w37-w9wr (`minimatch` 11.0.0 to 11.0.24, medium). `tar` 8.1.9 and
-8.2.1 would close them, but a full `npm audit` still reports the low one for
-8.1.9, and for 8.2.1 another low one that concerns Windows, where the installer
-is built (GHSA-h4px-73qx-fmc4). `tar` is now 8.2.2 and `minimatch` 11.0.25, the
-first versions that no known advisory affects.
+New advisories reached the exact versions. `tar` is now 8.2.2 and `minimatch`
+11.0.25, which fix these:
 
-They had been out for five days and one week, not two weeks: no older version
-has all the fixes. The lock file was made with `npm install
---before=2026-12-27T01:00:00Z`, so nothing newer came in. Besides the two, only
-`brace-expansion` and `@isaacs/nonrecursive-glob-match` changed, because
-`minimatch` asks for them.
+| Advisory | Package | Affects | Severity |
+|---|---|---|---|
+| GHSA-4fq2-59rh-c7cw | `tar` | 8.0.0 to 8.1.8 | medium |
+| GHSA-q375-c72j-q2hj | `tar` | up to 8.2.0 | low |
+| GHSA-p9q2-3w37-w9wr | `minimatch` | 11.0.0 to 11.0.24 | medium |
+| GHSA-69rp-mmxg-f33g | `minimatch`, `@isaacs/nonrecursive-glob-match` | 11.0.0 to 11.0.22, 1.0.1 to 1.1.10 | medium |
+| GHSA-x3pc-7mcg-p4r2 | `minimatch` | 11.0.8 to 11.0.13 | medium |
+
+`tar` 8.1.9 would close the Dependabot alert but not GHSA-q375-c72j-q2hj, and
+8.2.1 has a low advisory of its own that concerns Windows, where the installer
+is built (GHSA-h4px-73qx-fmc4).
+
+**Still open.** A full `npm audit` finds nothing, but it reads GitHub's advisory
+database. On this day the maintainer's own repositories listed five newer
+advisories that the database did not have yet:
+
+| Advisory | Package | Affects | Severity | Fixed in |
+|---|---|---|---|---|
+| GHSA-3p46-7fcv-8jh8 | `tar` | 7.4.4 to 8.2.3 | medium | 8.2.4 |
+| GHSA-3c99-vr5j-vjcc | `tar` | 3.1.3 to 8.2.3 | medium | 8.2.4 |
+| GHSA-qxm3-8v55-5657 | `tar` | up to 8.2.3 | low | 8.2.4 |
+| GHSA-58cg-cf7x-xrp8 | `minimatch` | 11.0.0 to 11.0.31 | medium | 11.0.33 |
+| GHSA-j45f-28x4-x885 | `minimatch` | 11.0.0 to 11.0.30 | low | 11.0.31 |
+
+The owner decided to keep 8.2.2 and 11.0.25 for now. 8.2.4 and 11.0.33 were at
+most a day old, and the affected code runs only while Jawab is built or linted,
+on its own files and tools. Dependabot will probably report the five once the database has
+them; update then.
+
+The versions chosen had been out for five days and one week, not two weeks: no
+older version closes what Dependabot and `npm audit` report. The lock file was
+made with `npm install --before=2026-12-27T01:00:00Z`, so nothing newer came in.
+Besides the two, only `brace-expansion` and `@isaacs/nonrecursive-glob-match`
+changed, because `minimatch` asks for them.
 
 Checked again: `tar` `create` with a prefix and `extract` with `strip`;
 `minimatch` gives the same answers as 11.0.12 for a set of patterns with `dot`
 and `matchBase`; `node-gyp` loads; the `.vsix` builds; a full `npm audit` finds
-nothing.
+nothing. `minimatch` 11.0.25 does have a known fault: some patterns with three or
+more brace groups match when they should not (isaacs/minimatch issue 371, fixed
+later). The file lists of the installer have no such pattern.
 
 Exact versions mean that each new advisory needs a change like this one.
