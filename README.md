@@ -99,9 +99,38 @@ over the old one once. Running from source never checks for updates.
 - Requests with headers, query params, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining
 - Response extraction into variables, history, cookies
-- cURL and Postman import, cURL export, GraphQL with schema fetch
+- cURL, Postman and OpenAPI import, cURL export, GraphQL with schema fetch
 - An interface in English or Arabic, with a first lesson for people new to APIs
 - MCP server with a host allow-list and secret masking (see [`mcp/README.md`](mcp/README.md))
+
+## Starting from an OpenAPI file
+
+If your API describes itself with OpenAPI 3.0 or 3.1, Jawab can turn that file
+into a collection and an environment. This works in the desktop app and in the
+VS Code extension.
+
+1. Get the file as JSON. FastAPI serves it at `/openapi.json`, for example
+   `http://localhost:8000/openapi.json`. Save it on your PC.
+2. In Jawab, open the **Collections** tab, click **Import** and choose the file.
+3. If the file does not say where the API runs, Jawab asks. Type the address,
+   such as `http://localhost:8000`.
+4. Fill in the tokens or passwords that the summary names. They are variables
+   in the new environment.
+
+**What comes across:** one request for each operation, in folders by tag; the
+address; path, query and header parameters; JSON, form, file-upload and text
+bodies; and Bearer, Basic, API key and OAuth 2 (client credentials) auth. For
+other OAuth 2 logins, get a token first and put it in the variable.
+
+Where the file gives no example, a body or a parameter is filled with sample
+values, so check them before you send. Optional parameters and form fields
+are added but switched off. A value in the path, such as `/books/{book_id}`,
+is never invented: set the variable `book_id` yourself.
+
+**What does not:** YAML files and Swagger 2.0 files (convert them to
+OpenAPI 3 in JSON first), cookie parameters, callbacks, webhooks, references
+to other files, descriptions and response documentation. Jawab lists what it
+did not import after each import.
 
 ## Coming from Postman
 

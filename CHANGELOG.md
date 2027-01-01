@@ -6,6 +6,14 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Import of OpenAPI 3.0 and 3.1 files in JSON, such as the one FastAPI serves
+  at `/openapi.json`. The Import button makes a collection with a request for
+  each operation, and an environment for the address and the credentials. It
+  asks for the address when the file does not give one, and lists what to
+  check and what was left out. (#167)
+
 ## [0.9.3] — 2026-12-26
 
 ### Added

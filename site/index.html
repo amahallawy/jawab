@@ -48,7 +48,7 @@
         "HTTP and GraphQL requests",
         "Collections, environments and variable chaining",
         "Auth: Basic, Bearer, API key, OAuth2",
-        "Postman and cURL import, cURL export",
+        "Postman, OpenAPI and cURL import, cURL export",
         "VS Code extension",
         "MCP server for AI agents with a host allow-list and secret masking"
       ],
@@ -79,6 +79,7 @@
         { "@type": "Question", "name": "Is Jawab free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Jawab is free and open source under the MIT licence. There is no paid plan and no account." } },
         { "@type": "Question", "name": "Do I need an account, and where is my data kept?", "acceptedAnswer": { "@type": "Answer", "text": "No account. Your collections, environments and history are files on your own PC. Jawab sends nothing anywhere except the requests you send; the installed desktop app also asks GitHub whether a newer version exists, and you can switch that off." } },
         { "@type": "Question", "name": "Can I import my Postman collections?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. The Import button takes Postman collections (v2.0 and v2.1), Postman environments and Postman globals files. Folders, requests, bodies, auth and variables come over. Scripts and saved responses do not, and a summary after the import lists what was left out." } },
+        { "@type": "Question", "name": "Can I import an OpenAPI file, such as the one from FastAPI?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. The Import button takes OpenAPI 3.0 and 3.1 files in JSON. You get a request for each operation, in folders, and an environment for the address and the tokens. Bodies without an example are filled with sample values to check. YAML and Swagger 2.0 files are not supported." } },
         { "@type": "Question", "name": "Does Jawab run on macOS or Linux?", "acceptedAnswer": { "@type": "Answer", "text": "The desktop app is Windows only. The VS Code extension runs wherever VS Code runs." } },
         { "@type": "Question", "name": "Does Jawab work with Claude Code and other AI agents?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Jawab includes an MCP server that works with Claude Code, Claude Desktop and VS Code chat. The agent can send requests, run saved requests and manage collections." } },
         { "@type": "Question", "name": "Is it safe to let an AI agent use Jawab?", "acceptedAnswer": { "@type": "Answer", "text": "Jawab limits what an agent can do. Requests go only to hosts on your allow-list, which starts with your own machine. Saved tokens, passwords and secret variables are masked before the agent sees them, and no local file is uploaded unless its folder is allowed. The full security model is in the project's MCP documentation." } },
@@ -175,7 +176,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
           <li>Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies</li>
           <li>Collections, environments and <code dir="ltr">{{variable}}</code> chaining from one request to the next</li>
           <li>Values extracted from a response into variables, plus history and cookies</li>
-          <li>Postman and cURL import, cURL export</li>
+          <li>Postman, OpenAPI and cURL import, cURL export</li>
           <li>GraphQL, with schema fetch</li>
           <li>An interface in English or Arabic, changed from a menu at any time</li>
         </ul>
@@ -266,6 +267,8 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
         <p>No account. Your collections, environments and history are files on your own PC. Jawab sends nothing anywhere except the requests you send; the installed desktop app also asks GitHub whether a newer version exists, and you can switch that off.</p>
         <h3>Can I import my Postman collections?</h3>
         <p>Yes. The Import button takes Postman collections (v2.0 and v2.1), Postman environments and Postman globals files. Folders, requests, bodies, auth and variables come over. Scripts and saved responses do not, and a summary after the import lists what was left out.</p>
+        <h3>Can I import an OpenAPI file, such as the one from FastAPI?</h3>
+        <p>Yes. The Import button takes OpenAPI 3.0 and 3.1 files in JSON. You get a request for each operation, in folders, and an environment for the address and the tokens. Bodies without an example are filled with sample values to check. YAML and Swagger 2.0 files are not supported.</p>
         <h3>Does Jawab run on macOS or Linux?</h3>
         <p>The desktop app is Windows only. The VS Code extension runs wherever VS Code runs.</p>
         <h3>Does Jawab work with Claude Code and other AI agents?</h3>

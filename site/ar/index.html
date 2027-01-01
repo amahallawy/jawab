@@ -48,7 +48,7 @@
         "HTTP و GraphQL requests",
         "Collections و environments ومتغيّرات بتتنقل من request للي بعده",
         "Auth: Basic و Bearer و API key و OAuth2",
-        "استيراد Postman و cURL، وتصدير cURL",
+        "استيراد Postman و OpenAPI و cURL، وتصدير cURL",
         "إضافة VS Code",
         "MCP server للـ AI بقايمة سماح للمواقع وإخفاء للأسرار"
       ],
@@ -79,6 +79,7 @@
         { "@type": "Question", "name": "جواب مجاني؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. جواب مجاني ومفتوح المصدر برخصة MIT. مفيش خطة مدفوعة ومفيش حساب." } },
         { "@type": "Question", "name": "محتاج حساب؟ وبياناتي بتتحفظ فين؟", "acceptedAnswer": { "@type": "Answer", "text": "مش محتاج حساب. الـ collections والـ environments والـ history ملفات على جهازك. جواب مبيبعتش حاجة لأي مكان غير الـ requests اللي إنت بتبعتها؛ والبرنامج المتثبّت بيسأل GitHub لو فيه إصدار جديد، وتقدر تقفل ده." } },
         { "@type": "Question", "name": "أقدر أستورد الـ collections بتاعتي من Postman؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. زرار Import بياخد Postman collections (v2.0 و v2.1) وملفات Postman environments و globals. الفولدرات والـ requests والـ bodies والـ auth والمتغيّرات بتتنقل. الـ scripts والـ responses المحفوظة مبتتنقلش، وبعد الاستيراد بيظهر ملخّص باللي متنقلش." } },
+        { "@type": "Question", "name": "أقدر أستورد ملف OpenAPI، زي اللي بيطلع من FastAPI؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. زرار Import بياخد ملفات OpenAPI 3.0 و 3.1 بصيغة JSON. بيعملك request لكل عملية جوه فولدرات، و environment فيها العنوان والـ tokens. الـ body اللي ملوش مثال بيتملي بقيم تجريبية راجعها قبل ما تبعت. ملفات YAML و Swagger 2.0 مش مدعومة." } },
         { "@type": "Question", "name": "جواب بيشتغل على macOS أو Linux؟", "acceptedAnswer": { "@type": "Answer", "text": "البرنامج لويندوز بس. إضافة VS Code بتشتغل في أي مكان VS Code بيشتغل فيه." } },
         { "@type": "Question", "name": "جواب بيشتغل مع Claude Code وباقي أدوات الـ AI؟", "acceptedAnswer": { "@type": "Answer", "text": "أيوه. جواب فيه MCP server بيشتغل مع Claude Code و Claude Desktop و VS Code. الـ AI يقدر يبعت requests، ويشغّل الـ requests المحفوظة، ويرتّب الـ collections." } },
         { "@type": "Question", "name": "ينفع أسيب الـ AI يستخدم جواب وأنا مطمّن؟", "acceptedAnswer": { "@type": "Answer", "text": "جواب بيحدّد اللي الـ AI يقدر يعمله. مبيبعتش غير للمواقع اللي في قايمة السماح بتاعتك، والقايمة بتبدأ بجهازك إنت بس. الـ tokens والباسوردات والمتغيّرات السرّية المحفوظة بتتخفى قبل ما يشوفها، ومفيش ملف بيترفع من جهازك غير لو الفولدر بتاعه مسموح. ونموذج الأمان الكامل موجود في الـ docs بتاعة الـ MCP في المشروع." } },
@@ -175,7 +176,7 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
           <li>Requests بـ headers و query parameters و auth (Basic و Bearer و API key و OAuth2) و body</li>
           <li>Collections و environments، ومتغيّرات <code dir="ltr">{{variable}}</code> بتتنقل من request للي بعده</li>
           <li>بيطلّع قيم من الرد ويحطها في متغيّرات، ومعاه history و cookies</li>
-          <li>استيراد Postman و cURL، وتصدير cURL</li>
+          <li>استيراد Postman و OpenAPI و cURL، وتصدير cURL</li>
           <li>GraphQL، وبيجيب الـ schema كمان</li>
           <li>واجهة بالعربي أو بالإنجليزي، وتقدر تبدّل بينهم في أي وقت</li>
         </ul>
@@ -266,6 +267,8 @@ claude mcp add jawab -- node &lt;path-to-jawab&gt;/mcp/server.mjs
         <p>مش محتاج حساب. الـ collections والـ environments والـ history ملفات على جهازك. جواب مبيبعتش حاجة لأي مكان غير الـ requests اللي إنت بتبعتها؛ والبرنامج المتثبّت بيسأل GitHub لو فيه إصدار جديد، وتقدر تقفل ده.</p>
         <h3>أقدر أستورد الـ collections بتاعتي من Postman؟</h3>
         <p>أيوه. زرار Import بياخد Postman collections (v2.0 و v2.1) وملفات Postman environments و globals. الفولدرات والـ requests والـ bodies والـ auth والمتغيّرات بتتنقل. الـ scripts والـ responses المحفوظة مبتتنقلش، وبعد الاستيراد بيظهر ملخّص باللي متنقلش.</p>
+        <h3>أقدر أستورد ملف OpenAPI، زي اللي بيطلع من FastAPI؟</h3>
+        <p>أيوه. زرار Import بياخد ملفات OpenAPI 3.0 و 3.1 بصيغة JSON. بيعملك request لكل عملية جوه فولدرات، و environment فيها العنوان والـ tokens. الـ body اللي ملوش مثال بيتملي بقيم تجريبية راجعها قبل ما تبعت. ملفات YAML و Swagger 2.0 مش مدعومة.</p>
         <h3>جواب بيشتغل على macOS أو Linux؟</h3>
         <p>البرنامج لويندوز بس. إضافة VS Code بتشتغل في أي مكان VS Code بيشتغل فيه.</p>
         <h3>جواب بيشتغل مع Claude Code وباقي أدوات الـ AI؟</h3>

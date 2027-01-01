@@ -1,0 +1,84 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Orders",
+    "version": "1"
+  },
+  "servers": [
+    {
+      "url": "https://{region}.example.com/v1/",
+      "variables": {
+        "region": {
+          "default": "eu"
+        }
+      }
+    },
+    {
+      "url": "https://test.example.com/v1"
+    }
+  ],
+  "paths": {
+    "/orders": {
+      "get": {
+        "summary": "List orders",
+        "security": [
+          {
+            "login": []
+          }
+        ],
+        "responses": {}
+      },
+      "post": {
+        "summary": "Create order",
+        "security": [
+          {
+            "machine": [
+              "orders:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "one": {
+                  "value": {
+                    "sku": "A1",
+                    "count": 2
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {}
+      }
+    }
+  },
+  "webhooks": {
+    "orderPaid": {
+      "post": {
+        "responses": {}
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "login": {
+        "type": "http",
+        "scheme": "basic"
+      },
+      "machine": {
+        "type": "oauth2",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://auth.example.com/token",
+            "scopes": {
+              "orders:write": "w"
+            }
+          }
+        }
+      }
+    }
+  }
+}
