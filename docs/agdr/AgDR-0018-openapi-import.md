@@ -1,0 +1,60 @@
+# AgDR-0018: Importing OpenAPI files
+
+**Status**: Proposed · **Date**: 2027-01-01 · **Decided by**: the owner approved the feature, the design and its four choices; the rest by Claude · **Issue**: #167
+
+## Context
+
+Many people who open Jawab are building a backend, often with FastAPI, which
+describes itself in an OpenAPI file. They had to type each request by hand.
+The design is in `docs/superpowers/specs/2026-12-31-openapi-import-design.md`.
+
+## Options
+
+| Option | For | Against |
+|---|---|---|
+| **Our own converter, in `lib/`** | No dependency; works in the app and VS Code; limits suited to an untrusted file | We write and keep the code |
+| A library that converts OpenAPI to Postman | Less code | Many packages, a build step for the page, and its losses come on top of ours |
+| A parser library plus our own mapping | References solved for us | May fetch other files or addresses; still most of the work |
+
+## Decision
+
+`lib/schema-sample.js` follows references and makes sample values;
+`lib/openapi.js` converts. Nothing in the file is run, fetched or opened.
+
+Approved by the owner:
+
+- import only, from the existing Import button;
+- JSON only, OpenAPI 3.0 and 3.1; YAML and Swagger 2.0 get a clear message;
+- the address and the credentials go in a new environment;
+- what to check and what was dropped is listed after the import.
+
+Chosen while planning and building:
+
+- No `baseUrl` is stored when the address is unknown. An empty one would make
+  `{{baseUrl}}/books` a request to the host `books`.
+- A path value is never invented: it decides which record a DELETE acts on.
+- Optional form fields come switched off. FastAPI's login refuses a sample
+  value in its optional `grant_type`.
+- `{{name}}` in the file is broken up with a space, so the file cannot pull
+  one of the person's own variables into a request.
+- Limits: 20,000 requests and folders, 5 MB for all requests together, 64 KB
+  for one body, 1,000 values and 20 levels for one sample, 50 references in a
+  row. Past the limit for the file, the import is refused; past the others,
+  the value is left out and listed.
+
+## Checked
+
+- Module tests, the smoke run and the VS Code run.
+- A FastAPI-style file, written by hand, imported and sent to a small local
+  server: 401 before the login, 200 after it.
+- A made-up file with 1,000 operations and 400 linked schemas is converted or
+  refused in under 0.2 seconds. A chain of 20,000 references took 11 seconds
+  before the limit of 50.
+- **Not checked:** large public files, such as GitHub's or Stripe's. The
+  limits may refuse one of them.
+
+## Consequences
+
+- A very large API is refused as a whole. Choosing a part of it would be new
+  work.
+- YAML would need a parser, and so a new decision.
