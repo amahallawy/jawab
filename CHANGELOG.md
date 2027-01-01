@@ -6,7 +6,7 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.10.0] — 2027-01-01
+## [0.10.0] — 2027-01-02
 
 ### Added
 
