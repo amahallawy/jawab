@@ -1,6 +1,6 @@
 # AgDR-0016: Overrides for `tar`, `minimatch` and `semver` in the build tools
 
-**Status**: Proposed · **Date**: 2026-12-25 · **Decided by**: Claude; fixing every known problem decided by the owner · **Issue**: #145
+**Status**: Proposed · **Date**: 2026-12-25 · **Decided by**: Claude; fixing every known problem decided by the owner · **Issues**: #145, #169 (versions updated 2027-01-01)
 
 ## Context
 
@@ -32,9 +32,9 @@ The stable releases in use still ask for the affected versions:
 "overrides": {
   "electron-updater": { "semver": "^7.8.6" },
   "app-builder-lib": { "semver@7": "^7.8.6" },
-  "minimatch@9 || 10": "11.0.12",
+  "minimatch@9 || 10": "11.0.25",
   "node-gyp@12": "^13.2.0",
-  "tar@7 || 8": "8.1.7"
+  "tar@7 || 8": "8.2.2"
 }
 ```
 
@@ -42,9 +42,10 @@ A key with a version applies only where that version is asked for, so
 `minimatch` 3 and 5 and `semver` 5 and 6 stay as they are.
 
 `tar` and `minimatch` are named exactly. Both get a release every few days, and
-a range would have taken the ones published on the day of this change; these
-have been out for two weeks. The lock file was made with `npm install
---before=2026-12-12`, so the packages they bring are as old.
+a range would have taken the ones published on the day of this change. The
+versions first chosen, `tar` 8.1.7 and `minimatch` 11.0.12, had been out for two
+weeks, and the lock file was made with `npm install --before=2026-12-12`, so the
+packages they bring are as old. See "Update, 2027-01-01" for the versions above.
 
 `node-gyp` is there because of `tar`: version 8 no longer has the streaming
 form of `extract` that `node-gyp` 12 calls. `node-gyp` 13 is written for
@@ -71,3 +72,26 @@ Jawab does neither.
 - **Remove the overrides** when a stable `electron-builder` and `@vscode/vsce`
   ask for the fixed versions: delete the entries, run `npm install`, and
   confirm that a full `npm audit` finds nothing.
+
+## Update, 2027-01-01 (#169)
+
+New advisories reached the exact versions: GHSA-4fq2-59rh-c7cw (`tar` 8.0.0 to
+8.1.8, medium), GHSA-q375-c72j-q2hj (`tar` up to 8.2.0, low) and
+GHSA-p9q2-3w37-w9wr (`minimatch` 11.0.0 to 11.0.24, medium). `tar` 8.1.9 and
+8.2.1 would close them, but a full `npm audit` still reports the low one for
+8.1.9, and for 8.2.1 another low one that concerns Windows, where the installer
+is built (GHSA-h4px-73qx-fmc4). `tar` is now 8.2.2 and `minimatch` 11.0.25, the
+first versions that no known advisory affects.
+
+They had been out for five days and one week, not two weeks: no older version
+has all the fixes. The lock file was made with `npm install
+--before=2026-12-27T01:00:00Z`, so nothing newer came in. Besides the two, only
+`brace-expansion` and `@isaacs/nonrecursive-glob-match` changed, because
+`minimatch` asks for them.
+
+Checked again: `tar` `create` with a prefix and `extract` with `strip`;
+`minimatch` gives the same answers as 11.0.12 for a set of patterns with `dot`
+and `matchBase`; `node-gyp` loads; the `.vsix` builds; a full `npm audit` finds
+nothing.
+
+Exact versions mean that each new advisory needs a change like this one.

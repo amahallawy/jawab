@@ -6,6 +6,12 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The tools that build the installer and the VS Code extension use `tar` 8.2.2
+  and `minimatch` 11.0.25, which fix the published advisories. Neither package is
+  part of the app or the extension. (#169)
+
 ## [0.9.3] — 2026-12-26
 
 ### Added
