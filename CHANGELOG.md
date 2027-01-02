@@ -14,7 +14,9 @@ All notable changes to Jawab are recorded here. The format follows
   at `/openapi.json`. The Import button makes a collection with a request for
   each operation, and an environment for the address and the credentials. It
   asks for the address when the file does not give one, and lists what to
-  check and what was left out. (#167)
+  check and what was left out. It shows the whole host name of every address
+  that gets requests or a client secret, and refuses a file that would grow
+  too large. (#167, #174)
 
 ### Security
 

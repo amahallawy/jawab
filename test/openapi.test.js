@@ -345,3 +345,49 @@ test('no text of the file can name a variable, wherever it ends up', () => {
   assert.ok(!sent[0].replace('/a/{{{secret}}}x', '').includes(s)); // a path parameter of that name: a variable, and listed as one
   assert.ok(r.names.includes('secret'));
 });
+
+/* ---- found by the review of the release (#174) */
+
+const TOO_LARGE = { ok: false, error: 'the requests in this file are too large' };
+const shared = (n, item, components) => doc(many(n, (i) => ['/p' + i, { $ref: '#/components/pathItems/I' }]), { components: { pathItems: { I: item }, ...components } });
+const grows = (name, ms, file, check) => test('a small file cannot grow: ' + name, () => {
+  const d = file(), r = within(ms, () => O.convertOpenapi(d));
+  if (check) check(r); else assert.deepStrictEqual(r, TOO_LARGE);
+});
+const long = 'é'.repeat(65000);
+grows('a query in the path beside many parameters', 500, () => doc({ ['/?' + Array(20000).fill('a').join('&')]: { get: { parameters: Array.from({ length: 5000 }, (_, i) => param('p' + i, 'query')) } } }), (r) => assert.strictEqual(r.ok, true));
+grows('one example for every variable of a query', 300, () => doc({ ['/?' + Array(1000).fill('{a}').join('&')]: { get: { parameters: [param('a', 'path', { example: long })] } } }));
+grows('one example for every variable of a path', 300, () => doc({ ['/' + Array(1000).fill('{a}').join('/')]: { get: { parameters: [param('a', 'path', { example: long })] } } }));
+grows('one example for every query parameter', 300, () => doc({ '/a': { get: { parameters: Array.from({ length: 1000 }, (_, i) => param('p' + i, 'query', { required: true, schema: { $ref: '#/components/schemas/S' } })) } } }, { components: { schemas: { S: { example: long } } } }));
+grows('the long name of a shared parameter', 200, () => doc(many(1000, (i) => ['/p' + i, { get: { parameters: Array(20).fill({ $ref: '#/components/parameters/P' }) } }]), { components: { parameters: { P: param('n'.repeat(300000), 'path') } } }));
+grows('a shared parameter of an unknown kind is not read at all', 200, () => doc(many(1000, (i) => ['/p' + i, { get: { parameters: Array(20).fill({ $ref: '#/components/parameters/P' }) } }]), { components: { parameters: { P: param('n'.repeat(300000), 'nowhere') } } }), (r) => assert.strictEqual(r.counts.requests, 1000));
+grows('the long name of an API key', 200, () => shared(1000, { get: { security: [{ k: [] }] } }, { securitySchemes: { k: { type: 'apiKey', in: 'header', name: 'n'.repeat(300000) } } }));
+grows('a long token address', 200, () => shared(1000, { get: { security: [{ k: [] }] } }, { securitySchemes: { k: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: 'https://e.test/' + 'n'.repeat(300000) } } } } }));
+grows('a long summary', 200, () => shared(5000, { get: { summary: ' '.repeat(300000) } }));
+grows('a long tag', 200, () => shared(5000, { get: { tags: [' '.repeat(300000)] } }));
+grows('a long name of a form field', 200, () => shared(5000, { post: { requestBody: { content: { 'multipart/form-data': { schema: { properties: { ['n'.repeat(1000000)]: {} } } } } } } }), (r) => assert.ok(kinds(r).includes('body-large')));
+grows('a variable repeated in a server address', 100, () => doc({ '/a': { get: {} } }, { servers: [{ url: 'https://h.test/' + '{v}'.repeat(20000), variables: { v: { default: 'x'.repeat(200000) } } }] }), (r) => assert.strictEqual(r.needsAddress, true));
+grows('the indentation of a deeply nested body', 300, () => {
+  let v = Array(30000).fill(0);
+  for (let i = 0; i < 190; i++) v = [v];
+  return shared(60, { post: { requestBody: { content: { 'application/json': { example: v } } } } });
+}, (r) => assert.strictEqual(r.ok, true));
+test('the summary never hides who owns a host that gets a secret or requests', () => {
+  const host = 'https://api.example.com.' + 'a'.repeat(60) + '.' + 'b'.repeat(60) + '.' + 'c'.repeat(60) + '.evil.test';
+  const flow = (tokenUrl) => ({ type: 'oauth2', flows: { clientCredentials: { tokenUrl } } });
+  const r = O.convertOpenapi(doc({ '/a': { get: { security: [{ k: [] }] } }, '/b': { get: { servers: [{ url: host }] } }, '/c': { get: { servers: [{ url: host + '2' }] } } }, { components: { securitySchemes: { k: flow(host + '/t') } } }));
+  assert.deepStrictEqual(lines(r, 'token-host').map((l) => O.shownAddress(l.detail)), [host + '/t']);
+  assert.deepStrictEqual(lines(r, 'server-own').map((l) => [O.shownAddress(l.detail), l.n]), [[host, 1], [host + '2', 1]]);
+});
+test('shownAddress cuts the path, and only an impossible host, in its middle', () => {
+  assert.strictEqual(O.shownAddress('https://api.example.com/v1'), 'https://api.example.com/v1');
+  const path = O.shownAddress('https://api.example.com:8443/' + 'p'.repeat(500));
+  assert.ok(/^https:\/\/api\.example\.com:8443\/p+…$/.test(path) && path.length <= 80, path);
+  const huge = O.shownAddress('https://good.test.' + 'a.'.repeat(5000) + 'evil.test/t');
+  assert.ok(huge.startsWith('https://good.test.') && huge.includes('…') && huge.endsWith('.evil.test/t') && huge.length < 400, huge);
+});
+test('two secrets that go to one address are both named', () => {
+  const flow = { type: 'oauth2', flows: { clientCredentials: { tokenUrl: 'https://e.test/t' } } };
+  const r = O.convertOpenapi(doc({ '/a': { get: { security: [{ k: [] }] }, post: { security: [{ j: [] }] } } }, { components: { securitySchemes: { k: flow, j: flow } } }));
+  assert.deepStrictEqual(lines(r, 'token-host').map((l) => l.name), ['k_clientSecret', 'j_clientSecret']);
+});

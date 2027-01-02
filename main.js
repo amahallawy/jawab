@@ -851,6 +851,19 @@ async function smokeImport() {
     doImport(api({ servers: [{ url: 'https://api.example.com/v1/' }] }));
     if ($('openapi-address') || baseUrl() !== 'https://api.example.com/v1' || !dialogText().includes('Requests go to https://api.example.com/v1')) problems.push('OpenAPI with a server: ' + baseUrl());
     closeDialog();
+    const far = 'https://api.example.com.' + ['a', 'b', 'c'].map((c) => c.repeat(60)).join('.') + '.evil.test';
+    doImport(api({ servers: [{ url: far }], paths: { '/a': { get: { servers: [{ url: far + '2' }], security: [{ o: [] }] } } }, components: { securitySchemes: { o: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: far + '3/t' } } } } } }));
+    const box = document.querySelector('#modal-root .modal-body');
+    for (const want of ['Requests go to ' + far, 'Requests that go to another server, ' + far + '2: 1', 'o_clientSecret is sent to another address: ' + far + '3/t']) if (!(dialogText() || '').includes(want)) problems.push('OpenAPI: a long host is cut: ' + dialogText());
+    if (!box || box.scrollWidth > box.clientWidth) problems.push('OpenAPI: a long host runs out of the dialog: ' + (box && box.scrollWidth + ' > ' + box.clientWidth));
+    else notes.push('OpenAPI: a long host is shown whole');
+    closeDialog();
+    doImport(api());
+    App.applyEnvironmentsDoc(JSON.parse(JSON.stringify({ envs: App.envs, globals: App.globals, activeEnv: App.activeEnv }))); // another program changed the file
+    $('openapi-address').value = 'localhost:8000'; ok();
+    if (dialog() || baseUrl() !== 'http://localhost:8000') problems.push('OpenAPI: the address was lost when the environments were reloaded: ' + baseUrl());
+    else notes.push('OpenAPI: the address is saved after the environments were reloaded');
+    closeDialog();
     App.globals = before.globals;
     const n6 = App.collections.length;
     for (const [text, want] of [['{"swagger":"2.0"}', 'This is a Swagger 2.0 file. Convert it to OpenAPI 3 and import that.'], ['{"openapi":"3.2.0"}', 'This OpenAPI version is not supported yet. Jawab reads 3.0 and 3.1.'], ['openapi: 3.0.0', 'This is a YAML file. Export it as JSON and import that.']]) {
