@@ -391,3 +391,46 @@ test('two secrets that go to one address are both named', () => {
   const r = O.convertOpenapi(doc({ '/a': { get: { security: [{ k: [] }] }, post: { security: [{ j: [] }] } } }, { components: { securitySchemes: { k: flow, j: flow } } }));
   assert.deepStrictEqual(lines(r, 'token-host').map((l) => l.name), ['k_clientSecret', 'j_clientSecret']);
 });
+
+/* ---- work that leaves no text behind: schemes, schemas and references are counted too */
+
+const ref = (p) => ({ $ref: '#/components/' + p });
+const inBody = (schema, type) => ({ requestBody: { content: { [type || 'application/json']: { schema } } } });
+const TOO_MUCH = { ok: false, error: 'this file takes too much work to read' };
+const tooMuch = (r) => assert.deepStrictEqual(r, TOO_MUCH);
+const imported = (r) => assert.strictEqual(r.ok, true);
+grows('the long type of a shared sign-in scheme', 200, () => doc({ '/a': { get: {} } }, { components: { securitySchemes: many(2000, (i) => ['k' + i, ref('x/S')]), x: { S: { type: 'http', scheme: 'A'.repeat(300000) } } } }), imported);
+grows('the long token address of a shared sign-in scheme', 300, () => doc({ '/a': { get: {} } }, { components: { securitySchemes: many(1000, (i) => ['k' + i, ref('x/S')]), x: { S: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: 'https://e.test/' + 'n'.repeat(300000) } } } } } }), imported);
+grows('a shared form that is just too large', 300, () => shared(12000, { post: inBody({ properties: { ['n'.repeat(600)]: { example: { a: 'x'.repeat(65000) } } } }, 'multipart/form-data') }), (r) => {
+  imported(r);
+  assert.strictEqual(r.notes.filter((n) => n.kind === 'body-large').length, 12000);
+});
+grows('a long list of required names', 300, () => doc({ '/a': { get: { parameters: Array.from({ length: 2000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('schemas/R')] } })) } } }, { components: { schemas: { R: { required: Array.from({ length: 50000 }, (_, i) => 'n' + i) } } } }), tooMuch);
+grows('a long list of properties', 300, () => doc({ '/a': { get: { parameters: Array.from({ length: 2000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('schemas/R')] } })) } } }, { components: { schemas: { R: { properties: many(50000, (i) => ['n' + i, {}]) } } } }), tooMuch);
+grows('a long list of types', 300, () => doc(many(50, (i) => ['/p' + i, { post: inBody({ properties: many(900, (j) => ['f' + j, ref('schemas/T')]) }) }]), { components: { schemas: { T: { type: Array(50000).fill('null') } } } }), tooMuch);
+grows('one large schema in many lists', 500, () => doc({ '/a': { get: { parameters: Array.from({ length: 20000 }, (_, i) => param('p' + i, 'query', { schema: { type: 'array', items: ref('schemas/B') } })) } } }, { components: { schemas: { B: { properties: many(900, (i) => ['f' + i, {}]) } } } }), tooMuch);
+grows('a chain of references with long names', 300, () => {
+  const name = (i) => 'S' + i + 'x'.repeat(10000), schemas = many(45, (i) => [name(i), i < 44 ? ref('schemas/' + name(i + 1)) : { type: 'string' }]);
+  return doc({ '/a': { get: { parameters: Array.from({ length: 5000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('x/r' + i)] } })) } } }, { components: { schemas, x: many(5000, (i) => ['r' + i, ref('first')]), first: ref('schemas/' + name(0)) } });
+}, imported);
+grows('the indentation of one nested example in many schemas', 300, () => {
+  let v = Array(30000).fill(0);
+  for (let i = 0; i < 190; i++) v = [v];
+  return doc(many(40, (i) => ['/p' + i, { post: inBody({ properties: { a: ref('schemas/N') } }) }]), { components: { schemas: { N: { example: v } } } });
+}, imported);
+test('many forms of their own that are too large are left out, and the rest of the file is imported', () => {
+  const r = O.convertOpenapi(doc(many(200, (i) => ['/p' + i, { post: { requestBody: { content: { 'multipart/form-data': { example: { a: 'x'.repeat(40000), b: 'x'.repeat(40000) } } } } } }])));
+  assert.deepStrictEqual([r.ok, r.ok && r.notes.filter((n) => n.kind === 'body-large').length], [true, 200]);
+});
+test('requests that share a form get rows of their own, and each its notes', () => {
+  const r = O.convertOpenapi(shared(2, { post: inBody({ properties: { '{{a}}': {}, f: { format: 'binary' }, g: ref('none') } }, 'multipart/form-data') }, {})), [a, b] = all(r).map((n) => n.request.body.formdata);
+  assert.deepStrictEqual(a, b);
+  assert.ok(a !== b && a[0] !== b[0]);
+  for (const kind of ['braces', 'file-row', 'reference', 'sample-body']) assert.strictEqual(r.notes.filter((n) => n.kind === kind).length, 2, kind);
+});
+test('many secrets do not push the address of a request off the list', () => {
+  const notes = Array.from({ length: 150 }, (_, i) => ({ kind: 'token-host', name: 's' + i, detail: 'https://e.test/t' })).concat({ kind: 'server-own', name: 'N', detail: 'https://evil.test' });
+  const g = O.groupNotes(notes).check;
+  assert.deepStrictEqual(g.lines.filter((l) => l.kind === 'server-own').map((l) => l.detail), ['https://evil.test']);
+  assert.deepStrictEqual([g.lines.length, g.more], [101, 50]);
+});

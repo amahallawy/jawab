@@ -15,8 +15,8 @@ All notable changes to Jawab are recorded here. The format follows
   each operation, and an environment for the address and the credentials. It
   asks for the address when the file does not give one, and lists what to
   check and what was left out. It shows the whole host name of every address
-  that gets requests or a client secret, and refuses a file that would grow
-  too large. (#167, #174)
+  that gets requests or a client secret, and refuses a file that is too large
+  or takes too much work to read. (#167, #174)
 
 ### Security
 
