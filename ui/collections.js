@@ -189,9 +189,9 @@ var Collections = (function () {
       case 'sample-body': return T('openapi.sampleBody', v);
       case 'path-value': return T('openapi.pathValue', { detail: '{{' + shown(l.detail) + '}}', n: l.n });
       case 'auth-token': return T('openapi.authToken', v);
-      case 'server-own': return T('openapi.serverOwn', v);
+      case 'server-own': return T('openapi.serverOwn', { detail: shownAddress(l.detail), n: l.n });
       case 'server-ignored': return T('openapi.serverIgnored', v);
-      case 'token-host': return T('openapi.tokenHost', v);
+      case 'token-host': return T('openapi.tokenHost', { name: v.name, detail: shownAddress(l.detail) });
       case 'form-empty': return T('openapi.formEmpty', v);
       case 'server-other': return T('openapi.serverOther', v);
       case 'server-credentials': return T('openapi.serverCredentials');
@@ -241,8 +241,9 @@ var Collections = (function () {
       if (!r.needsAddress) return true;
       var a = readAddress(address.value, r.addressPath);
       if (!a.ok) { setText(err, T('openapi.addressBad')); address.focus(); return false; }
-      if (a.value) {
-        env.vars.unshift({ key: 'baseUrl', value: a.value, enabled: true });
+      var saved = App.envs.find(function (e) { return e.id === env.id; }); // another program may have changed the file: then it is a new object, or gone
+      if (a.value && saved) {
+        saved.vars.unshift({ key: 'baseUrl', value: a.value, enabled: true });
         afterVariablesChanged();
       }
       return true;
@@ -254,7 +255,7 @@ var Collections = (function () {
         r.needsAddress ? h('div', { style: 'margin-top:12px' },
           h('label', { class: 'field' }, h('span', { text: T('openapi.address') }), address), h('div', { class: 'muted', id: 'openapi-address-skip' },
             r.addressPath ? [T('openapi.addressPath', { path: shown(r.addressPath) }), ' '] : null, T('openapi.addressSkip')), err)
-          : line(T('openapi.goesTo', { address: shown(env.vars[0].value) })),
+          : line(T('openapi.goesTo', { address: shownAddress(env.vars[0].value) })),
         activeLine(env, madeActive, false),
         overriddenLine(env, madeActive),
         r.fill.length ? line(T('openapi.fill', { names: nameList(r.fill) })) : null,

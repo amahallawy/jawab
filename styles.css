@@ -199,7 +199,7 @@ option { background: var(--bg-2); }
 .modal:focus { outline: none; } /* it has the focus only until something in it does */
 .modal.wide { width: min(900px, 94vw); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); font-weight: 600; }
-.modal-body { padding: 14px; overflow: auto; min-height: 0; }
+.modal-body { padding: 14px; overflow: auto; min-height: 0; overflow-wrap: anywhere; } /* a long address must not end out of sight */
 .modal-body textarea { margin-top: 8px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
 .form-error { color: var(--err); margin-top: 6px; min-height: 18px; }
