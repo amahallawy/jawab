@@ -808,7 +808,7 @@ async function smokeImport() {
     // 4) not a Postman or Jawab file, and a v1 collection
     const n4 = App.collections.length;
     doImport([]);
-    if (App.collections.length !== n4 || dialog() || toastText() !== 'Import failed: Not a Jawab or Postman file.' || !toastIsError()) problems.push('[] import: "' + toastText() + '"');
+    if (App.collections.length !== n4 || dialog() || toastText() !== 'Import failed: Not a Jawab, Postman or OpenAPI file.' || !toastIsError()) problems.push('[] import: "' + toastText() + '"');
     else notes.push('[] refused with the exact toast');
     doImport({ requests: [], order: [] });
     if (App.collections.length !== n4 || toastText() !== 'Import failed: This is a Postman v1 collection. In Postman, export it as Collection v2.1 and import that.') problems.push('v1 import: "' + toastText() + '"');
@@ -818,6 +818,58 @@ async function smokeImport() {
     doImport(exportDoc(src));
     if (App.collections.length !== n5 + 1 || App.collections[n5].name !== src.name || dialog() || toastText() !== 'Imported "' + src.name + '" (' + countRequests(src) + (countRequests(src) === 1 ? ' request)' : ' requests)')) problems.push('Jawab export import: "' + toastText() + '" ' + App.collections.length);
     else notes.push('Jawab export imported as before');
+
+    // 6) an OpenAPI file that does not say where the API runs: asked for, a bad address refused, a skipped one left out
+    const api = (extra) => Object.assign({
+      openapi: '3.1.0', info: { title: 'Smoke open' }, security: [{ login: [] }],
+      paths: { '/books/{book_id}': { get: { summary: 'Read it', tags: ['books'] } } },
+      components: { securitySchemes: { login: { type: 'oauth2', flows: { password: { tokenUrl: 'token', scopes: {} } } } } }
+    }, extra);
+    const baseUrl = () => { const e = App.envs[App.envs.length - 1]; const row = e.vars.find((v) => v.key === 'baseUrl'); return row ? row.value : null; };
+    const ok = () => document.querySelector('#modal-root .modal-foot .btn.primary').click();
+    App.activeEnv = '';
+    App.globals = [{ key: 'book_id', value: '9', enabled: true }];
+    doImport(api());
+    const field = $('openapi-address'), said = dialogText() || '', made = App.collections[App.collections.length - 1];
+    if (!field || document.activeElement !== field) problems.push('OpenAPI: no focused address field: ' + said);
+    else {
+      if (made.name !== 'Smoke open' || made.items[0].items[0].request.url !== '{{baseUrl}}/books/{{book_id}}') problems.push('OpenAPI tree: ' + JSON.stringify(made));
+      for (const want of ['Imported "Smoke open" from OpenAPI', '1 request in 1 folder', 'Fill in before sending: login', 'requests may use their values: book_id', 'such as {{book_id}}: 1', 'put it in login']) if (!said.includes(want)) problems.push('OpenAPI dialog lacks "' + want + '": ' + said);
+      field.value = 'not an address'; ok();
+      if (!dialog() || $('openapi-address-error').textContent !== 'Enter an address that starts with http:// or https://' || baseUrl() !== null) problems.push('OpenAPI: a bad address was not refused');
+      field.value = 'localhost:8000'; ok();
+      if (dialog() || baseUrl() !== 'http://localhost:8000') problems.push('OpenAPI: the address was not saved: ' + baseUrl());
+      else notes.push('OpenAPI: the address is asked for, checked and saved');
+    }
+    closeDialog();
+    doImport(api({ servers: [{ url: '/v2' }] }));
+    if (!(dialogText() || '').includes('Jawab adds /v2 to this address.')) problems.push('OpenAPI: the path that is added is not shown: ' + dialogText());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    if (dialog() || baseUrl() !== null || App.collections[App.collections.length - 1].name !== 'Smoke open') problems.push('OpenAPI: closing without an address: ' + baseUrl());
+    else notes.push('OpenAPI: closed without an address, no baseUrl is stored');
+    closeDialog();
+    doImport(api({ servers: [{ url: 'https://api.example.com/v1/' }] }));
+    if ($('openapi-address') || baseUrl() !== 'https://api.example.com/v1' || !dialogText().includes('Requests go to https://api.example.com/v1')) problems.push('OpenAPI with a server: ' + baseUrl());
+    closeDialog();
+    const far = 'https://api.example.com.' + ['a', 'b', 'c'].map((c) => c.repeat(60)).join('.') + '.evil.test';
+    doImport(api({ servers: [{ url: far }], paths: { '/a': { get: { servers: [{ url: far + '2' }], security: [{ o: [] }] } } }, components: { securitySchemes: { o: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: far + '3/t' } } } } } }));
+    const box = document.querySelector('#modal-root .modal-body');
+    for (const want of ['Requests go to ' + far, 'Requests that go to another server, ' + far + '2: 1', 'o_clientSecret is sent to another address: ' + far + '3/t']) if (!(dialogText() || '').includes(want)) problems.push('OpenAPI: a long host is cut: ' + dialogText());
+    if (!box || box.scrollWidth > box.clientWidth) problems.push('OpenAPI: a long host runs out of the dialog: ' + (box && box.scrollWidth + ' > ' + box.clientWidth));
+    else notes.push('OpenAPI: a long host is shown whole');
+    closeDialog();
+    doImport(api());
+    App.applyEnvironmentsDoc(JSON.parse(JSON.stringify({ envs: App.envs, globals: App.globals, activeEnv: App.activeEnv }))); // another program changed the file
+    $('openapi-address').value = 'localhost:8000'; ok();
+    if (dialog() || baseUrl() !== 'http://localhost:8000') problems.push('OpenAPI: the address was lost when the environments were reloaded: ' + baseUrl());
+    else notes.push('OpenAPI: the address is saved after the environments were reloaded');
+    closeDialog();
+    App.globals = before.globals;
+    const n6 = App.collections.length;
+    for (const [text, want] of [['{"swagger":"2.0"}', 'This is a Swagger 2.0 file. Convert it to OpenAPI 3 and import that.'], ['{"openapi":"3.2.0"}', 'This OpenAPI version is not supported yet. Jawab reads 3.0 and 3.1.'], ['openapi: 3.0.0', 'This is a YAML file. Export it as JSON and import that.']]) {
+      Collections.importFile({ name: 'smoke.json', text });
+      if (App.collections.length !== n6 || dialog() || toastText() !== 'Import failed: ' + want || !toastIsError()) problems.push(text + ': "' + toastText() + '"');
+    }
   } catch (e) {
     problems.push('exception: ' + (e && e.stack || e));
   }
@@ -3286,10 +3338,23 @@ async function smokeLeftover(port, closed, latin) {
       { info: { name: 'y' }, variable: [{ key: 'n0', value: '2' }], item: [] },
       { requests: [], order: [] },
       [],
+      { swagger: '2.0' },
+      { openapi: '3.2.0' },
+      { // a note of every kind
+        openapi: '3.1.0', info: { title: 'x'.repeat(201) }, servers: [{ url: 'http://u:p@127.0.0.1' }, { url: 'http://127.0.0.2' }], webhooks: { w: {} },
+        components: { securitySchemes: { a: { type: 'openIdConnect' }, c: { type: 'mutualTLS' }, o: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: 'http://127.0.0.4/t' } } } } },
+        paths: {
+          '/a/{id}': { get: { summary: 'q', description: 'd', security: [{ c: [] }, { a: [] }], servers: [{ url: 'http://127.0.0.3' }], callbacks: { k: {} }, parameters: [{ name: 'o', in: 'query', example: {} }, { name: 'k', in: 'cookie' }, { name: 'h', in: 'header', example: '{{b}}' }, { $ref: '#/none' }], requestBody: { content: { 'application/json': { schema: {} } } } }, trace: {} },
+          '/c': { servers: [{ url: '/v2' }], post: { summary: 'q', security: [{ o: [] }], requestBody: { content: { 'multipart/form-data': {} } } } },
+          '/b': { post: { summary: 'q', security: [{ c: [] }], requestBody: { content: { 'multipart/form-data': { schema: { properties: { f: { format: 'binary' } } } } } } }, put: { summary: 'q', requestBody: { content: { 'image/png': {} } } }, patch: { summary: 'q', requestBody: { content: { 'text/plain': { example: 'x'.repeat(70000) } } } } }
+        }
+      },
+      { openapi: '3.0.0', info: { title: 'x' }, paths: { '/a': { get: { summary: 'q' } } } },
     ];
     App.globals = [{ key: 'a', value: 'g', enabled: true }]; App.activeEnv = '';
     imports.forEach((doc, i) => { hush(); Collections.importFile({ name: 'x.json', text: JSON.stringify(doc) }); look('import ' + i, () => dialog() || toasted()); closeDialog(); });
     hush(); Collections.importFile({ name: 'x.json', text: '{' }); look('a file that is not JSON', toasted);
+    hush(); Collections.importFile({ name: 'x.json', text: 'openapi: 3.0.0' }); look('an OpenAPI file in YAML', toasted);
     App.activeEnv = ''; App.globals = many; Collections.importFile({ name: 'x.json', text: JSON.stringify({ name: 'z', values: many, _postman_variable_scope: 'environment' }) }); look('many names overridden', dialog); closeDialog();
     Collections.importFile({ name: 'x.json', text: JSON.stringify({ info: { name: 'w' }, variable: [{ key: 'q', value: '2' }], item: [] }) }); look('variables beside an active environment', dialog); closeDialog();
     hush(); Collections.importFile({ name: 'x.json', text: JSON.stringify(exportDoc(App.collections[0] || { type: 'collection', id: 'c', name: 'x', items: [] })) }); look('an import of an export', () => dialog() || toasted());

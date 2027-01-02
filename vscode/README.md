@@ -40,7 +40,7 @@ editor tab and follows your VS Code theme.
 - Requests with headers, query parameters, auth (Basic, Bearer, API key, OAuth2) and bodies
 - Collections, environments and `{{variable}}` chaining
 - Response extraction into variables, history, cookies
-- cURL and Postman import, cURL export, GraphQL with schema fetch
+- cURL, Postman and OpenAPI import, cURL export, GraphQL with schema fetch
 
 Your data is stored in one folder on your computer:
 

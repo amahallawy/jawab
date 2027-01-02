@@ -6,6 +6,24 @@ All notable changes to Jawab are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] — 2027-01-02
+
+### Added
+
+- Import of OpenAPI 3.0 and 3.1 files in JSON, such as the one FastAPI serves
+  at `/openapi.json`. The Import button makes a collection with a request for
+  each operation, and an environment for the address and the credentials. It
+  asks for the address when the file does not give one, and lists what to
+  check and what was left out. It shows the whole host name of every address
+  that gets requests or a client secret, and refuses a file that is too large
+  or takes too much work to read. (#167, #174)
+
+### Security
+
+- The tools that build the installer and the VS Code extension use `tar` 8.2.2
+  and `minimatch` 11.0.25, which fix the advisories that `npm audit` and
+  Dependabot report. Neither package is part of the app or the extension. (#169)
+
 ## [0.9.3] — 2026-12-26
 
 ### Added
