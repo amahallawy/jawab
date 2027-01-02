@@ -405,10 +405,10 @@ grows('a shared form that is just too large', 300, () => shared(12000, { post: i
   imported(r);
   assert.strictEqual(r.notes.filter((n) => n.kind === 'body-large').length, 12000);
 });
-grows('a long list of required names', 300, () => doc({ '/a': { get: { parameters: Array.from({ length: 2000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('schemas/R')] } })) } } }, { components: { schemas: { R: { required: Array.from({ length: 50000 }, (_, i) => 'n' + i) } } } }), tooMuch);
-grows('a long list of properties', 300, () => doc({ '/a': { get: { parameters: Array.from({ length: 2000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('schemas/R')] } })) } } }, { components: { schemas: { R: { properties: many(50000, (i) => ['n' + i, {}]) } } } }), tooMuch);
-grows('a long list of types', 300, () => doc(many(50, (i) => ['/p' + i, { post: inBody({ properties: many(900, (j) => ['f' + j, ref('schemas/T')]) }) }]), { components: { schemas: { T: { type: Array(50000).fill('null') } } } }), tooMuch);
-grows('one large schema in many lists', 500, () => doc({ '/a': { get: { parameters: Array.from({ length: 20000 }, (_, i) => param('p' + i, 'query', { schema: { type: 'array', items: ref('schemas/B') } })) } } }, { components: { schemas: { B: { properties: many(900, (i) => ['f' + i, {}]) } } } }), tooMuch);
+grows('a long list of required names', 1000, () => doc({ '/a': { get: { parameters: Array.from({ length: 2000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('schemas/R')] } })) } } }, { components: { schemas: { R: { required: Array.from({ length: 50000 }, (_, i) => 'n' + i) } } } }), tooMuch);
+grows('a long list of properties', 1000, () => doc({ '/a': { get: { parameters: Array.from({ length: 2000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('schemas/R')] } })) } } }, { components: { schemas: { R: { properties: many(50000, (i) => ['n' + i, {}]) } } } }), tooMuch);
+grows('a long list of types', 1000, () => doc(many(50, (i) => ['/p' + i, { post: inBody({ properties: many(900, (j) => ['f' + j, ref('schemas/T')]) }) }]), { components: { schemas: { T: { type: Array(50000).fill('null') } } } }), tooMuch);
+grows('one large schema in many lists', 1000, () => doc({ '/a': { get: { parameters: Array.from({ length: 20000 }, (_, i) => param('p' + i, 'query', { schema: { type: 'array', items: ref('schemas/B') } })) } } }, { components: { schemas: { B: { properties: many(900, (i) => ['f' + i, {}]) } } } }), tooMuch);
 grows('a chain of references with long names', 300, () => {
   const name = (i) => 'S' + i + 'x'.repeat(10000), schemas = many(45, (i) => [name(i), i < 44 ? ref('schemas/' + name(i + 1)) : { type: 'string' }]);
   return doc({ '/a': { get: { parameters: Array.from({ length: 5000 }, (_, i) => param('p' + i, 'query', { schema: { allOf: [ref('x/r' + i)] } })) } } }, { components: { schemas, x: many(5000, (i) => ['r' + i, ref('first')]), first: ref('schemas/' + name(0)) } });
@@ -433,4 +433,14 @@ test('many secrets do not push the address of a request off the list', () => {
   const g = O.groupNotes(notes).check;
   assert.deepStrictEqual(g.lines.filter((l) => l.kind === 'server-own').map((l) => l.detail), ['https://evil.test']);
   assert.deepStrictEqual([g.lines.length, g.more], [101, 50]);
+});
+const keys = (n) => many(n, (i) => ['k' + i, 1]);
+grows('measuring one example in many bodies', 1000, () => doc(many(3000, (i) => ['/p' + i, { post: inBody({ properties: { a: ref('schemas/B') } }) }]), { components: { schemas: { B: { example: keys(9000) } } } }), tooMuch);
+grows('measuring one example in many form fields', 1000, () => doc(many(5, (i) => ['/p' + i, { post: inBody({ properties: many(900, (j) => ['f' + j, { properties: { a: ref('schemas/B') } }]) }, 'multipart/form-data') }]), { components: { schemas: { B: { example: keys(9000) } } } }), tooMuch);
+grows('measuring a text that many requests share', 1000, () => shared(6000, { post: { requestBody: { content: { 'application/json': { example: '\u0001'.repeat(65000) } } } } }), tooMuch);
+grows('the same broken references in every field of a form', 300, () => doc({ '/a': { post: inBody({ properties: many(990, (i) => ['f' + i, ref('schemas/P')]) }, 'multipart/form-data') } }, { components: { schemas: { P: { properties: many(480, (i) => ['x' + i, ref('none/' + i)]) } } } }), (r) => assert.strictEqual(r.ok, false));
+test('a large API with many bodies that are too large to sample is still imported', () => {
+  const schemas = many(400, (i) => ['S' + i, { properties: many(12, (j) => ['f' + j, j < 6 ? ref('schemas/S' + (i * 7 + j * 13 + 1) % 400) : { type: 'string' }]) }]);
+  const r = O.convertOpenapi(doc(many(1000, (i) => ['/p' + i, { post: inBody({ properties: { data: ref('schemas/S' + i % 400) } }) }]), { components: { schemas } }));
+  assert.deepStrictEqual([r.ok, r.ok && r.counts.requests], [true, 1000]);
 });

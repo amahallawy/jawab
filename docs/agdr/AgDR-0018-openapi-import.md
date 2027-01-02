@@ -47,8 +47,9 @@ Chosen while planning and building:
 - The 5 MB are counted twice: for the finished requests, and for the text read
   to make them, before it is put together (#174). A text that the file holds
   once can be used thousands of times.
-- A file may also take at most a million steps to read: schemas looked at,
-  names and types in their lists, and references followed (#174). Forms,
+- A file may also take at most three million steps to read: schemas looked at,
+  names and types in their lists, values measured and references followed
+  (#174). Forms,
   bodies and sign-in schemes that are shared are read once.
 - An address that gets requests or a client secret is shown with its whole
   host (#174): the end of a host name says who owns it. Only the path is cut.
